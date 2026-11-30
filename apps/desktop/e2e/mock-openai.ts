@@ -54,8 +54,9 @@ export async function startMockOpenAI(): Promise<{ url: string; requests: unknow
           `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'zer0-demo', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
         // Tool calling: ask for a tool on the first step, then answer from its result.
         if (parsed.tools?.length && lastMsg.role === 'user') {
-          const wantsCode = JSON.stringify(lastMsg.content).includes('run code');
-          const call = wantsCode ? { name: 'code_runner', arguments: JSON.stringify({ code: 'console.log(6 * 7)' }) } : { name: 'calculator', arguments: JSON.stringify({ expression: '6*7' }) };
+          const said = JSON.stringify(lastMsg.content);
+          const wantsCode = said.includes('run code');
+          const call = said.includes('use mcp') ? { name: 'mcp_adder_add', arguments: JSON.stringify({ a: 2, b: 40 }) } : wantsCode ? { name: 'code_runner', arguments: JSON.stringify({ code: 'console.log(6 * 7)' }) } : { name: 'calculator', arguments: JSON.stringify({ expression: '6*7' }) };
           res.writeHead(200, { 'content-type': 'text/event-stream' });
           res.write(chunkOf({ tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: call }] }, 'tool_calls'));
           return void res.end('data: [DONE]\n\n');

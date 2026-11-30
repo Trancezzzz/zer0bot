@@ -219,6 +219,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
             defaultModel: p.defaultModel,
             pinned: p.pinned,
             builtin: p.builtin,
+            enabledTools: p.enabledTools ?? null,
             conversationId: conv?.id ?? null,
             lastMessage: last ? preview(last.content as StoredPart[]) || null : null,
             lastAt: (last?.createdAt ?? conv?.updatedAt)?.getTime() ?? null,

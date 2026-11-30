@@ -5,6 +5,7 @@ import { api } from './api';
 import { BOT_ICONS } from './botIcons';
 import { BotAvatar } from './BotAvatar';
 import { KnowledgePanel } from './Knowledge';
+import { ToolAllowlist } from './ToolAllowlist';
 import { Dialog, Field, inputClass } from './Dialog';
 
 /** Create (bot = null) or edit a bot. */
@@ -27,12 +28,13 @@ export function BotEditor({
   const [systemPrompt, setSystemPrompt] = useState(bot?.systemPrompt ?? '');
   const [defaultModel, setDefaultModel] = useState(bot?.defaultModel ?? '');
   const [pinned, setPinned] = useState(bot?.pinned ?? false);
+  const [enabledTools, setEnabledTools] = useState<string[] | null>(bot?.enabledTools ?? null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const input = { name: name.trim(), avatar: avatar.trim() || null, color, systemPrompt, defaultModel: defaultModel || null, pinned };
+    const input = { name: name.trim(), avatar: avatar.trim() || null, color, systemPrompt, defaultModel: defaultModel || null, pinned, enabledTools };
     try {
       if (bot) {
         await api.invoke('bots:update', { id: bot.id, ...input });
@@ -127,6 +129,8 @@ export function BotEditor({
             )}
           </select>
         </Field>
+
+        <ToolAllowlist value={enabledTools} onChange={setEnabledTools} />
 
         {bot ? (
           <KnowledgePanel botId={bot.id} />

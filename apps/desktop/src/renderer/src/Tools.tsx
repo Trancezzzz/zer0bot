@@ -6,6 +6,7 @@ import type { IpcEvents, StoredPart, ToolsConfig } from '@zer0bot/core';
 import { api, useEvent } from './api';
 import { Field, inputClass } from './Dialog';
 import { EmbeddingSettings } from './Knowledge';
+import { McpSettings } from './McpSettings';
 
 type Approval = IpcEvents['tool:approval'];
 type ToolResultPart = Extract<StoredPart, { type: 'tool_result' }>;
@@ -214,6 +215,8 @@ export function ToolsSettings() {
           {saved ? 'Saved' : 'Save'}
         </button>
       </section>
+
+      <McpSettings />
 
       <EmbeddingSettings />
 

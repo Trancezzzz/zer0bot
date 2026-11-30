@@ -21,6 +21,7 @@ export interface BotSummary {
   defaultModel: ModelRef | null;
   pinned: boolean;
   builtin: boolean;
+  enabledTools: string[] | null;
   /** Most recent conversation with this bot. */
   conversationId: string | null;
   lastMessage: string | null;
@@ -214,3 +215,23 @@ export const PRESET_BACKGROUND: Record<ThemePreset, { dark: string; light: strin
   nord: { dark: '#242933', light: '#e5e9f0' },
   midnight: { dark: '#0d1117', light: '#f6f8fa' },
 };
+
+export interface McpServerConfig {
+  id: string;
+  name: string;
+  transport: 'stdio' | 'http';
+  command?: string;
+  args?: string[];
+  /** Non-secret env vars. Secret ones are stored encrypted, separately. */
+  env?: Record<string, string>;
+  url?: string;
+  headers?: Record<string, string>;
+  enabled: boolean;
+}
+
+export interface McpServerStatus {
+  id: string;
+  status: 'connecting' | 'connected' | 'disconnected' | 'error' | 'disabled';
+  error?: string;
+  tools: { name: string; title: string }[];
+}

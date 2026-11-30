@@ -18,6 +18,8 @@ import { createProviderService } from './providers-service';
 import { ollama } from '@zer0bot/providers';
 import { OAUTH_PROVIDERS, runOAuth } from './oauth';
 import { createPromptService } from './prompt-service';
+import { createMcp } from './mcp';
+import type { McpServerConfig } from '@zer0bot/core';
 import { respondToApproval, runAgentTurn } from './agent';
 import { codeRunner } from './code-runner';
 import { createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSettings } from './tool-host';
@@ -179,10 +181,22 @@ void app.whenReady().then(() => {
     return { botId, ctx: knowledgeContext(hits) };
   }
 
+  // MCP servers (Settings → Tools). Secret env vars / headers live in the OS keychain.
+  const mcpServers = (): McpServerConfig[] => (getSetting('mcpServers') as McpServerConfig[] | null) ?? [];
+  const mcpSecrets = (id: string): { env?: Record<string, string>; headers?: Record<string, string> } => {
+    try {
+      return JSON.parse(secrets.get(`mcp:${id}`) ?? '{}') as { env?: Record<string, string>; headers?: Record<string, string> };
+    } catch {
+      return {};
+    }
+  };
+  const mcp = createMcp({ servers: mcpServers, secretsFor: mcpSecrets, onChange: () => broadcast('mcp:changed', {}), version: app.getVersion() });
+  disposers.push(() => void mcp.dispose());
+
   const toolHost = createToolHost({
     settings: toolSettings,
     searchKey: () => secrets.get('search'),
-    sources: [{ tools: () => [codeRunner as Tool] }],
+    sources: [{ tools: () => [codeRunner as Tool] }, mcp],
   });
   const changed = () => {
     broadcast('data:changed', { scope: 'bots' });
@@ -262,6 +276,32 @@ void app.whenReady().then(() => {
     },
     'tools:setStepLimit': ({ limit }) => saveToolSettings({ stepLimit: limit }),
     'tool:respond': ({ requestId, decision }) => respondToApproval(requestId, decision),
+    'mcp:list': () => {
+      const status = new Map(mcp.status().map((s) => [s.id, s]));
+      return mcpServers().map((config) => ({ config, status: status.get(config.id) ?? { id: config.id, status: 'disconnected' as const, tools: [] }, hasSecrets: !!secrets.masked(`mcp:${config.id}`) }));
+    },
+    'mcp:save': async (input) => {
+      const id = input.id ?? crypto.randomUUID().slice(0, 12);
+      const { secretEnv, secretHeaders, ...rest } = input;
+      const config: McpServerConfig = { ...rest, id, enabled: input.enabled ?? true };
+      setSetting('mcpServers', [...mcpServers().filter((s) => s.id !== id), config]);
+      if (secretEnv || secretHeaders) {
+        const prev = mcpSecrets(id);
+        secrets.set(`mcp:${id}`, JSON.stringify({ env: secretEnv ?? prev.env, headers: secretHeaders ?? prev.headers }));
+      }
+      if (config.enabled) await mcp.reconnect(id);
+      else await mcp.disconnect(id);
+      broadcast('mcp:changed', {});
+      return { id };
+    },
+    'mcp:remove': async ({ id }) => {
+      await mcp.disconnect(id);
+      setSetting('mcpServers', mcpServers().filter((s) => s.id !== id));
+      secrets.delete(`mcp:${id}`);
+      saveToolSettings({ trustedTools: toolSettings().trustedTools.filter((t) => !t.startsWith('mcp_')) });
+      broadcast('mcp:changed', {});
+    },
+    'mcp:reconnect': ({ id }) => mcp.reconnect(id),
 
     'knowledge:list': ({ botId }) => knowledge.list(botId),
     'knowledge:addFiles': async ({ botId }, e) => {
@@ -453,7 +493,10 @@ void app.whenReady().then(() => {
     'chat:send': async (input, e) => {
       const knowledgeBot = input.asBot ?? bots.botOf(input.conversationId)?.id;
       const kTool = input.tools && knowledgeBot && knowledge.hasKnowledge(knowledgeBot) ? [knowledgeTool(knowledge, knowledgeBot)] : [];
-      const tools = await toolHost.select({ tools: input.tools, search: input.search, extra: kTool });
+      const allowed = bots.list().find((b) => b.id === knowledgeBot)?.enabledTools ?? null;
+      const tools = (await toolHost.select({ tools: input.tools, search: input.search, extra: kTool })).filter(
+        (t) => !allowed || allowed.includes(t.name) || t.name === 'knowledge_search',
+      );
       if (tools.length) {
         // Decide native vs text-based tool calling from the model that will answer.
         const ref = await bots.resolveModelFor(input.conversationId, input.model, input.asBot);

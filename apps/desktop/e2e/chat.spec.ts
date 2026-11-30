@@ -258,6 +258,23 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
     await shot('24-shortcuts');
     await win.getByRole('button', { name: 'Close' }).click();
+
+    // 16. MCP: add a real stdio MCP server in Settings, then let the model call its tool (with approval).
+    await clickMenu('Settings…');
+    await win.getByRole('tab', { name: 'Tools' }).click();
+    await win.getByRole('button', { name: 'Add MCP server' }).click();
+    await win.getByLabel('Name', { exact: true }).fill('Adder');
+    await win.getByLabel('Command').fill(`node "${join(appDir, 'e2e/fixtures/mcp-add-server.mjs')}"`);
+    await win.getByRole('button', { name: 'Add and connect' }).click();
+    await expect(win.getByText('1 tools')).toBeVisible({ timeout: 30_000 });
+    await shot('25-mcp');
+    await win.getByRole('button', { name: 'Close' }).click();
+    await win.getByRole('button', { name: 'Tools' }).click();
+    await box.fill('please use mcp to add 2 and 40');
+    await box.press('Enter');
+    await expect(win.getByRole('alertdialog', { name: /Allow add \(Adder\)/ })).toBeVisible({ timeout: 30_000 });
+    await win.getByRole('button', { name: 'Allow once' }).click();
+    await expect(win.getByText('The tool returned 42.').last()).toBeVisible({ timeout: 30_000 });
   } finally {
     await app.close();
     await mock.close();

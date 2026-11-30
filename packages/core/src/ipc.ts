@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { appearanceSchema, attachmentInputSchema, botInputSchema, modelRefSchema, promptInputSchema } from './schemas';
-import type { Appearance, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
+import { appearanceSchema, attachmentInputSchema, botInputSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
+import type { Appearance, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -82,6 +82,10 @@ export const ipcContract = {
   'tools:setTrusted': { input: z.object({ name: z.string().max(64), trusted: z.boolean() }), output: z.void() },
   'tools:setStepLimit': { input: z.object({ limit: z.number().int().min(1).max(50) }), output: z.void() },
   /** Answer to a tool approval prompt. */
+  'mcp:list': { input: z.void(), output: out<{ config: McpServerConfig; status: McpServerStatus; hasSecrets: boolean }[]>() },
+  'mcp:save': { input: mcpServerInputSchema, output: z.object({ id: z.string() }) },
+  'mcp:remove': { input: z.object({ id }), output: z.void() },
+  'mcp:reconnect': { input: z.object({ id }), output: z.void() },
   'tool:respond': { input: z.object({ requestId: z.string().max(64), decision: z.enum(['allow', 'always', 'deny']) }), output: z.void() },
 
   'knowledge:list': { input: z.object({ botId: id }), output: out<KnowledgeSourceSummary[]>() },
@@ -241,11 +245,12 @@ export interface IpcEvents {
   'tool:approval-done': { requestId: string };
   'knowledge:changed': { botId: string };
   'appearance:changed': Appearance;
+  'mcp:changed': Record<string, never>;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed'];
 
 export interface ToolsConfig {
   search: { kind: 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;

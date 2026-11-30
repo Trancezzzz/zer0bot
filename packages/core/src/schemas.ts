@@ -13,6 +13,8 @@ export const botInputSchema = z.object({
   systemPrompt: z.string().max(20_000),
   defaultModel: modelRefSchema.nullable().optional(),
   pinned: z.boolean().optional(),
+  /** Tools this bot may use when Tools is on; null/absent = all. */
+  enabledTools: z.array(z.string().max(64)).max(200).nullable().optional(),
 });
 export type BotInput = z.infer<typeof botInputSchema>;
 
@@ -40,3 +42,21 @@ export const appearanceSchema = z.object({
   contrast: z.enum(['normal', 'more']),
   sidebarWidth: z.number().int().min(220).max(480),
 });
+
+export const mcpServerInputSchema = z
+  .object({
+    id: z.string().max(64).optional(),
+    name: z.string().trim().min(1).max(40),
+    transport: z.enum(['stdio', 'http']),
+    command: z.string().max(1024).optional(),
+    args: z.array(z.string().max(2048)).max(64).optional(),
+    env: z.record(z.string().max(128), z.string().max(4096)).optional(),
+    url: z.url().max(2048).optional(),
+    headers: z.record(z.string().max(256), z.string().max(4096)).optional(),
+    /** Stored encrypted; omitted = keep what's saved. */
+    secretEnv: z.record(z.string().max(128), z.string().max(8192)).optional(),
+    secretHeaders: z.record(z.string().max(256), z.string().max(8192)).optional(),
+    enabled: z.boolean().default(true),
+  })
+  .refine((v) => (v.transport === 'stdio' ? !!v.command?.trim() : !!v.url), 'stdio servers need a command; HTTP servers need a URL');
+export type McpServerInput = z.input<typeof mcpServerInputSchema>;
