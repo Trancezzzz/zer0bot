@@ -31,6 +31,8 @@ export const ipcContract = {
       baseUrl: z.url().max(2048).nullable().optional(),
       headers: z.record(z.string().max(256), z.string().max(4096)).optional(),
       enabled: z.boolean().optional(),
+      /** Manual model list; empty array clears it. */
+      modelIds: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
     }),
     output: z.void(),
   },
@@ -45,6 +47,8 @@ export const ipcContract = {
     output: z.object({ ok: z.boolean(), models: z.number(), error: z.string().optional() }),
   },
   'providers:openKeyPage': { input: z.object({ providerId }), output: z.void() },
+  /** Official OAuth sign-in (system browser + loopback callback); stores the resulting key. */
+  'providers:oauth': { input: z.object({ providerId }), output: z.object({ masked: z.string() }) },
 
   'chat:stream': {
     input: z.object({ streamId: z.uuid(), providerId, request: unifiedChatRequestSchema }),
@@ -194,6 +198,9 @@ export interface ProviderSummary {
   local: boolean;
   /** Masked key, or null if none saved. Never the real key. */
   masked: string | null;
+  modelIds: string[];
+  /** Offers an official "Sign in with …" button. */
+  oauth: boolean;
 }
 
 /** What the preload exposes on `window.zer0bot`. */

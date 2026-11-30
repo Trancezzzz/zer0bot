@@ -16,6 +16,7 @@ import { buildMenu } from './menu';
 import { BUILTIN_ID, createLocalEngine } from './local/engine';
 import { createProviderService } from './providers-service';
 import { ollama } from '@zer0bot/providers';
+import { OAUTH_PROVIDERS, runOAuth } from './oauth';
 import { createSecretStore } from './secrets';
 import {
   broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setMainFactory, showMain,
@@ -129,6 +130,13 @@ void app.whenReady().then(() => {
     'providers:openKeyPage': ({ providerId }) => {
       const url = providers.list().find((p) => p.id === providerId)?.keyUrl;
       if (url) void shell.openExternal(url);
+    },
+    'providers:oauth': async ({ providerId }) => {
+      const oauth = OAUTH_PROVIDERS[providerId];
+      if (!oauth) throw new Error(`${providerId} has no official sign-in; use an API key.`);
+      const key = await runOAuth(oauth, (url) => shell.openExternal(url));
+      providers.invalidate(providerId);
+      return providersChanged({ masked: secrets.set(providerId, key) });
     },
     'chat:stream': ({ streamId, providerId, request }, e) => {
       void runStream(providers, streamId, [{ providerId, request }], e.sender);

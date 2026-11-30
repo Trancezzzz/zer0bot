@@ -77,6 +77,40 @@ describe('openai-compatible', () => {
   });
 });
 
+describe('perplexity + azure', () => {
+  it('turns Perplexity citations into citation chunks (once each)', async () => {
+    const pplx = createOpenAICompatible({ id: 'perplexity', displayName: 'Perplexity', defaultBaseUrl: 'https://pplx.test' });
+    server.use(
+      http.post('https://pplx.test/chat/completions', () => {
+        const c = (delta: object, extra: object = {}) => ({ data: { id: '1', object: 'chat.completion.chunk', created: 0, model: 'sonar', choices: [{ index: 0, delta, finish_reason: null }], ...extra } });
+        return sseResponse([c({ content: 'Paris [1]' }, { citations: ['https://a.example'] }), c({ content: '.' }, { citations: ['https://a.example', 'https://b.example'] }), { data: '[DONE]' }]);
+      }),
+    );
+    const chunks = await collect(pplx.streamChat({ ...req, model: 'sonar' }, { apiKey: 'k' }, signal()));
+    expect(chunks.filter((c) => c.type === 'citation')).toEqual([
+      { type: 'citation', url: 'https://a.example', title: undefined },
+      { type: 'citation', url: 'https://b.example', title: undefined },
+    ]);
+  });
+
+  it('calls Azure deployments with api-key auth and api-version', async () => {
+    const azure = createOpenAICompatible({ id: 'azure', displayName: 'Azure OpenAI', azure: true });
+    let url = '';
+    let key: string | null = null;
+    server.use(
+      http.post('https://res.openai.azure.com/openai/deployments/:dep/chat/completions', ({ request }) => {
+        url = request.url;
+        key = request.headers.get('api-key');
+        return sseResponse([{ data: { id: '1', object: 'chat.completion.chunk', created: 0, model: 'x', choices: [{ index: 0, delta: { content: 'hi' }, finish_reason: 'stop' }] } }, { data: '[DONE]' }]);
+      }),
+    );
+    const chunks = await collect(azure.streamChat({ ...req, model: 'my-gpt4o' }, { apiKey: 'az-key', baseUrl: 'https://res.openai.azure.com' }, signal()));
+    expect(textFrom(chunks)).toBe('hi');
+    expect(url).toContain('/openai/deployments/my-gpt4o/chat/completions?api-version=');
+    expect(key).toBe('az-key');
+  });
+});
+
 describe('anthropic', () => {
   it('streams text, thinking, tool use, usage and stop reason', async () => {
     let body: Record<string, unknown> = {};

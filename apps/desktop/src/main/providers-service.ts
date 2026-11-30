@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { ChatProvider, Credentials, ModelInfo, ProviderSummary } from '@zer0bot/core';
-import { builtinProviders, COMPATIBLE_PRESETS, customProvider, registryModels } from '@zer0bot/providers';
+import { builtinProviders, COMPATIBLE_PRESETS, customProvider, enrich, registryModels } from '@zer0bot/providers';
 import type { Db } from './db';
 import { providers as providersTable } from './db/schema';
 import type { SecretStore } from './secrets';
@@ -58,11 +58,13 @@ export function createProviderService(db: Db, secrets: SecretStore, extra: ChatP
           custom,
           local,
           masked: secrets.masked(id),
+          modelIds: r?.modelIds ?? [],
+          oauth: provider.authMethods.includes('oauth'),
         };
       });
     },
 
-    configure(input: { providerId: string; baseUrl?: string | null; headers?: Record<string, string>; enabled?: boolean }) {
+    configure(input: { providerId: string; baseUrl?: string | null; headers?: Record<string, string>; enabled?: boolean; modelIds?: string[] }) {
       const r = resolve(input.providerId);
       if (!r) throw new Error(`Unknown provider: ${input.providerId}`);
       const existing = row(input.providerId);
@@ -73,6 +75,7 @@ export function createProviderService(db: Db, secrets: SecretStore, extra: ChatP
         baseUrl: input.baseUrl === undefined ? (existing?.baseUrl ?? null) : input.baseUrl,
         headers: input.headers ?? existing?.headers ?? null,
         enabled: input.enabled ?? existing?.enabled ?? true,
+        modelIds: input.modelIds ?? existing?.modelIds ?? null,
       };
       db.insert(providersTable).values(values).onConflictDoUpdate({ target: providersTable.id, set: values }).run();
       service.invalidate(input.providerId);
@@ -104,6 +107,13 @@ export function createProviderService(db: Db, secrets: SecretStore, extra: ChatP
       const failed = failureCache.get(id);
       if (!force && failed && Date.now() - failed.at < FAILURE_TTL_MS) throw failed.error;
       const { provider, creds, local } = service.get(id);
+      // A manual list wins (Azure deployments, services without a models endpoint).
+      const manual = row(id)?.modelIds;
+      if (manual?.length) {
+        const models = manual.map((m) => enrich(id, m, {}, { local }));
+        modelCache.set(id, { at: Date.now(), models });
+        return models;
+      }
       if (!local && !creds.apiKey && provider.authMethods.includes('api_key') && !creds.baseUrl) return [];
       let models: ModelInfo[];
       try {

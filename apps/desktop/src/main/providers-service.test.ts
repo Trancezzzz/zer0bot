@@ -48,4 +48,13 @@ describe('provider service', () => {
     const models = await svc.models('anthropic');
     expect(models.some((m) => m.id === 'claude-opus-5-5')).toBe(true);
   });
+
+  it('uses a manual model list when set (Azure deployments, etc.)', async () => {
+    const { svc, secrets } = setup();
+    secrets.set('azure', 'azure-key-123456789');
+    svc.configure({ providerId: 'azure', baseUrl: 'https://res.openai.azure.com', modelIds: ['gpt-4o', 'my-deploy'] });
+    expect((await svc.models('azure')).map((m) => m.id)).toEqual(['gpt-4o', 'my-deploy']);
+    expect(svc.list().find((p) => p.id === 'azure')).toMatchObject({ modelIds: ['gpt-4o', 'my-deploy'], oauth: false });
+    expect(svc.list().find((p) => p.id === 'openrouter')?.oauth).toBe(true);
+  });
 });

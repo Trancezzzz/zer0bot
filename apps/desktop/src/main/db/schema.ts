@@ -95,6 +95,8 @@ export const providers = sqliteTable('providers', {
   baseUrl: text('base_url'),
   /** Non-secret custom headers only. Secret headers go in credentials. */
   headers: text('headers', { mode: 'json' }).$type<Record<string, string>>(),
+  /** Manual model list (Azure deployments, services without a /models endpoint). */
+  modelIds: text('model_ids', { mode: 'json' }).$type<string[]>(),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
   createdAt: createdAt(),
 });

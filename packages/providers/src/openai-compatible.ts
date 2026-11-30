@@ -1,4 +1,4 @@
-import OpenAI from 'openai';
+import OpenAI, { AzureOpenAI } from 'openai';
 import type { ChatCompletionChunk, ChatCompletionMessageParam, ChatCompletionContentPart } from 'openai/resources/chat/completions';
 import type { ChatProvider, Credentials, FinishReason, ModelCapabilities, UnifiedChatRequest, UnifiedChunk } from '@zer0bot/core';
 import { enrich } from './registry';
@@ -13,7 +13,16 @@ export interface OpenAICompatibleOptions {
   local?: boolean;
   /** Official OpenAI semantics: max_completion_tokens and reasoning_effort. */
   openaiNative?: boolean;
+  /** Azure OpenAI: base URL is the resource endpoint, model ids are deployment names. */
+  azure?: boolean;
+  /** Supports official OAuth sign-in (OpenRouter PKCE). */
+  oauth?: boolean;
+  /** Extra headers every request carries (e.g. OpenRouter app attribution). */
+  headers?: Record<string, string>;
 }
+
+/** Azure data-plane API version (GA). */
+export const AZURE_API_VERSION = '2024-10-21';
 
 export function toOpenAIMessages(req: UnifiedChatRequest): ChatCompletionMessageParam[] {
   const out: ChatCompletionMessageParam[] = [];
@@ -51,12 +60,17 @@ export function createOpenAICompatible(opts: OpenAICompatibleOptions): ChatProvi
   const client = (creds: Credentials) => {
     const baseURL = creds.baseUrl || opts.defaultBaseUrl;
     if (!baseURL) throw new Error(`${opts.displayName}: no base URL configured`);
+    const defaultHeaders = { ...opts.headers, ...creds.headers };
+    if (opts.azure) {
+      if (!creds.apiKey) throw new Error('Azure OpenAI: add your API key');
+      return new AzureOpenAI({ endpoint: baseURL, apiKey: creds.apiKey, apiVersion: AZURE_API_VERSION, defaultHeaders, maxRetries: 3, timeout: 120_000 });
+    }
     return new OpenAI({
       baseURL,
       apiKey: creds.apiKey || 'not-needed', // local servers ignore it; the SDK requires a value
       organization: null, // never inherit OPENAI_* env vars
       project: null,
-      defaultHeaders: creds.headers,
+      defaultHeaders,
       maxRetries: 3,
       timeout: 120_000,
     });
@@ -66,11 +80,12 @@ export function createOpenAICompatible(opts: OpenAICompatibleOptions): ChatProvi
   return {
     id: opts.id,
     displayName: opts.displayName,
-    authMethods: opts.local ? ['none', 'custom_base_url'] : opts.defaultBaseUrl ? ['api_key'] : ['api_key', 'custom_base_url'],
+    authMethods: opts.local ? ['none', 'custom_base_url'] : opts.defaultBaseUrl ? ['api_key', ...(opts.oauth ? ['oauth' as const] : [])] : ['api_key', 'custom_base_url'],
     keyUrl: opts.keyUrl,
     supports: { vision: true, tools: true, reasoning: true, json: true, embeddings: true, audio: false },
 
     async listModels(creds, signal) {
+      if (opts.azure) throw new Error('Azure OpenAI: list your deployment names in Settings → Providers → Models');
       // Local servers are either up or not: fail fast instead of retrying with backoff.
       const list = await client(creds).models.list({ signal, maxRetries: opts.local ? 0 : 2, timeout: opts.local ? 3000 : 15_000 });
       const out = [];
@@ -85,6 +100,7 @@ export function createOpenAICompatible(opts: OpenAICompatibleOptions): ChatProvi
 
     async *streamChat(req, creds, signal): AsyncGenerator<UnifiedChunk> {
       const calls = new Map<number, { id: string; name: string; arguments: string }>();
+      const cited = new Set<string>();
       let finish: FinishReason = 'stop';
       try {
         const stream = await client(creds).chat.completions.create(
@@ -104,6 +120,14 @@ export function createOpenAICompatible(opts: OpenAICompatibleOptions): ChatProvi
         );
         for await (const chunk of stream as AsyncIterable<ChatCompletionChunk>) {
           if (chunk.usage) yield { type: 'usage', inputTokens: chunk.usage.prompt_tokens, outputTokens: chunk.usage.completion_tokens };
+          // Perplexity sends sources as a top-level `citations` (or `search_results`) array.
+          const extra = chunk as typeof chunk & { citations?: string[]; search_results?: { url: string; title?: string }[] };
+          for (const c of [...(extra.citations ?? []).map((url) => ({ url, title: undefined })), ...(extra.search_results ?? [])]) {
+            if (c.url && !cited.has(c.url)) {
+              cited.add(c.url);
+              yield { type: 'citation', url: c.url, title: c.title };
+            }
+          }
           const choice = chunk.choices[0];
           if (!choice) continue;
           // DeepSeek, vLLM, LM Studio etc. stream reasoning in a non-standard field.

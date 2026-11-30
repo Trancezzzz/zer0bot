@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, Settings2, XCircle } from 'lucide-react';
+import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Settings2, XCircle } from 'lucide-react';
 import { LocalModels } from './LocalModels';
 import type { DesktopSettings, ModelGroup, ProviderSummary, ThemeSetting } from '@zer0bot/core';
 import { HotkeyRecorder } from './HotkeyRecorder';
@@ -189,6 +189,10 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
   const [baseUrl, setBaseUrl] = useState(p.baseUrl ?? '');
   const [test, setTest] = useState<TestState>({ state: 'idle' });
   const needsKey = p.authMethods.includes('api_key');
+  // Cloud services you point at your own resource (Azure) need an endpoint alongside the key.
+  const needsEndpoint = needsKey && p.authMethods.includes('custom_base_url') && !p.custom;
+  const [models, setModels] = useState(p.modelIds.join(', '));
+  const [signingIn, setSigningIn] = useState(false);
   const id = `prov-${p.id}`;
 
   async function runTest() {
@@ -219,6 +223,28 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
     }
   }
 
+  async function saveAdvanced() {
+    try {
+      const modelIds = models.split(/[,\n]/).map((m) => m.trim()).filter(Boolean);
+      await api.invoke('providers:configure', { providerId: p.id, baseUrl: baseUrl.trim() || null, modelIds });
+      await runTest();
+    } catch {
+      setTest({ state: 'fail', error: 'Check the URL (it must start with https:// or http://)' });
+    }
+  }
+
+  async function signIn() {
+    setSigningIn(true);
+    try {
+      await api.invoke('providers:oauth', { providerId: p.id });
+      await runTest();
+    } catch (err) {
+      setTest({ state: 'fail', error: err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err) });
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-2 p-3">
       <div className="flex items-center gap-2">
@@ -237,6 +263,29 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
           </button>
         )}
       </div>
+      {p.oauth && !p.masked && (
+        <button
+          type="button"
+          onClick={() => void signIn()}
+          disabled={signingIn}
+          className="z-press flex w-fit items-center gap-2 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-[#0A0A0B] disabled:opacity-60"
+        >
+          {signingIn ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <LogIn size={14} aria-hidden="true" />}
+          {signingIn ? 'Finish signing in in your browser…' : `Sign in with ${p.displayName}`}
+        </button>
+      )}
+      {needsEndpoint && (
+        <Field label="Endpoint" htmlFor={`${id}-endpoint`}>
+          <input
+            id={`${id}-endpoint`}
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value)}
+            onBlur={() => baseUrl.trim() !== (p.baseUrl ?? '') && void saveAdvanced()}
+            placeholder="https://my-resource.openai.azure.com"
+            className={inputClass}
+          />
+        </Field>
+      )}
       {needsKey ? (
         <form onSubmit={(e) => void saveKey(e)} className="flex gap-2">
           <label htmlFor={id} className="sr-only">{p.displayName} API key</label>
@@ -257,6 +306,28 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
             Test
           </button>
         </div>
+      )}
+      {needsKey && (
+        <details className="group text-xs text-muted" open={needsEndpoint && !p.modelIds.length}>
+          <summary className="cursor-pointer select-none hover:text-fg">{needsEndpoint ? 'Deployments' : 'Advanced'}</summary>
+          <div className="mt-2 flex flex-col gap-2">
+            {!needsEndpoint && (
+              <Field label="Base URL override (proxy or gateway)" htmlFor={`${id}-url`}>
+                <input id={`${id}-url`} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="Default" className={inputClass} />
+              </Field>
+            )}
+            <Field
+              label={needsEndpoint ? 'Deployment names' : 'Models (optional)'}
+              htmlFor={`${id}-models`}
+              hint={needsEndpoint ? 'Comma-separated, as named in Azure AI Foundry.' : 'Comma-separated. Leave empty to list models automatically.'}
+            >
+              <input id={`${id}-models`} value={models} onChange={(e) => setModels(e.target.value)} placeholder={needsEndpoint ? 'gpt-4o, gpt-4o-mini' : ''} className={inputClass} />
+            </Field>
+            <button type="button" onClick={() => void saveAdvanced()} className="w-fit rounded-xl border border-border px-3 py-1.5 text-sm text-fg hover:bg-surface">
+              Save and test
+            </button>
+          </div>
+        </details>
       )}
     </div>
   );
