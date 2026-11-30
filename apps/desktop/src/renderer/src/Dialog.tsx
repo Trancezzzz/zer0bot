@@ -2,7 +2,23 @@ import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 /** Native <dialog>: focus trapping, Esc to close, and inertness come from the platform. */
-export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+export function Dialog({
+  title,
+  onClose,
+  children,
+  wide = false,
+  xl = false,
+  bare = false,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  wide?: boolean;
+  /** Extra wide (Settings). */
+  xl?: boolean;
+  /** Children manage their own layout and scrolling. */
+  bare?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
@@ -13,16 +29,16 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
       onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current.close()}
       aria-labelledby="dialog-title"
-      className={`m-auto max-h-[85vh] w-full ${wide ? 'max-w-2xl' : 'max-w-lg'} overflow-hidden rounded-2xl border border-border bg-surface p-0 text-fg backdrop:bg-black/60`}
+      className={`m-auto max-h-[85vh] w-full ${xl ? 'h-[85vh] max-w-4xl' : wide ? 'max-w-2xl' : 'max-w-lg'} overflow-hidden rounded-2xl border border-border bg-surface p-0 text-fg backdrop:bg-black/60`}
     >
-      <div className="flex max-h-[85vh] flex-col">
+      <div className={`flex max-h-[85vh] flex-col ${xl ? 'h-full' : ''}`}>
         <header className="flex items-center justify-between border-b border-border px-5 py-3">
           <h2 id="dialog-title" className="text-base font-semibold">{title}</h2>
           <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full p-1 text-muted hover:bg-surface-2 hover:text-fg">
             <X size={16} />
           </button>
         </header>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        {bare ? <div className="flex min-h-0 flex-1">{children}</div> : <div className="overflow-y-auto px-5 py-4">{children}</div>}
       </div>
     </dialog>
   );

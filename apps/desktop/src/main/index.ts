@@ -19,6 +19,7 @@ import { ollama } from '@zer0bot/providers';
 import { OAUTH_PROVIDERS, runOAuth } from './oauth';
 import { createPromptService } from './prompt-service';
 import { createCanvasService } from './canvas-service';
+import { createMemory, usageSummary } from './memory-usage';
 import { createMcp } from './mcp';
 import type { McpServerConfig } from '@zer0bot/core';
 import { respondToApproval, runAgentTurn } from './agent';
@@ -111,6 +112,8 @@ void app.whenReady().then(() => {
   const bots = createBotService(db, providers, attachments);
   bots.seed();
   const canvas = createCanvasService(db);
+  const memory = createMemory(db);
+  const memoryOn = (perChat: boolean | undefined) => getSetting('memoryEnabled') === true && perChat !== false;
   const promptLib = createPromptService(db);
   promptLib.seed();
 
@@ -290,6 +293,30 @@ void app.whenReady().then(() => {
     },
     'tools:setStepLimit': ({ limit }) => saveToolSettings({ stepLimit: limit }),
     'tool:respond': ({ requestId, decision }) => respondToApproval(requestId, decision),
+    'memory:list': () => memory.list(),
+    'memory:add': ({ content }) => {
+      const r = memory.add(content);
+      broadcast('memory:changed', {});
+      return r;
+    },
+    'memory:update': ({ id, content }) => {
+      memory.update(id, content);
+      broadcast('memory:changed', {});
+    },
+    'memory:delete': ({ id }) => {
+      memory.delete(id);
+      broadcast('memory:changed', {});
+    },
+    'memory:clear': () => {
+      memory.clear();
+      broadcast('memory:changed', {});
+    },
+    'usage:summary': () => {
+      const s = usageSummary(db, (getSetting('monthlyBudget') as number | null) ?? null);
+      const names = new Map(providers.list().map((p) => [p.id, p.displayName]));
+      return { ...s, byProvider: s.byProvider.map((r) => ({ ...r, providerId: names.get(r.providerId) ?? r.providerId })) };
+    },
+    'usage:setBudget': ({ budget }) => void setSetting('monthlyBudget', budget),
     'canvas:list': ({ conversationId }) => canvas.list(conversationId),
     'canvas:create': (input) => canvas.create(input),
     'canvas:save': ({ docId, content, note, title }) => canvas.save(docId, content, note, title),
@@ -462,6 +489,7 @@ void app.whenReady().then(() => {
     'settings:get': ({ key }) => getSetting(key),
     'settings:set': ({ key, value }) => {
       if (key === 'theme') nativeTheme.themeSource = value;
+      if (key === 'memoryEnabled') queueMicrotask(() => broadcast('memory:changed', {}));
       if (key === 'launchAtLogin') return desktop.setLaunchAtLogin(value);
       if (key === 'quickAskHotkey') return void desktop.registerHotkey(value);
       setSetting(key, value);
@@ -517,10 +545,16 @@ void app.whenReady().then(() => {
 
     'chat:send': async (input, e) => {
       const knowledgeBot = input.asBot ?? bots.botOf(input.conversationId)?.id;
-      const kTool = input.tools && knowledgeBot && knowledge.hasKnowledge(knowledgeBot) ? [knowledgeTool(knowledge, knowledgeBot)] : [];
+      const kTool = [
+        ...(input.tools && knowledgeBot && knowledge.hasKnowledge(knowledgeBot) ? [knowledgeTool(knowledge, knowledgeBot)] : []),
+        ...(input.tools && memoryOn(input.memory) ? [memory.tool() as Tool] : []),
+      ];
+      const memoryBlock = memoryOn(input.memory) ? memory.block() : null;
+      const proposal = memoryOn(input.memory) ? memory.proposalFrom(input.text) : null;
+      if (proposal) e.sender.send('memory:proposal', { conversationId: input.conversationId, content: proposal });
       const allowed = bots.list().find((b) => b.id === knowledgeBot)?.enabledTools ?? null;
       const tools = (await toolHost.select({ tools: input.tools, search: input.search, extra: kTool })).filter(
-        (t) => !allowed || allowed.includes(t.name) || t.name === 'knowledge_search',
+        (t) => !allowed || allowed.includes(t.name) || t.name === 'knowledge_search' || t.name === 'remember',
       );
       if (tools.length) {
         // Decide native vs text-based tool calling from the model that will answer.
@@ -529,7 +563,7 @@ void app.whenReady().then(() => {
         const [pid = '', ...rest] = ref.split('/');
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const systemExtra = [ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
+        const systemExtra = [memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
         const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: ctx?.citations });
         changed();
         void runAgentTurn({
@@ -546,7 +580,8 @@ void app.whenReady().then(() => {
       }
       const ref = input.replyTo ? null : await bots.resolveModelFor(input.conversationId, input.model, input.asBot).catch(() => null);
       const { ctx } = await knowledgeFor(input.conversationId, input.text, input.asBot, ref);
-      const prep = await bots.prepareSend({ ...input, ...(ctx && { systemExtra: ctx.text, citations: ctx.citations }) });
+      const systemExtra = [memoryBlock, ctx?.text].filter(Boolean).join('\n\n') || undefined;
+      const prep = await bots.prepareSend({ ...input, systemExtra, ...(ctx && { citations: ctx.citations }) });
       const streamId = crypto.randomUUID();
       changed();
       void prep

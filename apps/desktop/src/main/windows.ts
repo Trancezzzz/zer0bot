@@ -122,7 +122,8 @@ export function quickWindow(): BrowserWindow {
   });
   quick.setAlwaysOnTop(true, 'floating');
   quick.on('blur', () => {
-    if (!quick?.webContents.isDevToolsOpened()) quick?.hide();
+    // Tests run on a live desktop where other apps take focus; they keep Quick Ask open.
+    if (!quick?.webContents.isDevToolsOpened() && !process.env['ZER0BOT_E2E']) quick?.hide();
   });
   load(quick, 'quick');
   return quick;

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appearanceSchema, attachmentInputSchema, botInputSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
-import type { Appearance, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
+import type { Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -82,6 +82,14 @@ export const ipcContract = {
   'tools:setTrusted': { input: z.object({ name: z.string().max(64), trusted: z.boolean() }), output: z.void() },
   'tools:setStepLimit': { input: z.object({ limit: z.number().int().min(1).max(50) }), output: z.void() },
   /** Answer to a tool approval prompt. */
+  'memory:list': { input: z.void(), output: out<MemoryItem[]>() },
+  'memory:add': { input: z.object({ content: z.string().trim().min(1).max(500) }), output: z.object({ id: z.string() }) },
+  'memory:update': { input: z.object({ id, content: z.string().trim().min(1).max(500) }), output: z.void() },
+  'memory:delete': { input: z.object({ id }), output: z.void() },
+  /** "Forget everything". */
+  'memory:clear': { input: z.void(), output: z.void() },
+  'usage:summary': { input: z.void(), output: out<UsageSummary>() },
+  'usage:setBudget': { input: z.object({ budget: z.number().positive().max(100_000).nullable() }), output: z.void() },
   'canvas:list': { input: z.object({ conversationId: id }), output: out<CanvasDoc[]>() },
   'canvas:create': {
     input: z.object({ conversationId: id, title: z.string().trim().min(1).max(120), lang: z.string().max(32), content: z.string().max(2_000_000) }),
@@ -205,6 +213,7 @@ export const ipcContract = {
       z.object({ key: z.literal('startMinimized'), value: z.boolean() }),
       z.object({ key: z.literal('closeToTray'), value: z.boolean() }),
       z.object({ key: z.literal('notifications'), value: z.boolean() }),
+      z.object({ key: z.literal('memoryEnabled'), value: z.boolean() }),
     ]),
     output: z.void(),
   },
@@ -227,6 +236,8 @@ export const ipcContract = {
         /** Composer toggles: all configured tools / just web search. */
         tools: z.boolean().optional(),
         search: z.boolean().optional(),
+        /** Per-chat memory switch (only matters when memory is enabled in Settings). */
+        memory: z.boolean().optional(),
       })
       .refine((v) => v.text !== undefined || v.replyTo !== undefined, 'text or replyTo is required'),
     output: z.object({ streamId: z.string(), userMessageId: z.string(), assistantMessageId: z.string(), model: z.string() }),
@@ -259,11 +270,14 @@ export interface IpcEvents {
   'knowledge:changed': { botId: string };
   'appearance:changed': Appearance;
   'mcp:changed': Record<string, never>;
+  /** The user said "remember that …": offer to save it (nothing is stored until they approve). */
+  'memory:proposal': { conversationId: string; content: string };
+  'memory:changed': Record<string, never>;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance' | 'canvas';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed'];
 
 export interface ToolsConfig {
   search: { kind: 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;

@@ -21,7 +21,7 @@ test('download a model in-app and chat with it locally', async () => {
   const app = await electron.launch({
     args: ['--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '.'],
     cwd: appDir,
-    env: { ...process.env, ZER0BOT_USER_DATA: userData },
+    env: { ...process.env, ZER0BOT_USER_DATA: userData, ZER0BOT_E2E: '1' },
     colorScheme: null,
   });
   const win = await mainWindow(app);

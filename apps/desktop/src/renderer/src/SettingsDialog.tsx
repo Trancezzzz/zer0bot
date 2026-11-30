@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle } from 'lucide-react';
+import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn } from 'lucide-react';
 import { AppearanceSettings } from './AppearanceSettings';
 import { LocalModels } from './LocalModels';
+import { MemorySettings, UsageSettings } from './MemoryUsage';
 import { Skeleton } from './Ring';
 import { ToolsSettings } from './Tools';
 import type { DesktopSettings, ModelGroup, ProviderSummary } from '@zer0bot/core';
@@ -11,13 +12,15 @@ import { Dialog, Field, inputClass } from './Dialog';
 
 type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; models: number } | { state: 'fail'; error: string };
 
-export type SettingsTab = 'general' | 'appearance' | 'providers' | 'local' | 'tools';
+export type SettingsTab = 'general' | 'appearance' | 'providers' | 'local' | 'tools' | 'memory' | 'usage';
 const TABS: { id: SettingsTab; label: string; Icon: typeof Settings2 }[] = [
   { id: 'general', label: 'General', Icon: Settings2 },
   { id: 'appearance', label: 'Appearance', Icon: Palette },
   { id: 'providers', label: 'Providers', Icon: Cloud },
   { id: 'local', label: 'Local models', Icon: Cpu },
   { id: 'tools', label: 'Tools', Icon: Wrench },
+  { id: 'memory', label: 'Memory', Icon: Brain },
+  { id: 'usage', label: 'Usage', Icon: ChartColumn },
 ];
 
 export function SettingsDialog({
@@ -54,8 +57,21 @@ export function SettingsDialog({
   const custom = all.filter((p) => p.custom);
 
   return (
-    <Dialog title="Settings" onClose={onClose} wide>
-      <div role="tablist" aria-label="Settings sections" className="sticky -top-4 z-10 -mx-5 -mt-4 mb-5 flex gap-1 border-b border-border bg-surface/90 px-4 py-2 backdrop-blur-xl">
+    <Dialog title="Settings" onClose={onClose} xl bare>
+      <div
+        role="tablist"
+        aria-label="Settings sections"
+        aria-orientation="vertical"
+        className="z-scroll flex w-48 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-bg/40 p-2"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+          e.preventDefault();
+          const i = TABS.findIndex((t) => t.id === tab);
+          const next = TABS[(i + (e.key === 'ArrowDown' ? 1 : TABS.length - 1)) % TABS.length]!.id;
+          setTab(next);
+          document.getElementById(`tab-${next}`)?.focus();
+        }}
+      >
         {TABS.map(({ id, label, Icon }) => (
           <button
             key={id}
@@ -64,19 +80,32 @@ export function SettingsDialog({
             id={`tab-${id}`}
             aria-selected={tab === id}
             aria-controls={`panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
-            className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm transition-all duration-200 ${
-              tab === id ? 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--z-border)]' : 'text-muted hover:text-fg'
+            className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition-all duration-200 ${
+              tab === id ? 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--z-border)]' : 'text-muted hover:bg-surface-2/50 hover:text-fg'
             }`}
           >
-            <Icon size={14} aria-hidden="true" /> {label}
+            <Icon size={15} aria-hidden="true" className={tab === id ? 'text-accent' : ''} /> {label}
           </button>
         ))}
       </div>
-
+      <div className="z-scroll min-w-0 flex-1 overflow-y-auto px-6 py-5">
       {tab === 'appearance' && (
         <div role="tabpanel" id="panel-appearance" aria-labelledby="tab-appearance" className="z-fade-in">
           <AppearanceSettings />
+        </div>
+      )}
+
+      {tab === 'memory' && (
+        <div role="tabpanel" id="panel-memory" aria-labelledby="tab-memory" className="z-fade-in">
+          <MemorySettings />
+        </div>
+      )}
+
+      {tab === 'usage' && (
+        <div role="tabpanel" id="panel-usage" aria-labelledby="tab-usage" className="z-fade-in">
+          <UsageSettings />
         </div>
       )}
 
@@ -176,6 +205,7 @@ export function SettingsDialog({
         </section>
       </div>
       )}
+      </div>
     </Dialog>
   );
 }

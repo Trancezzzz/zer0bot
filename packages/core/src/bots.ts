@@ -253,3 +253,19 @@ export interface CanvasVersion {
   note: string | null;
   createdAt: number;
 }
+
+export interface MemoryItem {
+  id: string;
+  content: string;
+  updatedAt: number;
+}
+
+export interface UsageSummary {
+  month: { key: string; costUsd: number; inputTokens: number; outputTokens: number; messages: number };
+  months: { key: string; costUsd: number; inputTokens: number; outputTokens: number }[];
+  byProvider: { providerId: string; costUsd: number; tokens: number; messages: number }[];
+  byModel: { model: string; costUsd: number; tokens: number; messages: number }[];
+  byChat: { conversationId: string; title: string; costUsd: number; tokens: number }[];
+  /** Monthly budget in USD, or null for none. */
+  budget: number | null;
+}

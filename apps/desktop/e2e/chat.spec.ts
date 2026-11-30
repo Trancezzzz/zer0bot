@@ -17,7 +17,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     // Keep painting when another window covers this one (otherwise screenshots/video stall).
     args: ['--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '.'],
     cwd: appDir,
-    env: { ...process.env, ZER0BOT_USER_DATA: userData },
+    env: { ...process.env, ZER0BOT_USER_DATA: userData, ZER0BOT_E2E: '1' },
     colorScheme: null, // don't emulate: the app's own theme setting decides
   });
   const win = await mainWindow(app);
@@ -301,6 +301,30 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await canvas.getByRole('tab', { name: 'Changes' }).click();
     await expect(canvas.getByText('EDITED BY ZER0BOT')).toBeVisible();
     await shot('27-canvas-diff');
+    await canvas.getByRole('button', { name: /Close canvas/ }).click();
+
+    // 18. Memory (opt-in) and the Usage page.
+    await clickMenu('Settings…');
+    await win.getByRole('tab', { name: 'Memory' }).click();
+    await win.getByRole('switch', { name: 'Use memory' }).check();
+    await win.getByRole('button', { name: 'Close' }).click();
+    await expect(win.getByRole('button', { name: 'Memory' })).toBeVisible();
+    await box.fill('Remember that I prefer Python.');
+    await box.press('Enter');
+    await win.getByRole('alertdialog', { name: 'Save to memory?' }).getByRole('button', { name: 'Save' }).click();
+    await expect(win.getByRole('alertdialog', { name: 'Save to memory?' })).toBeHidden();
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await box.fill('What language should I use?');
+    await box.press('Enter');
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    const withMemory = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
+    expect(withMemory.messages[0]!.content).toContain('- I prefer Python');
+    await clickMenu('Settings…');
+    await win.getByRole('tab', { name: 'Usage' }).click();
+    await expect(win.getByText(/replies this month/)).toBeVisible();
+    await expect(win.getByRole('img', { name: /Monthly (spend|tokens)/ })).toBeVisible();
+    await shot('28-usage');
+    await win.getByRole('button', { name: 'Close' }).click();
   } finally {
     await app.close();
     await mock.close();

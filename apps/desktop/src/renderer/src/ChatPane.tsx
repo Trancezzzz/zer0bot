@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Brain, Check, ChevronLeft, ChevronRight, Columns2, PanelRight, Copy, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
+  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
 } from 'lucide-react';
 import { promptVariables, suggestionsFor, type BotSummary, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
-import { api, useConversation, type LiveReply } from './api';
+import { api, useConversation, useEvent, type LiveReply } from './api';
 import { filesFrom, MessageAttachments, useAttachments } from './Attachments';
 import { CanvasContext, CanvasPanel, createCanvasDoc } from './Canvas';
 import { CompareBar, CompareView, type CompareRun } from './Compare';
@@ -123,6 +123,14 @@ export function ChatPane(props: {
     }
   }
   const [toolsOn, setToolsOn] = useState(false);
+  const [memoryEnabled, setMemoryEnabled] = useState(false);
+  const [memoryOn, setMemoryOn] = useState(true);
+  const [proposal, setProposal] = useState<string | null>(null);
+  useEffect(() => {
+    void api.invoke('settings:get', { key: 'memoryEnabled' }).then((v) => setMemoryEnabled(v === true));
+  }, []);
+  useEvent('memory:changed', () => void api.invoke('settings:get', { key: 'memoryEnabled' }).then((v) => setMemoryEnabled(v === true)));
+  useEvent('memory:proposal', (p) => p.conversationId === conversationId && setProposal(p.content));
   const [searchOn, setSearchOn] = useState(false);
   const approvals = useApprovals(conversationId);
   if (props.compareSignal !== seenCompareSignal) {
@@ -176,6 +184,7 @@ export function ChatPane(props: {
         reasoning: think || undefined,
         tools: toolsOn || undefined,
         search: searchOn || undefined,
+        memory: memoryEnabled ? memoryOn : undefined,
         ...(withAttachments && attachments.items.length && { attachments: attachments.payload() }),
       });
       if (withAttachments) attachments.clear();
@@ -326,6 +335,22 @@ export function ChatPane(props: {
                 </li>
               );
             })}
+            {proposal && (
+              <li className="flex flex-col">
+                <div role="alertdialog" aria-label="Save to memory?" className="z-pop-in flex max-w-[85%] items-center gap-2 self-start rounded-2xl border border-accent/40 bg-accent/5 px-3 py-2 text-sm">
+                  <NotebookPen size={15} className="shrink-0 text-accent" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    Save to memory: <strong>{proposal}</strong>?
+                  </span>
+                  <button type="button" onClick={() => void api.invoke('memory:add', { content: proposal }).then(() => setProposal(null))} className="z-press rounded-full bg-fg px-3 py-1 text-xs font-semibold text-bg">
+                    Save
+                  </button>
+                  <button type="button" onClick={() => setProposal(null)} className="rounded-full px-2 py-1 text-xs text-muted hover:text-fg">
+                    Not now
+                  </button>
+                </div>
+              </li>
+            )}
             {approvals.map((a) => (
               <li key={a.requestId} className="flex flex-col">
                 <ApprovalCard a={a} />
@@ -382,6 +407,8 @@ export function ChatPane(props: {
             toolsOn={toolsOn}
             searchOn={searchOn}
             onToggleTools={() => setToolsOn((t) => !t)}
+            memoryOn={memoryEnabled ? memoryOn : null}
+            onToggleMemory={() => setMemoryOn((m) => !m)}
             onToggleSearch={() => setSearchOn((t) => !t)}
             onEditLast={() => {
               const lastUser = [...messages].reverse().find((m) => m.role === 'user');
