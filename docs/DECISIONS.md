@@ -33,3 +33,8 @@
     still simple (list + reload on `data:changed`). Revisit when Compare/Canvas add shared state.
 17. **Stop works by conversation id**, so a reply started before the pane re-mounted can still be stopped.
 18. **Native `<dialog>`** for modals: focus trap, Esc, and inert background for free.
+19. **Lucide icons everywhere** (avatars, badges, notices) instead of emoji/glyphs: consistent
+    rendering across OSes and themes. Bot avatars store a Lucide icon name from a curated set.
+20. **Context meter is an estimate** (≈4 chars/token); exact usage comes from the provider after a reply.
+21. **Sortable tables reorder DOM rows directly.** shortcut: React doesn't own the new order, so a
+    re-render may restore it; fine for finished messages, revisit if tables become interactive.

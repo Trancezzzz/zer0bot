@@ -35,6 +35,7 @@ export function buildMenu(actions: { newWindow: () => void }): void {
         { label: 'New Chat', accelerator: 'CmdOrCtrl+N', click: () => command('newChat') },
         { label: 'New Bot…', accelerator: 'CmdOrCtrl+Shift+B', click: () => command('newBot') },
         { label: 'Search Bots', accelerator: 'CmdOrCtrl+K', click: () => command('search') },
+        { label: 'Choose Model', accelerator: 'CmdOrCtrl+/', click: () => command('modelPicker') },
         { type: 'separator' },
         { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => command('toggleSidebar') },
         { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => command('settings') },

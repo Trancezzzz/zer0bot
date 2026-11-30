@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, useBots, useEvent, useModels } from './api';
 import { BotEditor } from './BotEditor';
 import { ChatPane } from './ChatPane';
+import { Onboarding } from './Onboarding';
 import { Ring } from './Ring';
 import { SettingsDialog } from './SettingsDialog';
 import { Sidebar } from './Sidebar';
@@ -17,6 +18,12 @@ export function App() {
   const [editing, setEditing] = useState<'new' | string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchSignal, setSearchSignal] = useState(0);
+  const [modelPickerSignal, setModelPickerSignal] = useState(0);
+  const [onboarded, setOnboarded] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void api.invoke('settings:get', { key: 'onboarded' }).then((v) => setOnboarded(v === true));
+  }, []);
 
   const bot = bots.find((b) => b.id === selectedId) ?? bots[0] ?? null;
 
@@ -39,6 +46,7 @@ export function App() {
     else if (command === 'newBot') setEditing('new');
     else if (command === 'toggleSidebar') setSidebarOpen((o) => !o);
     else if (command === 'settings') setSettingsOpen(true);
+    else if (command === 'modelPicker') setModelPickerSignal((n) => n + 1);
     else if (command === 'search') {
       setSidebarOpen(true);
       setSearchSignal((n) => n + 1);
@@ -73,7 +81,10 @@ export function App() {
         conversationId={conversationId}
         models={models}
         sidebarOpen={sidebarOpen}
+        modelPickerSignal={modelPickerSignal}
         onToggleSidebar={() => setSidebarOpen(true)}
+        onOpenConversation={setConversationId}
+        onCurrentDeleted={() => void api.invoke('bots:open', { id: bot.id }).then((r) => setConversationId(r.conversationId))}
         onEditBot={() => setEditing(bot.id)}
         onNewChat={() => void newChat()}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -88,6 +99,15 @@ export function App() {
             setEditing(null);
             reloadBots();
             if (id) setSelectedId(id);
+          }}
+        />
+      )}
+      {onboarded === false && (
+        <Onboarding
+          onDone={() => {
+            setOnboarded(true);
+            reloadModels();
+            reloadBots();
           }}
         />
       )}

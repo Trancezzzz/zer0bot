@@ -1,11 +1,13 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import {
   costUsd,
+  LEGACY_AVATARS,
   parseModelRef,
   STARTER_BOTS,
   toModelRef,
   type BotInput,
   type BotSummary,
+  type ConversationSummary,
   type ContentPart,
   type StoredMessage,
   type StoredPart,
@@ -28,6 +30,9 @@ export function createBotService(db: Db, providers: ProviderService) {
     (db.select().from(settings).where(eq(settings.key, key)).get()?.value as T | undefined) ?? null;
 
   function seed() {
+    for (const [glyph, icon] of Object.entries(LEGACY_AVATARS)) {
+      db.update(personas).set({ avatar: icon }).where(eq(personas.avatar, glyph)).run();
+    }
     if (db.select({ id: personas.id }).from(personas).limit(1).get()) return;
     STARTER_BOTS.forEach((b, sort) => db.insert(personas).values({ ...b, sort }).run());
   }
@@ -125,10 +130,15 @@ export function createBotService(db: Db, providers: ProviderService) {
       const conv = db.select().from(conversations).where(eq(conversations.id, conversationId)).get();
       if (!conv) return [];
       const path = branch(conv.activeLeafId);
-      const usageRows = path.length
-        ? db.select().from(usage).where(inArray(usage.messageId, path.map((m) => m.id))).all()
-        : [];
-      const usageBy = new Map(usageRows.map((u) => [u.messageId, u]));
+      if (!path.length) return [];
+      const ids = path.map((m) => m.id);
+      const usageBy = new Map(db.select().from(usage).where(inArray(usage.messageId, ids)).all().map((u) => [u.messageId, u]));
+      // Sibling lists for branch navigation (← 2/3 →): one query for the whole conversation.
+      const siblings = new Map<string | null, string[]>();
+      for (const m of db.select({ id: messages.id, parentId: messages.parentId }).from(messages)
+        .where(eq(messages.conversationId, conversationId)).orderBy(asc(messages.createdAt)).all()) {
+        siblings.set(m.parentId, [...(siblings.get(m.parentId) ?? []), m.id]);
+      }
       return path.map((m) => {
         const u = usageBy.get(m.id);
         return {
@@ -140,9 +150,41 @@ export function createBotService(db: Db, providers: ProviderService) {
           modelId: m.modelId,
           finishReason: m.finishReason,
           createdAt: m.createdAt.getTime(),
+          siblingIds: siblings.get(m.parentId) ?? [m.id],
           ...(u && { usage: { inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUsd: u.costUsd, latencyMs: u.latencyMs } }),
         };
       });
+    },
+
+    switchBranch(conversationId: string, messageId: string) {
+      const target = db.select().from(messages).where(and(eq(messages.id, messageId), eq(messages.conversationId, conversationId))).get();
+      if (!target) throw new Error('Message not found');
+      let leaf = target.id;
+      for (;;) {
+        const child = db.select({ id: messages.id }).from(messages).where(eq(messages.parentId, leaf)).orderBy(desc(messages.createdAt)).get();
+        if (!child) break;
+        leaf = child.id;
+      }
+      db.update(conversations).set({ activeLeafId: leaf }).where(eq(conversations.id, conversationId)).run();
+    },
+
+    conversations(botId: string): ConversationSummary[] {
+      return db.select().from(conversations).where(and(eq(conversations.personaId, botId), eq(conversations.archived, false)))
+        .orderBy(desc(conversations.pinned), desc(conversations.updatedAt)).all()
+        .filter((c) => c.activeLeafId)
+        .map((c) => ({ id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly }));
+    },
+
+    renameConversation(id: string, title: string) {
+      db.update(conversations).set({ title }).where(eq(conversations.id, id)).run();
+    },
+
+    pinConversation(id: string, pinned: boolean) {
+      db.update(conversations).set({ pinned }).where(eq(conversations.id, id)).run();
+    },
+
+    deleteConversation(id: string) {
+      db.delete(conversations).where(eq(conversations.id, id)).run();
     },
 
     clear(conversationId: string) {
@@ -151,10 +193,13 @@ export function createBotService(db: Db, providers: ProviderService) {
     },
 
     /**
-     * Saves the user message and an empty assistant message, then returns a `run` function that
-     * streams the reply (forwarding chunks via `forward`) and saves the result.
+     * Saves the user message (unless regenerating) and an empty assistant message, then returns a
+     * `run` function that streams the reply and saves the result.
+     * - normal send: new user message after the current leaf
+     * - edit (`parentId`): new user message as a sibling of the edited one
+     * - regenerate (`replyTo`): new assistant message as a sibling of the previous reply
      */
-    async prepareSend(input: { conversationId: string; text: string; model?: string; reasoning?: boolean }) {
+    async prepareSend(input: { conversationId: string; text?: string; model?: string; reasoning?: boolean; parentId?: string | null; replyTo?: string }) {
       const conv = db.select().from(conversations).where(eq(conversations.id, input.conversationId)).get();
       if (!conv) throw new Error('Conversation not found');
       if (streaming.has(conv.id)) throw new Error('A reply is already in progress for this chat.');
@@ -162,43 +207,52 @@ export function createBotService(db: Db, providers: ProviderService) {
       const ref = await resolveModel(input.model, bot?.defaultModel ?? null);
       const { providerId, modelId } = parseModelRef(ref)!;
 
-      const history: UnifiedMessage[] = branch(conv.activeLeafId)
-        .filter((m) => m.role !== 'system')
-        .map((m) => ({
-          role: m.role as UnifiedMessage['role'],
-          content: (m.content as StoredPart[]).filter((p): p is ContentPart => REQUEST_PARTS.has(p.type)),
-        }))
-        .filter((m) => m.content.length > 0);
+      const toUnified = (rows: (typeof messages.$inferSelect)[]): UnifiedMessage[] =>
+        rows
+          .filter((m) => m.role !== 'system')
+          .map((m) => ({
+            role: m.role as UnifiedMessage['role'],
+            content: (m.content as StoredPart[]).filter((p): p is ContentPart => REQUEST_PARTS.has(p.type)),
+          }))
+          .filter((m) => m.content.length > 0);
 
-      const userContent: ContentPart[] = [{ type: 'text', text: input.text }];
       const now = Date.now();
-      const userMsg = db
-        .insert(messages)
-        .values({ conversationId: conv.id, parentId: conv.activeLeafId, role: 'user', content: userContent, createdAt: new Date(now) })
-        .returning()
-        .get();
+      let userMsg: typeof messages.$inferSelect;
+      if (input.replyTo) {
+        const existing = db.select().from(messages).where(and(eq(messages.id, input.replyTo), eq(messages.conversationId, conv.id))).get();
+        if (!existing || existing.role !== 'user') throw new Error('Can only regenerate a reply to a user message');
+        userMsg = existing;
+      } else {
+        const parentId = input.parentId !== undefined ? input.parentId : conv.activeLeafId;
+        if (parentId && !db.select({ id: messages.id }).from(messages).where(and(eq(messages.id, parentId), eq(messages.conversationId, conv.id))).get()) {
+          throw new Error('Parent message not found');
+        }
+        userMsg = db
+          .insert(messages)
+          .values({ conversationId: conv.id, parentId, role: 'user', content: [{ type: 'text', text: input.text ?? '' }], createdAt: new Date(now) })
+          .returning()
+          .get();
+      }
+      const history = toUnified(branch(userMsg.id));
       const assistant = db
         .insert(messages)
         .values({ conversationId: conv.id, parentId: userMsg.id, role: 'assistant', content: [], providerId, modelId, createdAt: new Date(now + 1) })
         .returning()
         .get();
+      const local = providers.isLocal(providerId);
       db.update(conversations)
         .set({
           activeLeafId: assistant.id,
           updatedAt: new Date(),
-          localOnly: providers.isLocal(providerId),
-          ...(!conv.activeLeafId && { title: input.text.slice(0, 80) }),
+          // Privacy rule: a chat that has used a cloud model is no longer "local only".
+          localOnly: local && (conv.localOnly || !conv.activeLeafId),
+          ...(!conv.activeLeafId && input.text && { title: input.text.replace(/s+/g, ' ').slice(0, 80) }),
         })
         .where(eq(conversations.id, conv.id))
         .run();
       streaming.add(conv.id);
 
-      const request = {
-        model: modelId,
-        system: bot?.systemPrompt || undefined,
-        messages: [...history, { role: 'user' as const, content: userContent }],
-        reasoning: input.reasoning,
-      };
+      const request = { model: modelId, system: bot?.systemPrompt || undefined, messages: history, reasoning: input.reasoning };
 
       const run = async (stream: (onChunk: (c: UnifiedChunk) => void) => Promise<void>) => {
         const started = Date.now();

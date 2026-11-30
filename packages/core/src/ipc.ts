@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { botInputSchema, modelRefSchema, type BotSummary, type ModelGroup, type StoredMessage } from './bots';
+import { botInputSchema, modelRefSchema, type BotSummary, type ConversationSummary, type ModelGroup, type StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 
 const providerId = z.string().min(1).max(64);
@@ -61,14 +61,44 @@ export const ipcContract = {
 
   'conversations:messages': { input: z.object({ conversationId: id }), output: out<StoredMessage[]>() },
   'conversations:clear': { input: z.object({ conversationId: id }), output: z.void() },
+  'conversations:list': { input: z.object({ botId: id }), output: out<ConversationSummary[]>() },
+  'conversations:rename': { input: z.object({ conversationId: id, title: z.string().trim().min(1).max(120) }), output: z.void() },
+  'conversations:pin': { input: z.object({ conversationId: id, pinned: z.boolean() }), output: z.void() },
+  'conversations:delete': { input: z.object({ conversationId: id }), output: z.void() },
+  /** Shows the branch containing messageId (following its newest descendants). */
+  'conversations:switchBranch': { input: z.object({ conversationId: id, messageId: id }), output: z.void() },
+
+  'files:saveText': {
+    input: z.object({ defaultName: z.string().max(200), content: z.string().max(20_000_000) }),
+    output: z.object({ saved: z.boolean() }),
+  },
+  'local:detect': { input: z.void(), output: z.object({ running: z.array(z.string()) }) },
 
   'models:all': { input: z.void(), output: out<ModelGroup[]>() },
   'settings:get': { input: z.object({ key: z.string().max(64) }), output: out<unknown>() },
-  'settings:set': { input: z.object({ key: z.enum(['defaultModel']), value: modelRefSchema.nullable() }), output: z.void() },
+  'settings:set': {
+    input: z.discriminatedUnion('key', [
+      z.object({ key: z.literal('defaultModel'), value: modelRefSchema.nullable() }),
+      z.object({ key: z.literal('theme'), value: z.enum(['system', 'dark', 'light']) }),
+      z.object({ key: z.literal('onboarded'), value: z.boolean() }),
+    ]),
+    output: z.void(),
+  },
 
   /** Persists the user message, streams the reply over 'chat:chunks', persists it on finish. */
   'chat:send': {
-    input: z.object({ conversationId: id, text: z.string().min(1).max(200_000), model: modelRefSchema.optional(), reasoning: z.boolean().optional() }),
+    input: z
+      .object({
+        conversationId: id,
+        text: z.string().min(1).max(200_000).optional(),
+        model: modelRefSchema.optional(),
+        reasoning: z.boolean().optional(),
+        /** Edit-and-resend: the new user message becomes a sibling under this parent (null = root). */
+        parentId: id.nullable().optional(),
+        /** Regenerate: reply again to this existing user message. */
+        replyTo: id.optional(),
+      })
+      .refine((v) => v.text !== undefined || v.replyTo !== undefined, 'text or replyTo is required'),
     output: z.object({ streamId: z.string(), userMessageId: z.string(), assistantMessageId: z.string(), model: z.string() }),
   },
 } as const;
@@ -87,7 +117,7 @@ export interface IpcEvents {
   'data:changed': { scope: 'bots' | 'providers' };
   'menu:command': { command: MenuCommand };
 }
-export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings';
+export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker';
 export type IpcEvent = keyof IpcEvents;
 export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command'];
 

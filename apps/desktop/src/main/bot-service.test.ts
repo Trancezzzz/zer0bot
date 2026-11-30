@@ -28,8 +28,8 @@ function setup() {
   return { bots, providers, seen };
 }
 
-async function send(ctx: ReturnType<typeof setup>, conversationId: string, text: string) {
-  const prep = await ctx.bots.prepareSend({ conversationId, text });
+async function send(ctx: ReturnType<typeof setup>, conversationId: string, text?: string, extra: { parentId?: string | null; replyTo?: string } = {}) {
+  const prep = await ctx.bots.prepareSend({ conversationId, text, ...extra });
   await prep.run((onChunk) => runStream(ctx.providers, 's', [{ providerId: prep.providerId, request: prep.request }], null, onChunk));
   return prep;
 }
@@ -72,5 +72,36 @@ describe('bot service', () => {
     ctx.bots.delete(id);
     expect(ctx.bots.list().some((b) => b.id === id)).toBe(false);
     expect(ctx.bots.messages(conversationId)).toEqual([]);
+  });
+
+  it('regenerates and edits as branches, and switches between them', async () => {
+    const ctx = setup();
+    const bot = ctx.bots.list()[0]!;
+    const { conversationId } = ctx.bots.open(bot.id);
+    await send(ctx, conversationId, 'q1');
+    await send(ctx, conversationId, 'q2');
+    let msgs = ctx.bots.messages(conversationId);
+    const [, a1, u2, a2] = msgs;
+
+    // Regenerate the last reply: new assistant sibling, shown as 2/2.
+    await send(ctx, conversationId, undefined, { replyTo: u2!.id });
+    msgs = ctx.bots.messages(conversationId);
+    expect(msgs).toHaveLength(4);
+    expect(msgs[3]!.siblingIds).toEqual([a2!.id, msgs[3]!.id]);
+
+    // Edit q2: new user sibling under a1 with its own reply.
+    await send(ctx, conversationId, 'q2 edited', { parentId: a1!.id });
+    msgs = ctx.bots.messages(conversationId);
+    expect(msgs[2]!.content).toEqual([{ type: 'text', text: 'q2 edited' }]);
+    expect(msgs[2]!.siblingIds).toHaveLength(2);
+    expect(ctx.seen.at(-1)!.messages.map((m) => m.content[0]?.type === 'text' && m.content[0].text)).toEqual(['q1', 'echo 1', 'q2 edited']);
+
+    // Switch back to the original q2 branch: follows its newest reply (the regenerated one).
+    ctx.bots.switchBranch(conversationId, u2!.id);
+    msgs = ctx.bots.messages(conversationId);
+    expect(msgs[2]!.id).toBe(u2!.id);
+    expect(msgs[3]!.siblingIds.indexOf(msgs[3]!.id)).toBe(1);
+
+    expect(ctx.bots.conversations(bot.id)).toEqual([expect.objectContaining({ id: conversationId, title: 'q1', localOnly: true })]);
   });
 });

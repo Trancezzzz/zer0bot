@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { BOT_COLORS, type BotSummary, type ModelGroup } from '@zer0bot/core';
+import { Circle } from 'lucide-react';
 import { api } from './api';
+import { BOT_ICONS } from './botIcons';
 import { BotAvatar } from './BotAvatar';
 import { Dialog, Field, inputClass } from './Dialog';
 
@@ -62,27 +64,48 @@ export function BotEditor({
           </div>
         </div>
 
-        <div className="flex gap-4">
-          <Field label="Avatar glyph" htmlFor="bot-avatar" hint="Optional: 1–2 characters.">
-            <input id="bot-avatar" maxLength={2} value={avatar} onChange={(e) => setAvatar(e.target.value)} placeholder="⌘" className={`${inputClass} w-20 text-center`} />
-          </Field>
-          <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 text-xs font-medium text-muted">Colour</legend>
-            <div className="flex flex-wrap gap-2">
-              {BOT_COLORS.map((c) => (
+        <fieldset>
+          <legend className="mb-1.5 text-xs font-medium text-muted">Icon</legend>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Icon">
+            {[null, ...Object.keys(BOT_ICONS)].map((name) => {
+              const Icon = name ? BOT_ICONS[name]! : null;
+              const selected = (avatar || null) === name;
+              return (
                 <button
-                  key={c}
+                  key={name ?? 'ring'}
                   type="button"
-                  onClick={() => setColor(c)}
-                  aria-label={`Colour ${c}`}
-                  aria-pressed={c === color}
-                  className={`h-7 w-7 rounded-full transition-transform duration-150 ${c === color ? 'scale-110 ring-2 ring-fg ring-offset-2 ring-offset-surface' : ''}`}
-                  style={{ background: c }}
-                />
-              ))}
-            </div>
-          </fieldset>
-        </div>
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={name ?? 'zer0 ring'}
+                  title={name ?? 'zer0 ring'}
+                  onClick={() => setAvatar(name ?? '')}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors duration-150 ${
+                    selected ? 'bg-fg text-bg' : 'text-muted hover:bg-surface-2 hover:text-fg'
+                  }`}
+                >
+                  {Icon ? <Icon size={16} /> : <Circle size={14} strokeWidth={3} />}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-1.5 text-xs font-medium text-muted">Colour</legend>
+          <div className="flex flex-wrap gap-2">
+            {BOT_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setColor(c)}
+                aria-label={`Colour ${c}`}
+                aria-pressed={c === color}
+                className={`h-7 w-7 rounded-full transition-transform duration-150 ${c === color ? 'scale-110 ring-2 ring-fg ring-offset-2 ring-offset-surface' : ''}`}
+                style={{ background: c }}
+              />
+            ))}
+          </div>
+        </fieldset>
 
         <Field label="Instructions (system prompt)" htmlFor="bot-prompt" hint="What this bot is for and how it should answer.">
           <textarea id="bot-prompt" rows={6} value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} className={`${inputClass} resize-y`} placeholder="You are Inbox Manager. Triage my email…" />

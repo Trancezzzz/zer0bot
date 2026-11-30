@@ -55,3 +55,19 @@
 
 Remaining for Phase 3: regenerate / edit-and-resend / branch navigation, Shiki code blocks, KaTeX,
 Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capability badges.
+
+## Phase 3: Chat UI ✅ (2026-11-30)
+
+- Branching: regenerate (new reply sibling), edit-and-resend (new user sibling), ← 2/3 → navigation;
+  ↑ in an empty composer edits the last message.
+- Rendering: Shiki code blocks (JS regex engine, no WASM; dual light/dark themes) with Copy and
+  Save-as-file (native dialog); KaTeX math; Mermaid diagrams (strict security level, rendered once
+  complete); click-to-sort tables; collapsible "Thought process".
+- Per-bot chat history: Pinned / Today / Yesterday / Last 7 days / Older, rename, pin, delete,
+  Local-only badge.
+- Model picker: fuzzy search, favourites, recent, Lucide capability badges (vision, tools,
+  reasoning, long context, local, price tier), keyboard navigation, Ctrl+/.
+- Context-window meter that turns amber at 80%.
+- Onboarding: welcome → how to run AI (local server detection + cloud keys) → theme → chat.
+- Theme setting (system / dark / light) applied via nativeTheme.
+- Bot avatars are Lucide icons with an icon picker (legacy glyph avatars migrated on startup).

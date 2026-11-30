@@ -13,7 +13,8 @@ export function parseModelRef(ref: string): { providerId: string; modelId: strin
 
 export const botInputSchema = z.object({
   name: z.string().trim().min(1).max(48),
-  avatar: z.string().max(16).nullable().optional(),
+  /** Lucide icon name (see the renderer's BOT_ICONS), or null for the ring. */
+  avatar: z.string().regex(/^[a-z0-9-]+$/).max(32).nullable().optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   systemPrompt: z.string().max(20_000),
   defaultModel: modelRefSchema.nullable().optional(),
@@ -50,15 +51,30 @@ export interface StoredMessage {
   finishReason: string | null;
   createdAt: number;
   usage?: { inputTokens: number; outputTokens: number; costUsd: number | null; latencyMs: number | null };
+  /** All versions of this message (same parent), oldest first. Includes this one. */
+  siblingIds: string[];
 }
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  pinned: boolean;
+  updatedAt: number;
+  localOnly: boolean;
+}
+
+export type ThemeSetting = 'system' | 'dark' | 'light';
 
 export interface ModelGroup {
   providerId: string;
   providerName: string;
   local: boolean;
-  models: { id: string; displayName: string; contextWindow?: number; vision: boolean; tools: boolean; reasoning: boolean }[];
+  models: { id: string; displayName: string; contextWindow?: number; vision: boolean; tools: boolean; reasoning: boolean; pricing?: { input: number; output: number } }[];
   error?: string;
 }
+
+/** Avatars used by starter bots before icons replaced glyphs; mapped on startup. */
+export const LEGACY_AVATARS: Record<string, string> = { '⌘': 'code', '✎': 'pen-line', '?': 'graduation-cap', '∑': 'chart-column', '文': 'languages' };
 
 export const BOT_COLORS = ['#00E5FF', '#7C6CF2', '#A855F7', '#F97316', '#22C55E', '#3B82F6', '#EC4899', '#EAB308'];
 
@@ -66,23 +82,23 @@ export const BOT_COLORS = ['#00E5FF', '#7C6CF2', '#A855F7', '#F97316', '#22C55E'
 export const STARTER_BOTS: (BotInput & { builtin: true })[] = [
   { name: 'zer0bot', avatar: null, color: '#00E5FF', systemPrompt: DEFAULT_SYSTEM_PROMPT, pinned: true, builtin: true },
   {
-    name: 'Coder', avatar: '⌘', color: '#7C6CF2', pinned: true, builtin: true,
+    name: 'Coder', avatar: 'code', color: '#7C6CF2', pinned: true, builtin: true,
     systemPrompt: 'You are Coder, a senior software engineer. Give working code first, then a short explanation. Prefer the simplest correct solution, point out bugs and edge cases, and say when you are unsure.',
   },
   {
-    name: 'Writer', avatar: '✎', color: '#A855F7', pinned: true, builtin: true,
+    name: 'Writer', avatar: 'pen-line', color: '#A855F7', pinned: true, builtin: true,
     systemPrompt: 'You are Writer, a sharp editor and copywriter. Write clearly and concretely, match the requested tone, cut filler, and offer one alternative when it helps.',
   },
   {
-    name: 'Tutor', avatar: '?', color: '#3B82F6', builtin: true,
+    name: 'Tutor', avatar: 'graduation-cap', color: '#3B82F6', builtin: true,
     systemPrompt: 'You are Tutor, a patient teacher. Check what the learner already knows, explain step by step with small examples, and end with a quick question to confirm understanding.',
   },
   {
-    name: 'Analyst', avatar: '∑', color: '#F97316', builtin: true,
+    name: 'Analyst', avatar: 'chart-column', color: '#F97316', builtin: true,
     systemPrompt: 'You are Analyst. Break problems down, state assumptions, show your reasoning with numbers, and separate facts from estimates. Use tables when comparing options.',
   },
   {
-    name: 'Translator', avatar: '文', color: '#22C55E', builtin: true,
+    name: 'Translator', avatar: 'languages', color: '#22C55E', builtin: true,
     systemPrompt: 'You are Translator. Translate faithfully and naturally, keep formatting, and note idioms or ambiguity briefly. If no target language is given, translate to English.',
   },
 ];

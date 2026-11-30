@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, Loader2, XCircle } from 'lucide-react';
-import type { ModelGroup, ProviderSummary } from '@zer0bot/core';
+import type { ModelGroup, ProviderSummary, ThemeSetting } from '@zer0bot/core';
 import { api } from './api';
 import { Dialog, Field, inputClass } from './Dialog';
 
@@ -9,11 +9,13 @@ type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; model
 export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGroup[]; onClose: () => void; onChanged: () => void }) {
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [defaultModel, setDefaultModel] = useState('');
+  const [theme, setTheme] = useState<ThemeSetting>('system');
 
   const load = () => void api.invoke('providers:list').then(setProviders);
   useEffect(() => {
     load();
     void api.invoke('settings:get', { key: 'defaultModel' }).then((v) => setDefaultModel(typeof v === 'string' ? v : ''));
+    void api.invoke('settings:get', { key: 'theme' }).then((v) => setTheme((v as ThemeSetting | null) ?? 'system'));
   }, []);
 
   const changed = () => {
@@ -27,6 +29,27 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
   return (
     <Dialog title="Settings" onClose={onClose} wide>
       <div className="flex flex-col gap-6">
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">Theme</h3>
+          <div className="flex gap-2" role="radiogroup" aria-label="Theme">
+            {(['system', 'dark', 'light'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="radio"
+                aria-checked={theme === t}
+                onClick={() => {
+                  setTheme(t);
+                  void api.invoke('settings:set', { key: 'theme', value: t });
+                }}
+                className={`rounded-full border px-3 py-1.5 text-sm capitalize ${theme === t ? 'border-accent text-accent' : 'border-border text-muted hover:text-fg'}`}
+              >
+                {t === 'system' ? 'Follow system' : t}
+              </button>
+            ))}
+          </div>
+        </section>
+
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Default model</h3>
           <select
@@ -65,7 +88,7 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
   );
 }
 
-function ProviderCard({ provider: p, onChanged }: { provider: ProviderSummary; onChanged: () => void }) {
+export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSummary; onChanged: () => void }) {
   const [key, setKey] = useState('');
   const [baseUrl, setBaseUrl] = useState(p.baseUrl ?? '');
   const [test, setTest] = useState<TestState>({ state: 'idle' });

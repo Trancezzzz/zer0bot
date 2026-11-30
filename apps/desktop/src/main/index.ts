@@ -1,6 +1,7 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, nativeTheme, safeStorage, session, shell } from 'electron';
-import { APP_NAME, type IpcEvent, type IpcEvents, type ModelGroup } from '@zer0bot/core';
+import { writeFile } from 'node:fs/promises';
+import { app, BrowserWindow, dialog, nativeTheme, safeStorage, session, shell } from 'electron';
+import { APP_NAME, type IpcEvent, type IpcEvents, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
 import { createBotService } from './bot-service';
 import { openDatabase } from './db';
 import { registerIpc } from './ipc';
@@ -76,7 +77,6 @@ app.on('second-instance', () => {
 });
 
 void app.whenReady().then(() => {
-  nativeTheme.themeSource = 'system';
   nativeTheme.on('updated', () => {
     if (isMac) return;
     for (const w of BrowserWindow.getAllWindows()) {
@@ -99,6 +99,8 @@ void app.whenReady().then(() => {
   const providers = createProviderService(db, secrets);
   const bots = createBotService(db, providers);
   bots.seed();
+  const getSetting = (key: string) => db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()?.value ?? null;
+  nativeTheme.themeSource = (getSetting('theme') as ThemeSetting | null) ?? 'system';
   const broadcast = <E extends IpcEvent>(event: E, payload: IpcEvents[E]) => {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send(event, payload);
   };
@@ -136,6 +138,25 @@ void app.whenReady().then(() => {
     'bots:open': ({ id, fresh }) => bots.open(id, fresh),
     'conversations:messages': ({ conversationId }) => bots.messages(conversationId),
     'conversations:clear': ({ conversationId }) => bots.clear(conversationId),
+    'conversations:list': ({ botId }) => bots.conversations(botId),
+    'conversations:rename': ({ conversationId, title }) => bots.renameConversation(conversationId, title),
+    'conversations:pin': ({ conversationId, pinned }) => bots.pinConversation(conversationId, pinned),
+    'conversations:delete': ({ conversationId }) => bots.deleteConversation(conversationId),
+    'conversations:switchBranch': ({ conversationId, messageId }) => bots.switchBranch(conversationId, messageId),
+
+    'files:saveText': async ({ defaultName, content }, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { defaultPath: defaultName.replace(/[\\/:*?"<>|]/g, '_') };
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (res.canceled || !res.filePath) return { saved: false };
+      await writeFile(res.filePath, content, 'utf8');
+      return { saved: true };
+    },
+    'local:detect': async () => {
+      const local = providers.list().filter((p) => p.local && !p.custom);
+      const results = await Promise.all(local.map(async (p) => ((await providers.test(p.id)).ok ? p.id : null)));
+      return { running: results.filter((id): id is string => id !== null) };
+    },
 
     'models:all': async () =>
       Promise.all(
@@ -143,14 +164,15 @@ void app.whenReady().then(() => {
           const base = { providerId: p.id, providerName: p.displayName, local: p.local };
           try {
             const models = await providers.models(p.id);
-            return { ...base, models: models.map((m) => ({ id: m.id, displayName: m.displayName, contextWindow: m.contextWindow, ...m.capabilities })) };
+            return { ...base, models: models.map((m) => ({ id: m.id, displayName: m.displayName, contextWindow: m.contextWindow, pricing: m.pricing, ...m.capabilities })) };
           } catch (err) {
             return { ...base, models: [], error: err instanceof Error ? err.message : String(err) };
           }
         }),
       ),
-    'settings:get': ({ key }) => db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()?.value ?? null,
+    'settings:get': ({ key }) => getSetting(key),
     'settings:set': ({ key, value }) => {
+      if (key === 'theme') nativeTheme.themeSource = value;
       db.insert(settingsTable).values({ key, value }).onConflictDoUpdate({ target: settingsTable.key, set: { value } }).run();
     },
 
