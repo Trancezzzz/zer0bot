@@ -1,60 +1,106 @@
 import { useEffect, useState } from 'react';
+import { api, useBots, useEvent, useModels } from './api';
+import { BotEditor } from './BotEditor';
+import { ChatPane } from './ChatPane';
 import { Ring } from './Ring';
+import { SettingsDialog } from './SettingsDialog';
+import { Sidebar } from './Sidebar';
 
-const SUGGESTIONS = [
-  'Explain a concept like I’m new to it',
-  'Review this code for bugs',
-  'Draft a short, friendly email',
-  'Plan a weekend side project',
-];
+const LAST_BOT = 'zer0bot.lastBot';
 
 export function App() {
-  const [draft, setDraft] = useState('');
-  const [version, setVersion] = useState('');
-  const isMac = navigator.userAgent.includes('Mac');
+  const [bots, reloadBots] = useBots();
+  const [models, reloadModels] = useModels();
+  const [selectedId, setSelectedId] = useState<string | null>(() => localStorage.getItem(LAST_BOT));
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [editing, setEditing] = useState<'new' | string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [searchSignal, setSearchSignal] = useState(0);
 
+  const bot = bots.find((b) => b.id === selectedId) ?? bots[0] ?? null;
+
+  // Open the selected bot's latest conversation whenever the bot changes.
   useEffect(() => {
-    void window.zer0bot.invoke('app:info').then((i) => setVersion(i.version));
-  }, []);
+    if (!bot) return;
+    localStorage.setItem(LAST_BOT, bot.id);
+    void api.invoke('bots:open', { id: bot.id }).then((r) => setConversationId(r.conversationId));
+  }, [bot?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only re-open on bot switch
+
+  const newChat = async () => {
+    if (!bot) return;
+    const r = await api.invoke('bots:open', { id: bot.id, fresh: true });
+    setConversationId(r.conversationId);
+    reloadBots();
+  };
+
+  useEvent('menu:command', ({ command }) => {
+    if (command === 'newChat') void newChat();
+    else if (command === 'newBot') setEditing('new');
+    else if (command === 'toggleSidebar') setSidebarOpen((o) => !o);
+    else if (command === 'settings') setSettingsOpen(true);
+    else if (command === 'search') {
+      setSidebarOpen(true);
+      setSearchSignal((n) => n + 1);
+    }
+  });
+
+  if (!bot) {
+    return (
+      <div className="drag flex h-full items-center justify-center">
+        <Ring size={48} pulse />
+      </div>
+    );
+  }
+
+  const editingBot = editing && editing !== 'new' ? (bots.find((b) => b.id === editing) ?? null) : null;
 
   return (
-    <div className="flex h-full flex-col">
-      <header className={`drag flex h-10 shrink-0 items-center ${isMac ? 'pl-20' : 'pl-4'}`}>
-        <span className="text-sm font-semibold tracking-tight">
-          zer<span className="text-accent">0</span>bot
-        </span>
-      </header>
-
-      <main className="flex flex-1 flex-col items-center justify-center gap-8 px-6">
-        <Ring size={72} />
-        <h1 className="text-2xl font-medium">What are we building today?</h1>
-        <ul className="grid w-full max-w-xl grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Suggestions">
-          {SUGGESTIONS.map((s) => (
-            <li key={s}>
-              <button
-                type="button"
-                onClick={() => setDraft(s)}
-                className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-left text-sm text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-fg"
-              >
-                {s}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </main>
-
-      <footer className="mx-auto w-full max-w-2xl px-6 pb-6">
-        <label htmlFor="composer" className="sr-only">Message</label>
-        <textarea
-          id="composer"
-          rows={2}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Model chat arrives in Phase 3…"
-          className="w-full resize-none rounded-2xl border border-border bg-surface px-4 py-3 text-sm outline-none placeholder:text-muted focus:border-accent"
+    <div className="flex h-full">
+      {sidebarOpen && (
+        <Sidebar
+          bots={bots}
+          selectedId={bot.id}
+          onSelect={setSelectedId}
+          onNewBot={() => setEditing('new')}
+          onSettings={() => setSettingsOpen(true)}
+          searchSignal={searchSignal}
         />
-        <p className="mt-2 text-center text-xs text-muted">zer0bot {version}</p>
-      </footer>
+      )}
+      <ChatPane
+        key={bot.id}
+        bot={bot}
+        conversationId={conversationId}
+        models={models}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen(true)}
+        onEditBot={() => setEditing(bot.id)}
+        onNewChat={() => void newChat()}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+      {editing && (
+        <BotEditor
+          bot={editingBot}
+          models={models}
+          canDelete={bots.length > 1}
+          onClose={() => setEditing(null)}
+          onSaved={(id) => {
+            setEditing(null);
+            reloadBots();
+            if (id) setSelectedId(id);
+          }}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsDialog
+          models={models}
+          onClose={() => setSettingsOpen(false)}
+          onChanged={() => {
+            reloadModels();
+            reloadBots();
+          }}
+        />
+      )}
     </div>
   );
 }

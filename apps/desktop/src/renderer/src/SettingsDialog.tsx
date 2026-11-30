@@ -1,0 +1,146 @@
+import { useEffect, useState } from 'react';
+import { CheckCircle2, ExternalLink, Loader2, XCircle } from 'lucide-react';
+import type { ModelGroup, ProviderSummary } from '@zer0bot/core';
+import { api } from './api';
+import { Dialog, Field, inputClass } from './Dialog';
+
+type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; models: number } | { state: 'fail'; error: string };
+
+export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGroup[]; onClose: () => void; onChanged: () => void }) {
+  const [providers, setProviders] = useState<ProviderSummary[]>([]);
+  const [defaultModel, setDefaultModel] = useState('');
+
+  const load = () => void api.invoke('providers:list').then(setProviders);
+  useEffect(() => {
+    load();
+    void api.invoke('settings:get', { key: 'defaultModel' }).then((v) => setDefaultModel(typeof v === 'string' ? v : ''));
+  }, []);
+
+  const changed = () => {
+    load();
+    onChanged();
+  };
+
+  const cloud = providers.filter((p) => !p.local);
+  const local = providers.filter((p) => p.local);
+
+  return (
+    <Dialog title="Settings" onClose={onClose} wide>
+      <div className="flex flex-col gap-6">
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">Default model</h3>
+          <select
+            aria-label="Default model"
+            value={defaultModel}
+            onChange={(e) => {
+              setDefaultModel(e.target.value);
+              void api.invoke('settings:set', { key: 'defaultModel', value: e.target.value || null });
+            }}
+            className={inputClass}
+          >
+            <option value="">First available</option>
+            {models.map((g) => (
+              <optgroup key={g.providerId} label={g.providerName}>
+                {g.models.map((m) => (
+                  <option key={m.id} value={`${g.providerId}/${m.id}`}>{m.displayName}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">Cloud providers</h3>
+          <p className="text-xs text-muted">Keys are encrypted with your OS keychain and never leave this computer except to call that provider.</p>
+          {cloud.map((p) => <ProviderCard key={p.id} provider={p} onChanged={changed} />)}
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">On this computer</h3>
+          <p className="text-xs text-muted">Local servers keep every message on your machine. Start one, then press Test.</p>
+          {local.map((p) => <ProviderCard key={p.id} provider={p} onChanged={changed} />)}
+        </section>
+      </div>
+    </Dialog>
+  );
+}
+
+function ProviderCard({ provider: p, onChanged }: { provider: ProviderSummary; onChanged: () => void }) {
+  const [key, setKey] = useState('');
+  const [baseUrl, setBaseUrl] = useState(p.baseUrl ?? '');
+  const [test, setTest] = useState<TestState>({ state: 'idle' });
+  const needsKey = p.authMethods.includes('api_key');
+  const id = `prov-${p.id}`;
+
+  async function runTest() {
+    setTest({ state: 'testing' });
+    const r = await api.invoke('providers:test', { providerId: p.id });
+    setTest(r.ok ? { state: 'ok', models: r.models } : { state: 'fail', error: r.error ?? 'Failed' });
+    onChanged();
+  }
+
+  async function saveKey(e: React.FormEvent) {
+    e.preventDefault();
+    if (!key.trim()) return;
+    try {
+      await api.invoke('secrets:set', { providerId: p.id, secret: key.trim() });
+      setKey('');
+      await runTest();
+    } catch (err) {
+      setTest({ state: 'fail', error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  async function saveUrl() {
+    try {
+      await api.invoke('providers:configure', { providerId: p.id, baseUrl: baseUrl.trim() || null });
+      await runTest();
+    } catch {
+      setTest({ state: 'fail', error: 'Enter a full URL, e.g. http://127.0.0.1:11434' });
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-2 p-3">
+      <div className="flex items-center gap-2">
+        <span className="text-sm font-semibold">{p.displayName}</span>
+        {p.masked && <span className="rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] text-muted">{p.masked}</span>}
+        <span className="flex-1" />
+        <TestBadge t={test} />
+        {p.keyUrl && (
+          <button type="button" onClick={() => void api.invoke('providers:openKeyPage', { providerId: p.id })} className="flex items-center gap-1 text-xs text-muted hover:text-fg">
+            Get key <ExternalLink size={11} />
+          </button>
+        )}
+      </div>
+      {needsKey ? (
+        <form onSubmit={(e) => void saveKey(e)} className="flex gap-2">
+          <label htmlFor={id} className="sr-only">{p.displayName} API key</label>
+          <input id={id} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={p.masked ? 'Replace key…' : 'Paste API key'} className={inputClass} />
+          <button type="submit" disabled={!key.trim()} className="shrink-0 rounded-xl bg-fg px-3 text-sm font-semibold text-bg disabled:opacity-30">Save</button>
+          {p.masked && (
+            <button type="button" onClick={() => void api.invoke('secrets:delete', { providerId: p.id }).then(onChanged)} className="shrink-0 rounded-xl px-3 text-sm text-muted hover:text-red-400">
+              Remove
+            </button>
+          )}
+        </form>
+      ) : (
+        <div className="flex items-end gap-2">
+          <Field label="Server URL" htmlFor={id}>
+            <input id={id} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="Default" className={inputClass} />
+          </Field>
+          <button type="button" onClick={() => void saveUrl()} className="shrink-0 rounded-xl border border-border px-3 py-2 text-sm hover:bg-surface">
+            Test
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TestBadge({ t }: { t: TestState }) {
+  if (t.state === 'testing') return <Loader2 size={14} className="animate-spin text-muted" aria-label="Testing" />;
+  if (t.state === 'ok') return <span className="flex items-center gap-1 text-xs text-green-400"><CheckCircle2 size={13} /> {t.models} models</span>;
+  if (t.state === 'fail') return <span className="flex max-w-64 items-center gap-1 truncate text-xs text-red-400" title={t.error}><XCircle size={13} /> {t.error}</span>;
+  return null;
+}

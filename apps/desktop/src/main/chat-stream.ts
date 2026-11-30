@@ -6,8 +6,9 @@ import { StreamBatcher } from './stream-batcher';
 
 const active = new Map<string, AbortController>();
 
-export function stopStream(streamId: string): void {
-  active.get(streamId)?.abort();
+/** Stops by stream id or by conversation id. */
+export function stopStream(id: string): void {
+  active.get(id)?.abort();
 }
 
 export interface StreamTarget {
@@ -25,11 +26,13 @@ export async function runStream(
   targets: StreamTarget[],
   sender: WebContents | null,
   onChunk?: (c: UnifiedChunk) => void,
+  conversationId?: string,
 ): Promise<void> {
   const ctrl = new AbortController();
   active.set(streamId, ctrl);
+  if (conversationId) active.set(conversationId, ctrl);
   const batcher = new StreamBatcher((chunks, done) => {
-    if (sender && !sender.isDestroyed()) sender.send('chat:chunks', { streamId, chunks, done });
+    if (sender && !sender.isDestroyed()) sender.send('chat:chunks', { streamId, conversationId, chunks, done });
   });
   try {
     const attempts: Attempt[] = targets.map((t) => {
@@ -47,6 +50,7 @@ export async function runStream(
     batcher.push({ type: 'finish', reason: 'error' });
   } finally {
     active.delete(streamId);
+    if (conversationId) active.delete(conversationId);
     batcher.flush(true);
   }
 }

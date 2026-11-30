@@ -26,3 +26,10 @@
     from the 2026-11 model table.
 14. **Main process bundles all JS deps** (only `better-sqlite3` is external): faster startup and pnpm's
     nested node_modules aren't resolvable from `out/main`.
+15. **Sidebar is bot-first.** Each bot (persona) owns its chats; selecting a bot opens its latest
+    conversation. Pinned bots render as tiles. Visual language is zer0bot's own (ring-eye avatars,
+    brand palette), not a copy of any other product's UI.
+16. **Plain React state + small IPC hooks for now** instead of Zustand/TanStack Query: data flows are
+    still simple (list + reload on `data:changed`). Revisit when Compare/Canvas add shared state.
+17. **Stop works by conversation id**, so a reply started before the pane re-mounted can still be stopped.
+18. **Native `<dialog>`** for modals: focus trap, Esc, and inert background for free.

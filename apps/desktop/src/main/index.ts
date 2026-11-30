@@ -1,9 +1,12 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, nativeTheme, safeStorage, session, shell } from 'electron';
-import { APP_NAME } from '@zer0bot/core';
+import { APP_NAME, type IpcEvent, type IpcEvents, type ModelGroup } from '@zer0bot/core';
+import { createBotService } from './bot-service';
 import { openDatabase } from './db';
 import { registerIpc } from './ipc';
 import { buildMenu } from './menu';
+import { settings as settingsTable } from './db/schema';
+import { eq } from 'drizzle-orm';
 import { runStream, stopStream } from './chat-stream';
 import { createProviderService } from './providers-service';
 import { createSecretStore } from './secrets';
@@ -94,6 +97,11 @@ void app.whenReady().then(() => {
   });
 
   const providers = createProviderService(db, secrets);
+  const bots = createBotService(db, providers);
+  bots.seed();
+  const broadcast = <E extends IpcEvent>(event: E, payload: IpcEvents[E]) => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send(event, payload);
+  };
 
   registerIpc({
     'app:info': () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }),
@@ -120,6 +128,41 @@ void app.whenReady().then(() => {
       void runStream(providers, streamId, [{ providerId, request }], e.sender);
     },
     'chat:stop': ({ streamId }) => stopStream(streamId),
+
+    'bots:list': () => bots.list(),
+    'bots:create': (input) => bots.create(input),
+    'bots:update': (input) => bots.update(input),
+    'bots:delete': ({ id }) => bots.delete(id),
+    'bots:open': ({ id, fresh }) => bots.open(id, fresh),
+    'conversations:messages': ({ conversationId }) => bots.messages(conversationId),
+    'conversations:clear': ({ conversationId }) => bots.clear(conversationId),
+
+    'models:all': async () =>
+      Promise.all(
+        providers.configured().map(async (p): Promise<ModelGroup> => {
+          const base = { providerId: p.id, providerName: p.displayName, local: p.local };
+          try {
+            const models = await providers.models(p.id);
+            return { ...base, models: models.map((m) => ({ id: m.id, displayName: m.displayName, contextWindow: m.contextWindow, ...m.capabilities })) };
+          } catch (err) {
+            return { ...base, models: [], error: err instanceof Error ? err.message : String(err) };
+          }
+        }),
+      ),
+    'settings:get': ({ key }) => db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()?.value ?? null,
+    'settings:set': ({ key, value }) => {
+      db.insert(settingsTable).values({ key, value }).onConflictDoUpdate({ target: settingsTable.key, set: { value } }).run();
+    },
+
+    'chat:send': async (input, e) => {
+      const prep = await bots.prepareSend(input);
+      const streamId = crypto.randomUUID();
+      broadcast('data:changed', { scope: 'bots' });
+      void prep
+        .run((onChunk) => runStream(providers, streamId, [{ providerId: prep.providerId, request: prep.request }], e.sender, onChunk, input.conversationId))
+        .finally(() => broadcast('data:changed', { scope: 'bots' }));
+      return { streamId, userMessageId: prep.userMessageId, assistantMessageId: prep.assistantMessageId, model: prep.model };
+    },
   });
 
   buildMenu({ newWindow: createWindow });

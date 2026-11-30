@@ -1,0 +1,42 @@
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
+
+/** Native <dialog>: focus trapping, Esc to close, and inertness come from the platform. */
+export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={(e) => e.target === ref.current && ref.current.close()}
+      aria-labelledby="dialog-title"
+      className={`m-auto max-h-[85vh] w-full ${wide ? 'max-w-2xl' : 'max-w-lg'} overflow-hidden rounded-2xl border border-border bg-surface p-0 text-fg backdrop:bg-black/60`}
+    >
+      <div className="flex max-h-[85vh] flex-col">
+        <header className="flex items-center justify-between border-b border-border px-5 py-3">
+          <h2 id="dialog-title" className="text-base font-semibold">{title}</h2>
+          <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full p-1 text-muted hover:bg-surface-2 hover:text-fg">
+            <X size={16} />
+          </button>
+        </header>
+        <div className="overflow-y-auto px-5 py-4">{children}</div>
+      </div>
+    </dialog>
+  );
+}
+
+export const inputClass =
+  'w-full rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm outline-none transition-colors duration-150 placeholder:text-muted focus:border-accent';
+
+export function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={htmlFor} className="text-xs font-medium text-muted">{label}</label>
+      {children}
+      {hint && <p className="text-xs text-muted">{hint}</p>}
+    </div>
+  );
+}

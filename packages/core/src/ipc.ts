@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { botInputSchema, modelRefSchema, type BotSummary, type ModelGroup, type StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 
 const providerId = z.string().min(1).max(64);
+const id = z.string().min(1).max(64);
 /** Outputs are produced by trusted main-process code, so they are typed but not validated. */
 const out = <T>() => z.custom<T>();
 
@@ -47,7 +49,28 @@ export const ipcContract = {
     input: z.object({ streamId: z.uuid(), providerId, request: unifiedChatRequestSchema }),
     output: z.void(),
   },
+  /** `streamId` may also be a conversation id. */
   'chat:stop': { input: z.object({ streamId: z.string().max(64) }), output: z.void() },
+
+  'bots:list': { input: z.void(), output: out<BotSummary[]>() },
+  'bots:create': { input: botInputSchema, output: z.object({ id: z.string() }) },
+  'bots:update': { input: botInputSchema.partial().extend({ id }), output: z.void() },
+  'bots:delete': { input: z.object({ id }), output: z.void() },
+  /** Opens the bot's latest conversation, creating one if needed. */
+  'bots:open': { input: z.object({ id, fresh: z.boolean().optional() }), output: z.object({ conversationId: z.string() }) },
+
+  'conversations:messages': { input: z.object({ conversationId: id }), output: out<StoredMessage[]>() },
+  'conversations:clear': { input: z.object({ conversationId: id }), output: z.void() },
+
+  'models:all': { input: z.void(), output: out<ModelGroup[]>() },
+  'settings:get': { input: z.object({ key: z.string().max(64) }), output: out<unknown>() },
+  'settings:set': { input: z.object({ key: z.enum(['defaultModel']), value: modelRefSchema.nullable() }), output: z.void() },
+
+  /** Persists the user message, streams the reply over 'chat:chunks', persists it on finish. */
+  'chat:send': {
+    input: z.object({ conversationId: id, text: z.string().min(1).max(200_000), model: modelRefSchema.optional(), reasoning: z.boolean().optional() }),
+    output: z.object({ streamId: z.string(), userMessageId: z.string(), assistantMessageId: z.string(), model: z.string() }),
+  },
 } as const;
 
 export type IpcContract = typeof ipcContract;
@@ -59,10 +82,14 @@ export const IPC_CHANNELS = Object.keys(ipcContract) as IpcChannel[];
 
 /** Events pushed from main to renderer. */
 export interface IpcEvents {
-  'chat:chunks': { streamId: string; chunks: UnifiedChunk[]; done: boolean };
+  'chat:chunks': { streamId: string; conversationId?: string; chunks: UnifiedChunk[]; done: boolean };
+  /** Something changed in bots/conversations; refetch lists. */
+  'data:changed': { scope: 'bots' | 'providers' };
+  'menu:command': { command: MenuCommand };
 }
+export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command'];
 
 export interface ProviderSummary {
   id: string;

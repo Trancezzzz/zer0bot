@@ -37,3 +37,21 @@
 - Main process: provider service (keys from safeStorage, base URLs/headers from SQLite), IPC
   streaming batched every 16 ms with delta merging.
 - Tests: MSW-mocked HTTP for every adapter, retry, SSE parsing, fallback; provider service; batcher.
+
+## Phase 3 (in progress): Bots sidebar + chat (2026-11-30)
+
+- Bots = personas (spec §8.6). Seeded starters: zer0bot (default persona), Coder, Writer, Tutor,
+  Analyst, Translator. Create / edit / delete / pin, colour + glyph avatar, per-bot default model.
+- Sidebar: pinned bots as large tiles, the rest as a list with last-message preview and time,
+  live "Typing…" state, search (Ctrl+K), new bot (+ / Ctrl+Shift+B), Settings at the bottom,
+  collapsible (Ctrl+B).
+- Chat: each bot keeps its latest conversation; new chat (Ctrl+N). Streaming replies persisted to
+  SQLite along the branch (`parent_id`), usage + cost recorded, stop (Esc), Think toggle for
+  reasoning models, model picker grouped by provider, markdown (GFM), day/time separators,
+  per-message model · tokens · latency · cost, copy.
+- Settings: default model, API keys (masked, test connection, "Get key" opens browser), local
+  server URLs.
+- Chat menu items wired (New Chat, New Bot, Search, Toggle Sidebar, Settings).
+
+Remaining for Phase 3: regenerate / edit-and-resend / branch navigation, Shiki code blocks, KaTeX,
+Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capability badges.

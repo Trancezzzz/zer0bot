@@ -1,0 +1,72 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { BotSummary, IpcEvent, IpcEvents, ModelGroup, StoredMessage, StoredPart } from '@zer0bot/core';
+
+export const api = window.zer0bot;
+
+export function useEvent<E extends IpcEvent>(event: E, listener: (p: IpcEvents[E]) => void) {
+  const ref = useRef(listener);
+  useEffect(() => {
+    ref.current = listener;
+  });
+  useEffect(() => api.on(event, (p) => ref.current(p)), [event]);
+}
+
+/** Loads data via `load` and reloads whenever `reload()` is called or a matching data event fires. */
+function useLoad<T>(load: () => Promise<T>, initial: T, scope?: IpcEvents['data:changed']['scope']) {
+  const [data, setData] = useState<T>(initial);
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  useEffect(() => {
+    let live = true;
+    void load().then((d) => live && setData(d));
+    return () => {
+      live = false;
+    };
+    // `load` changes identity every render; `version` alone drives reloads.
+  }, [version]);
+  useEvent('data:changed', (p) => {
+    if (p.scope === scope) reload();
+  });
+  return [data, reload] as const;
+}
+
+export const useBots = () => useLoad<BotSummary[]>(() => api.invoke('bots:list'), [], 'bots');
+export const useModels = () => useLoad<ModelGroup[]>(() => api.invoke('models:all'), [], 'providers');
+
+export interface LiveReply {
+  text: string;
+  reasoning: string;
+  extra: StoredPart[];
+}
+
+/** Messages for a conversation plus the in-flight reply, merged from 'chat:chunks'. */
+export function useConversation(conversationId: string | null) {
+  const [messages, setMessages] = useState<StoredMessage[]>([]);
+  const [live, setLive] = useState<LiveReply | null>(null);
+
+  const reload = useCallback(async () => {
+    if (!conversationId) return setMessages([]);
+    setMessages(await api.invoke('conversations:messages', { conversationId }));
+  }, [conversationId]);
+
+  useEffect(() => {
+    setLive(null);
+    void reload();
+  }, [reload]);
+
+  useEvent('chat:chunks', ({ conversationId: id, chunks, done }) => {
+    if (id !== conversationId) return;
+    setLive((prev) => {
+      const next: LiveReply = prev ? { ...prev, extra: [...prev.extra] } : { text: '', reasoning: '', extra: [] };
+      for (const c of chunks) {
+        if (c.type === 'text') next.text += c.delta;
+        else if (c.type === 'reasoning') next.reasoning += c.delta;
+        else if (c.type === 'notice' || c.type === 'error') next.extra.push({ type: c.type, message: c.message });
+      }
+      return next;
+    });
+    if (done) void reload().then(() => setLive(null));
+  });
+
+  return { messages, live, reload, setLive };
+}

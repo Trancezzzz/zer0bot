@@ -25,6 +25,11 @@ export const personas = sqliteTable('personas', {
   params: text('params', { mode: 'json' }).$type<Record<string, unknown>>(),
   enabledTools: text('enabled_tools', { mode: 'json' }).$type<string[]>(),
   builtin: integer('builtin', { mode: 'boolean' }).notNull().default(false),
+  /** Hex colour for the bot's avatar. */
+  color: text('color').notNull().default('#00E5FF'),
+  /** Pinned bots show as large tiles at the top of the sidebar. */
+  pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+  sort: integer('sort').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -136,3 +141,9 @@ export const usage = sqliteTable(
   },
   (t) => [index('usage_created_idx').on(t.createdAt)],
 );
+
+/** Small key/value store for app preferences (default model, theme, ...). */
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value', { mode: 'json' }).$type<unknown>(),
+});

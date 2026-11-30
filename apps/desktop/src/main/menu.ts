@@ -1,4 +1,7 @@
-import { app, Menu, shell, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, Menu, shell, type MenuItemConstructorOptions } from 'electron';
+import type { MenuCommand } from '@zer0bot/core';
+
+const command = (c: MenuCommand) => BrowserWindow.getFocusedWindow()?.webContents.send('menu:command', { command: c });
 
 export function buildMenu(actions: { newWindow: () => void }): void {
   const isMac = process.platform === 'darwin';
@@ -26,8 +29,17 @@ export function buildMenu(actions: { newWindow: () => void }): void {
         { role: 'togglefullscreen' },
       ],
     },
-    // Chat actions get wired up in Phase 3 when the chat UI exists.
-    { label: 'Chat', submenu: [{ label: 'New Chat', accelerator: 'CmdOrCtrl+N', enabled: false }] },
+    {
+      label: 'Chat',
+      submenu: [
+        { label: 'New Chat', accelerator: 'CmdOrCtrl+N', click: () => command('newChat') },
+        { label: 'New Bot…', accelerator: 'CmdOrCtrl+Shift+B', click: () => command('newBot') },
+        { label: 'Search Bots', accelerator: 'CmdOrCtrl+K', click: () => command('search') },
+        { type: 'separator' },
+        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => command('toggleSidebar') },
+        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => command('settings') },
+      ],
+    },
     { role: 'windowMenu' },
     {
       role: 'help',
