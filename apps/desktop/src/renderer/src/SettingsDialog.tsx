@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn, DatabaseBackup } from 'lucide-react';
 import { DataSettings } from './DataSettings';
+import { LocalApiSettings } from './LocalApiSettings';
 import { AppearanceSettings } from './AppearanceSettings';
 import { LocalModels } from './LocalModels';
 import { MemorySettings, UsageSettings } from './MemoryUsage';
@@ -9,7 +10,7 @@ import { ToolsSettings } from './Tools';
 import type { BotSummary, DesktopSettings, ModelGroup, ProviderSummary } from '@zer0bot/core';
 import { HotkeyRecorder } from './HotkeyRecorder';
 import { api } from './api';
-import { Dialog, Field, inputClass } from './Dialog';
+import { Dialog, Field, inputClass, Toggle } from './Dialog';
 
 type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; models: number } | { state: 'fail'; error: string };
 
@@ -167,6 +168,8 @@ export function SettingsDialog({
             </button>
           </section>
         )}
+
+        <LocalApiSettings />
 
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Default model</h3>
@@ -421,18 +424,3 @@ function CustomEndpointForm({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-4">
-      <span>
-        <span className="block text-sm">{label}</span>
-        <span className="block text-xs text-muted">{hint}</span>
-      </span>
-      <span className="relative inline-flex shrink-0">
-        <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-        <span className="h-6 w-11 rounded-full bg-border transition-colors duration-200 peer-checked:bg-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent" />
-        <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-fg shadow transition-transform duration-200 [transition-timing-function:var(--z-ease)] peer-checked:translate-x-5 peer-checked:bg-[#0A0A0B]" />
-      </span>
-    </label>
-  );
-}

@@ -347,6 +347,24 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByText('Backup saved (without API keys).')).toBeVisible();
     expect(existsSync(backupPath)).toBe(true);
     await shot('29-data');
+
+    // 20. Local API server: other apps on this computer can use the connected models.
+    await win.getByRole('tab', { name: 'General' }).click();
+    await win.getByLabel('Port').fill('48931');
+    await win.getByLabel('Port').blur();
+    await win.getByText('Run the local API server').click();
+    await expect(win.getByText('Running', { exact: true })).toBeVisible();
+    const { token } = await win.evaluate(() => (window as unknown as { zer0bot: { invoke: (c: string) => Promise<{ token: string }> } }).zer0bot.invoke('localApi:get'));
+    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+    const list = (await (await fetch('http://127.0.0.1:48931/v1/models', { headers })).json()) as { data: { id: string }[] };
+    expect(list.data.length).toBeGreaterThan(0);
+    const completion = (await (
+      await fetch('http://127.0.0.1:48931/v1/chat/completions', { method: 'POST', headers, body: JSON.stringify({ model: list.data[0]!.id, messages: [{ role: 'user', content: 'hello from curl' }] }) })
+    ).json()) as { choices: { message: { content: string } }[] };
+    expect(completion.choices[0]!.message.content.length).toBeGreaterThan(0);
+    await shot('30-local-api');
+    await win.getByText('Run the local API server').click();
+    await expect(win.getByText('Off', { exact: true })).toBeVisible();
     await win.getByRole('button', { name: 'Close' }).click();
   } finally {
     await app.close();

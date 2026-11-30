@@ -32,6 +32,8 @@ import { fileURLToPath } from 'node:url';
 import { toolInstructions, type Tool } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
+import { createLocalApi } from './local-api';
+import { randomBytes } from 'node:crypto';
 import { applyPendingRestore, chatFile, createBackup, decrypt, encrypt, insertChats, isEncrypted, packChat, parseImport, stageRestore } from './data-io';
 import {
   broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setAppearanceSource, setMainFactory, showMain,
@@ -137,6 +139,15 @@ void app.whenReady().then(() => {
   const getSetting = (key: string): unknown => db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()?.value ?? null;
   const setSetting = (key: string, value: unknown) =>
     db.insert(settingsTable).values({ key, value }).onConflictDoUpdate({ target: settingsTable.key, set: { value } }).run();
+  const apiToken = (): string => {
+    let t = getSetting('localApiToken') as string | null;
+    if (typeof t !== 'string' || t.length < 20) setSetting('localApiToken', (t = `zb-${randomBytes(24).toString('base64url')}`));
+    return t;
+  };
+  const localApi = createLocalApi({ providers, db, token: apiToken });
+  const apiStatus = () => ({ enabled: getSetting('localApiEnabled') === true, port: (getSetting('localApiPort') as number | null) ?? 4891, token: apiToken(), running: localApi.status().running, error: localApi.status().error });
+  if (apiStatus().enabled) void localApi.start(apiStatus().port);
+  disposers.push(() => void localApi.stop());
   const desktopSettings: SettingsStore = {
     get: (key) => (getSetting(key) ?? DEFAULT_DESKTOP_SETTINGS[key]) as never,
     set: (key, value) => setSetting(key, value),
@@ -549,6 +560,18 @@ void app.whenReady().then(() => {
       return { running: results.filter((id): id is string => id !== null) };
     },
 
+    'localApi:get': () => apiStatus(),
+    'localApi:set': async ({ enabled, port }) => {
+      setSetting('localApiEnabled', enabled);
+      setSetting('localApiPort', port);
+      if (enabled) await localApi.start(port);
+      else await localApi.stop();
+      return apiStatus();
+    },
+    'localApi:newToken': () => {
+      setSetting('localApiToken', null);
+      return apiStatus();
+    },
     'models:all': async () =>
       Promise.all(
         providers.configured().map(async (p): Promise<ModelGroup> => {

@@ -56,3 +56,20 @@ export function Field({ label, htmlFor, hint, children }: { label: string; htmlF
     </div>
   );
 }
+
+/** Labelled on/off switch. */
+export function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4">
+      <span>
+        <span className="block text-sm">{label}</span>
+        <span className="block text-xs text-muted">{hint}</span>
+      </span>
+      <span className="relative inline-flex shrink-0">
+        <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+        <span className="h-6 w-11 rounded-full bg-border transition-colors duration-200 peer-checked:bg-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent" />
+        <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-fg shadow transition-transform duration-200 [transition-timing-function:var(--z-ease)] peer-checked:translate-x-5 peer-checked:bg-[#0A0A0B]" />
+      </span>
+    </label>
+  );
+}

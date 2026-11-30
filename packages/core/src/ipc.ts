@@ -209,6 +209,10 @@ export const ipcContract = {
     output: z.void(),
   },
 
+  /** Local OpenAI-compatible server (127.0.0.1 only). */
+  'localApi:get': { input: z.void(), output: out<LocalApiStatus>() },
+  'localApi:set': { input: z.object({ enabled: z.boolean(), port: z.number().int().min(1024).max(65535) }), output: out<LocalApiStatus>() },
+  'localApi:newToken': { input: z.void(), output: out<LocalApiStatus>() },
   'models:all': { input: z.void(), output: out<ModelGroup[]>() },
   'settings:get': { input: z.object({ key: z.string().max(64) }), output: out<unknown>() },
   'settings:set': {
@@ -293,6 +297,14 @@ export interface ToolsConfig {
   trustedTools: string[];
   stepLimit: number;
   available: { name: string; title: string; risk: string }[];
+}
+
+export interface LocalApiStatus {
+  enabled: boolean;
+  port: number;
+  token: string;
+  running: boolean;
+  error: string | null;
 }
 
 export interface ProviderSummary {
