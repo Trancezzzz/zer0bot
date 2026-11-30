@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+
+/* Brand tokens (docs/BRAND.md). Dark-first; light follows the OS via prefers-color-scheme,
+   which Electron drives from nativeTheme.themeSource. */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --color-bg: var(--z-bg);
+  --color-surface: var(--z-surface);
+  --color-surface-2: var(--z-surface-2);
+  --color-fg: var(--z-fg);
+  --color-muted: var(--z-muted);
+  --color-accent: var(--z-accent);
+  --color-border: var(--z-border);
+}
+
+:root {
+  --z-bg: #0a0a0b;
+  --z-surface: #141416;
+  --z-surface-2: #1c1c1f;
+  --z-fg: #ededed;
+  --z-muted: #8a8a8f;
+  --z-accent: #00e5ff;
+  --z-border: #26262a;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --z-bg: #fafafa;
+    --z-surface: #ffffff;
+    --z-surface-2: #f1f1f3;
+    --z-fg: #141416;
+    --z-muted: #5f5f66;
+    /* Darker cyan so accent text meets AA on light surfaces. */
+    --z-accent: #00849a;
+    --z-border: #e2e2e6;
+    color-scheme: light;
+  }
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-bg text-fg font-sans antialiased;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--z-accent);
+  outline-offset: 2px;
+}
+
+.drag { -webkit-app-region: drag; }
+.no-drag { -webkit-app-region: no-drag; }
+
+@keyframes z-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.06); opacity: 0.8; }
+}
+.z-pulse { animation: z-pulse 1.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

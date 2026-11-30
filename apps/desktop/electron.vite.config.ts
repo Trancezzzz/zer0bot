@@ -1,0 +1,36 @@
+import { resolve } from 'node:path';
+import { defineConfig } from 'electron-vite';
+import type { Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+
+// Strict CSP in production. Dev needs inline scripts + websocket for React refresh/HMR.
+const PROD_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const DEV_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws:; object-src 'none'; base-uri 'none'";
+
+function csp(): Plugin {
+  return {
+    name: 'zer0bot-csp',
+    transformIndexHtml: (html, ctx) => html.replace('%CSP%', ctx.server ? DEV_CSP : PROD_CSP),
+  };
+}
+
+export default defineConfig({
+  main: {
+    build: { externalizeDeps: { exclude: ['@zer0bot/core'] } },
+  },
+  preload: {
+    // Sandboxed preloads can't require node_modules: bundle everything.
+    build: {
+      externalizeDeps: false,
+      rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } },
+    },
+  },
+  renderer: {
+    root: resolve(__dirname, 'src/renderer'),
+    build: { rollupOptions: { input: resolve(__dirname, 'src/renderer/index.html') } },
+    plugins: [react(), tailwindcss(), csp()],
+  },
+});

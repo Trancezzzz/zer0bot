@@ -1,0 +1,138 @@
+import { sql } from 'drizzle-orm';
+import { blob, index, integer, real, sqliteTable, text, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+
+const id = () => text('id').primaryKey().$defaultFn(() => crypto.randomUUID());
+const createdAt = () =>
+  integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`);
+const updatedAt = () =>
+  integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`);
+
+export const projects = sqliteTable('projects', {
+  id: id(),
+  name: text('name').notNull(),
+  instructions: text('instructions'),
+  defaultModel: text('default_model'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const personas = sqliteTable('personas', {
+  id: id(),
+  name: text('name').notNull(),
+  avatar: text('avatar'),
+  systemPrompt: text('system_prompt').notNull(),
+  defaultModel: text('default_model'),
+  params: text('params', { mode: 'json' }).$type<Record<string, unknown>>(),
+  enabledTools: text('enabled_tools', { mode: 'json' }).$type<string[]>(),
+  builtin: integer('builtin', { mode: 'boolean' }).notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const conversations = sqliteTable(
+  'conversations',
+  {
+    id: id(),
+    title: text('title').notNull().default('New chat'),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    personaId: text('persona_id').references(() => personas.id, { onDelete: 'set null' }),
+    systemPrompt: text('system_prompt'),
+    /** The leaf message of the branch currently shown. */
+    activeLeafId: text('active_leaf_id'),
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+    archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+    localOnly: integer('local_only', { mode: 'boolean' }).notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('conversations_updated_idx').on(t.updatedAt)],
+);
+
+export const messages = sqliteTable(
+  'messages',
+  {
+    id: id(),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    /** Null for the first message. Siblings sharing a parent are branches. */
+    parentId: text('parent_id').references((): AnySQLiteColumn => messages.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['system', 'user', 'assistant', 'tool'] }).notNull(),
+    /** Unified content parts (text, images, tool calls, reasoning, citations) as JSON. */
+    content: text('content', { mode: 'json' }).$type<unknown[]>().notNull(),
+    providerId: text('provider_id'),
+    modelId: text('model_id'),
+    finishReason: text('finish_reason'),
+    feedback: integer('feedback'),
+    feedbackNote: text('feedback_note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('messages_conversation_idx').on(t.conversationId), index('messages_parent_idx').on(t.parentId)],
+);
+
+export const attachments = sqliteTable('attachments', {
+  id: id(),
+  messageId: text('message_id').references(() => messages.id, { onDelete: 'cascade' }),
+  projectId: text('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  size: integer('size').notNull(),
+  /** Path relative to the app-data attachments folder. */
+  path: text('path').notNull(),
+  createdAt: createdAt(),
+});
+
+export const providers = sqliteTable('providers', {
+  /** e.g. "openai", or a generated id for custom endpoints. */
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  displayName: text('display_name').notNull(),
+  baseUrl: text('base_url'),
+  /** Non-secret custom headers only. Secret headers go in credentials. */
+  headers: text('headers', { mode: 'json' }).$type<Record<string, string>>(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const credentials = sqliteTable('credentials', {
+  providerId: text('provider_id').primaryKey(),
+  kind: text('kind', { enum: ['api_key', 'oauth'] }).notNull().default('api_key'),
+  /** safeStorage ciphertext. Never plaintext. */
+  ciphertext: blob('ciphertext', { mode: 'buffer' }).notNull(),
+  masked: text('masked').notNull(),
+  updatedAt: updatedAt(),
+});
+
+export const prompts = sqliteTable('prompts', {
+  id: id(),
+  name: text('name').notNull(),
+  body: text('body').notNull(),
+  tags: text('tags', { mode: 'json' }).$type<string[]>(),
+  favorite: integer('favorite', { mode: 'boolean' }).notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const memories = sqliteTable('memories', {
+  id: id(),
+  content: text('content').notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const usage = sqliteTable(
+  'usage',
+  {
+    id: id(),
+    messageId: text('message_id').references(() => messages.id, { onDelete: 'set null' }),
+    conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+    providerId: text('provider_id').notNull(),
+    modelId: text('model_id').notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    costUsd: real('cost_usd'),
+    latencyMs: integer('latency_ms'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('usage_created_idx').on(t.createdAt)],
+);
