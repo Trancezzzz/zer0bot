@@ -23,8 +23,9 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
     onChanged();
   };
 
-  const cloud = providers.filter((p) => !p.local);
-  const local = providers.filter((p) => p.local);
+  const cloud = providers.filter((p) => !p.local && !p.custom);
+  const local = providers.filter((p) => p.local && !p.custom);
+  const custom = providers.filter((p) => p.custom);
 
   return (
     <Dialog title="Settings" onClose={onClose} wide>
@@ -83,6 +84,13 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
           <p className="text-xs text-muted">Local servers keep every message on your machine. Start one, then press Test.</p>
           {local.map((p) => <ProviderCard key={p.id} provider={p} onChanged={changed} />)}
         </section>
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">Custom endpoint</h3>
+          <p className="text-xs text-muted">Any OpenAI-compatible server: a proxy, a gateway, or a model server on another machine.</p>
+          {custom.map((p) => <ProviderCard key={p.id} provider={p} onChanged={changed} />)}
+          <CustomEndpointForm onAdded={changed} />
+        </section>
       </div>
     </Dialog>
   );
@@ -130,6 +138,11 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
         {p.masked && <span className="rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] text-muted">{p.masked}</span>}
         <span className="flex-1" />
         <TestBadge t={test} />
+        {p.custom && (
+          <button type="button" onClick={() => void api.invoke('providers:remove', { providerId: p.id }).then(onChanged)} className="text-xs text-muted hover:text-red-400">
+            Remove
+          </button>
+        )}
         {p.keyUrl && (
           <button type="button" onClick={() => void api.invoke('providers:openKeyPage', { providerId: p.id })} className="flex items-center gap-1 text-xs text-muted hover:text-fg">
             Get key <ExternalLink size={11} />
@@ -166,4 +179,49 @@ function TestBadge({ t }: { t: TestState }) {
   if (t.state === 'ok') return <span className="flex items-center gap-1 text-xs text-green-400"><CheckCircle2 size={13} /> {t.models} models</span>;
   if (t.state === 'fail') return <span className="flex max-w-64 items-center gap-1 truncate text-xs text-red-400" title={t.error}><XCircle size={13} /> {t.error}</span>;
   return null;
+}
+
+function CustomEndpointForm({ onAdded }: { onAdded: () => void }) {
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const [key, setKey] = useState('');
+  const [local, setLocal] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const { id } = await api.invoke('providers:addCustom', { displayName: name.trim(), baseUrl: url.trim(), local });
+      if (key.trim()) await api.invoke('secrets:set', { providerId: id, secret: key.trim() });
+      setName('');
+      setUrl('');
+      setKey('');
+      onAdded();
+    } catch (err) {
+      setError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err));
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void add(e)} className="flex flex-col gap-3 rounded-xl border border-dashed border-border p-3">
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Name" htmlFor="custom-name">
+          <input id="custom-name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="My server" className={inputClass} />
+        </Field>
+        <Field label="Base URL" htmlFor="custom-url">
+          <input id="custom-url" required type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.20:8000/v1" className={inputClass} />
+        </Field>
+      </div>
+      <Field label="API key (optional)" htmlFor="custom-key">
+        <input id="custom-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} className={inputClass} />
+      </Field>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={local} onChange={(e) => setLocal(e.target.checked)} className="h-4 w-4 accent-[var(--z-accent)]" />
+        Runs on this computer or my own network (treat chats as local-only)
+      </label>
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      <button type="submit" className="self-end rounded-full bg-fg px-4 py-2 text-sm font-semibold text-bg">Add endpoint</button>
+    </form>
+  );
 }

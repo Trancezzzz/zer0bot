@@ -38,3 +38,11 @@
 20. **Context meter is an estimate** (≈4 chars/token); exact usage comes from the provider after a reply.
 21. **Sortable tables reorder DOM rows directly.** shortcut: React doesn't own the new order, so a
     re-render may restore it; fine for finished messages, revisit if tables become interactive.
+22. **e2e uses a scripted OpenAI-compatible server**, not a real model: deterministic, free, offline,
+    and it exercises the real adapter, streaming, persistence and rendering paths.
+23. **`ZER0BOT_USER_DATA` env var** points the app at an isolated profile (tests/demos never touch
+    real user data).
+24. **e2e launches with occlusion detection disabled**: when another window covers the app, Chromium
+    stops painting and Playwright screenshots hang. Playwright `recordVideo` also hangs with
+    Electron 45, so the suite captures step screenshots instead.
+25. **Sidebar previews strip markdown** so they read as plain text.

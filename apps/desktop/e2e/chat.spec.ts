@@ -1,0 +1,116 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { _electron as electron, expect, test, type Page } from '@playwright/test';
+import { startMockOpenAI } from './mock-openai';
+
+const appDir = join(import.meta.dirname, '..');
+const shotsDir = join(appDir, '../../docs/screenshots');
+
+test('onboarding → custom endpoint → streaming chat → branching', async () => {
+  const mock = await startMockOpenAI();
+  const userData = mkdtempSync(join(tmpdir(), 'zer0bot-e2e-'));
+  mkdirSync(shotsDir, { recursive: true });
+
+  const app = await electron.launch({
+    // Keep painting when another window covers this one (otherwise screenshots/video stall).
+    args: ['--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '.'],
+    cwd: appDir,
+    env: { ...process.env, ZER0BOT_USER_DATA: userData },
+    colorScheme: null, // don't emulate: the app's own theme setting decides
+  });
+  const win = await app.firstWindow();
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]!;
+    w.unmaximize();
+    w.setSize(1280, 800);
+    w.center();
+  });
+  const shot = (name: string, page: Page = win) => page.screenshot({ path: join(shotsDir, `${name}.png`) });
+
+  try {
+    // 1. Onboarding
+    await expect(win.getByRole('button', { name: 'Get started' })).toBeVisible();
+    await win.waitForTimeout(600);
+    await shot('01-welcome');
+    await win.getByRole('button', { name: 'Get started' }).click();
+    await expect(win.getByRole('heading', { name: 'How do you want to run AI?' })).toBeVisible();
+    await expect(win.getByText(/No local server running|Found:/)).toBeVisible({ timeout: 30_000 });
+    await shot('02-how-to-run');
+    await win.getByRole('button', { name: 'Continue' }).click();
+    await win.getByRole('radio', { name: 'Dark' }).click();
+    await shot('03-theme');
+    await win.getByRole('button', { name: 'Start chatting' }).click();
+
+    // 2. Bot sidebar, no model yet
+    const sidebar = win.getByRole('navigation', { name: 'Bots' });
+    await expect(sidebar.getByRole('button', { name: 'Coder' })).toBeVisible();
+    await expect(win.getByRole('button', { name: 'Connect a model' })).toBeVisible();
+    await shot('04-sidebar-no-model');
+
+    // 3. Add the scripted server as a custom endpoint
+    await win.getByRole('button', { name: 'Connect a model' }).click();
+    await win.getByLabel('Name', { exact: true }).fill('Demo server');
+    await win.getByLabel('Base URL').fill(mock.url);
+    await win.getByLabel(/Runs on this computer/).check();
+    await win.getByRole('button', { name: 'Add endpoint' }).click();
+    await expect(win.getByText('Demo server', { exact: true })).toBeVisible();
+    await shot('05-settings');
+    await win.getByRole('button', { name: 'Close' }).click();
+
+    // 4. Chat with Coder: streaming, code highlighting, table, math, diagram
+    await sidebar.getByRole('button', { name: 'Coder' }).click();
+    const composer = win.getByPlaceholder('Message Coder');
+    await expect(composer).toBeVisible();
+    await composer.fill('Write a palindrome checker in TypeScript, with a few test cases.');
+    await composer.press('Enter');
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeVisible();
+    await win.waitForTimeout(900);
+    await shot('06-streaming');
+    await expect(win.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
+    await expect(win.locator('.shiki').first()).toBeVisible();
+    await expect(win.locator('.katex').first()).toBeVisible();
+    await expect(win.locator('.markdown svg[id^="m"]').first()).toBeVisible({ timeout: 15_000 });
+    await expect(win.getByRole('cell', { name: 'racecar' })).toBeVisible();
+    await win.waitForTimeout(300);
+    await shot('07-reply');
+
+    // The bot's instructions went to the model as the system prompt.
+    const first = mock.requests[0] as { messages: { role: string; content: string }[] };
+    expect(first.messages[0]).toMatchObject({ role: 'system' });
+    expect(first.messages[0]!.content).toContain('You are Coder');
+
+    // 5. Regenerate → a second version, then navigate back to the first
+    await win.getByRole('button', { name: 'Regenerate' }).click();
+    await expect(win.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByText('Second take')).toBeVisible();
+    await expect(win.getByRole('group', { name: 'Versions' }).getByText('2/2')).toBeVisible();
+    await shot('08-regenerated-2of2');
+    await win.getByRole('button', { name: 'Previous version' }).click();
+    await expect(win.getByRole('group', { name: 'Versions' }).getByText('1/2')).toBeVisible();
+    await expect(win.locator('.shiki').first()).toBeVisible();
+
+    // 6. Model picker and history
+    await win.getByTitle('Choose model (Ctrl+/)').click();
+    await expect(win.getByRole('listbox', { name: 'Models' })).toBeVisible();
+    await shot('09-model-picker');
+    await win.keyboard.press('Escape');
+    await win.getByRole('button', { name: 'Chat history' }).click();
+    await expect(win.getByRole('button', { name: /palindrome checker/ })).toBeVisible();
+    await shot('10-history');
+    await win.keyboard.press('Escape');
+
+    // 7. Sidebar shows the conversation preview for a non-pinned bot after chatting with it.
+    await sidebar.getByRole('button', { name: /Tutor/ }).click();
+    await win.getByPlaceholder('Message Tutor').fill('Explain recursion in one sentence.');
+    await win.getByPlaceholder('Message Tutor').press('Enter');
+    await expect(win.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
+    await expect(sidebar.getByRole('button', { name: /Tutor/ })).toContainText('palindrome');
+    await expect(sidebar.getByRole('button', { name: /Tutor/ })).not.toContainText('**');
+    await shot('11-sidebar-previews');
+  } finally {
+    await app.close();
+    await mock.close();
+    rmSync(userData, { recursive: true, force: true });
+  }
+});

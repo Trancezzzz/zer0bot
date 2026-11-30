@@ -49,7 +49,9 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       className="m-auto h-full max-h-full w-full max-w-full bg-bg p-0 text-fg backdrop:bg-bg"
     >
       <div className="drag absolute inset-x-0 top-0 h-10" />
-      <div className="mx-auto flex h-full max-w-2xl flex-col justify-center gap-8 overflow-y-auto px-8 py-12">
+      {/* min-h-full + justify-center centres short steps; taller steps grow and scroll from the top. */}
+      <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center gap-8 px-8 py-12">
         {step === 0 && (
           <div className="flex flex-col items-center gap-6 text-center">
             <Ring size={96} pulse />
@@ -144,6 +146,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             </div>
           </div>
         )}
+      </div>
       </div>
     </dialog>
   );

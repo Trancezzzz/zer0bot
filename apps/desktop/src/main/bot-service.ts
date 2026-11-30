@@ -20,8 +20,17 @@ import { conversations, messages, personas, settings, usage } from './db/schema'
 import type { ProviderService } from './providers-service';
 
 const REQUEST_PARTS = new Set(['text', 'image', 'file', 'reasoning', 'tool_call', 'tool_result', 'citation']);
-const preview = (parts: StoredPart[]) =>
-  parts.map((p) => (p.type === 'text' ? p.text : p.type === 'error' ? `⚠ ${p.message}` : '')).join(' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+/** One-line plain-text preview for the sidebar, with markdown syntax stripped. */
+export const preview = (parts: StoredPart[]) =>
+  parts
+    .map((p) => (p.type === 'text' ? p.text : p.type === 'error' ? `Error: ${p.message}` : ''))
+    .join(' ')
+    .replace(/```[\w-]*\n?/g, ' ') // code fence markers (the code itself stays)
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // links and images → their text
+    .replace(/[*_~`>#|$]+/g, '') // emphasis, inline code, quotes, headings, table pipes, math delimiters
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
 
 export function createBotService(db: Db, providers: ProviderService) {
   const streaming = new Set<string>(); // conversation ids with a reply in flight

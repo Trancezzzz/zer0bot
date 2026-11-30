@@ -14,6 +14,8 @@ import { createSecretStore } from './secrets';
 import { loadBounds, trackBounds } from './window-state';
 
 app.setName(APP_NAME);
+// Isolated profile for e2e tests and demos, so they never touch the user's real data.
+if (process.env['ZER0BOT_USER_DATA']) app.setPath('userData', process.env['ZER0BOT_USER_DATA']);
 app.enableSandbox();
 
 if (!app.requestSingleInstanceLock()) app.quit();

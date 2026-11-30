@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ChatProvider, UnifiedChatRequest } from '@zer0bot/core';
-import { createBotService } from './bot-service';
+import { createBotService, preview } from './bot-service';
 import { runStream } from './chat-stream';
 import { openDatabase } from './db';
 import { createProviderService } from './providers-service';
@@ -103,5 +103,10 @@ describe('bot service', () => {
     expect(msgs[3]!.siblingIds.indexOf(msgs[3]!.id)).toBe(1);
 
     expect(ctx.bots.conversations(bot.id)).toEqual([expect.objectContaining({ id: conversationId, title: 'q1', localOnly: true })]);
+  });
+
+  it('strips markdown from sidebar previews', () => {
+    const text = ['## Hi', "Here's a **bold** [link](https://x.y) and `code`:", '```ts', 'const a = 1;', '```'].join('\n');
+    expect(preview([{ type: 'text', text }])).toBe("Hi Here's a bold link and code: const a = 1;");
   });
 });

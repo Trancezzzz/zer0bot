@@ -71,3 +71,8 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
 - Onboarding: welcome → how to run AI (local server detection + cloud keys) → theme → chat.
 - Theme setting (system / dark / light) applied via nativeTheme.
 - Bot avatars are Lucide icons with an icon picker (legacy glyph avatars migrated on startup).
+- Settings → Custom endpoint (any OpenAI-compatible server, optional key, local-only flag).
+- Playwright Electron e2e (`pnpm --filter @zer0bot/desktop test:e2e`): onboarding → custom endpoint →
+  streaming chat with code/table/math/diagram → regenerate → 2/2 navigation → model picker →
+  history → sidebar previews. Runs against a scripted OpenAI-compatible server in an isolated
+  profile and writes screenshots to `docs/screenshots/`.
