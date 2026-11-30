@@ -165,3 +165,35 @@ export interface SavedPrompt {
 const VARIABLE = /\{\{\s*([\w -]{1,40}?)\s*\}\}/g;
 export const promptVariables = (body: string) => [...new Set([...body.matchAll(VARIABLE)].map((m) => m[1]!))];
 export const fillPrompt = (body: string, values: Record<string, string>) => body.replace(VARIABLE, (_, k: string) => values[k] ?? '');
+
+export interface KnowledgeSourceSummary {
+  id: string;
+  kind: 'file' | 'folder';
+  name: string;
+  path: string;
+  watched: boolean;
+  status: 'queued' | 'indexing' | 'ready' | 'error';
+  error: string | null;
+  files: number;
+  failedFiles: { path: string; error: string }[];
+  chunks: number;
+  /** Indexed with an embedding model (meaning-based search), not just keywords. */
+  semantic: boolean;
+  /** The embedding model changed since indexing: re-index for best results. */
+  stale: boolean;
+  progress: { done: number; total: number } | null;
+}
+
+export interface KnowledgeHit {
+  chunkId: number;
+  text: string;
+  location: string | null;
+  path: string;
+  name: string;
+  score: number;
+}
+
+export interface EmbeddingChoice {
+  current: string | null;
+  options: { ref: string; label: string; local: boolean }[];
+}

@@ -44,6 +44,11 @@ export const CATALOG: CatalogEntry[] = [
     description: 'Popular, capable general model with a long context window.',
     repo: 'bartowski/Meta-Llama-3.1-8B-Instruct-GGUF', file: 'Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf', tags: ['general'],
   },
+  {
+    id: 'nomic-embed-text-v1.5', name: 'Nomic Embed Text v1.5', family: 'Nomic', params: '137M', size: 0.08 * GB, contextWindow: 8192,
+    description: 'Small, fast embedding model for searching your files privately. Needed for meaning-based knowledge search.',
+    repo: 'nomic-ai/nomic-embed-text-v1.5-GGUF', file: 'nomic-embed-text-v1.5.Q4_K_M.gguf', tags: ['knowledge'], kind: 'embedding',
+  },
 ];
 
 export const hfDownloadUrl = (repo: string, file: string) => `https://huggingface.co/${repo}/resolve/main/${file.split('/').map(encodeURIComponent).join('/')}`;

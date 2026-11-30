@@ -18,7 +18,12 @@ const app = await electron.launch({
   colorScheme: null,
   timeout: 30_000,
 });
-const win = await app.firstWindow();
+// The pre-warmed Quick Ask window can open first; wait for the main one.
+let win = app.windows().find((p) => !p.url().endsWith('#quick'));
+while (!win) {
+  await app.waitForEvent('window');
+  win = app.windows().find((p) => !p.url().endsWith('#quick'));
+}
 
 // Finish onboarding and connect the demo server, like a user would.
 await win.getByRole('button', { name: 'Get started' }).click();
@@ -35,7 +40,7 @@ await win.getByRole('button', { name: 'Close' }).click();
 await win.getByRole('navigation', { name: 'Bots' }).getByRole('button', { name: 'Coder' }).click();
 
 await app.evaluate(({ BrowserWindow }) => {
-  const w = BrowserWindow.getAllWindows()[0];
+  const w = BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().includes('#'));
   w.setSize(1280, 820);
   w.center();
   w.show();

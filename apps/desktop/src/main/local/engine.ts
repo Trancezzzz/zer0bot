@@ -12,7 +12,7 @@ import {
   type UnifiedChatRequest,
   type UnifiedChunk,
 } from '@zer0bot/core';
-import type { ChatHistoryItem, Llama, LlamaContext, LlamaModel } from 'node-llama-cpp';
+import type { ChatHistoryItem, Llama, LlamaContext, LlamaEmbeddingContext, LlamaModel } from 'node-llama-cpp';
 import { CATALOG, hfDownloadUrl, hfFileInfo } from './catalog';
 import { Downloader } from './downloader';
 
@@ -32,6 +32,8 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
   let llama: Promise<Llama> | null = null;
   let loaded: { id: string; model: LlamaModel; context: LlamaContext } | null = null;
   let loading: string | null = null;
+  /** Embedding model, loaded on demand and kept alongside the chat model (it's small). */
+  let embedder: { id: string; model: LlamaModel; ctx: LlamaEmbeddingContext } | null = null;
   let loadError: string | null = null;
 
   const readIndex = (): InstalledModel[] => {
@@ -149,7 +151,7 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
     supports: { vision: false, tools: false, reasoning: true, json: false, embeddings: false, audio: false },
 
     async listModels() {
-      return readIndex().map((m) => {
+      return readIndex().filter((m) => CATALOG.find((c) => c.id === m.catalogId)?.kind !== 'embedding').map((m) => {
         const cat = CATALOG.find((c) => c.id === m.catalogId);
         return {
           id: m.id,
@@ -213,8 +215,32 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
     },
   };
 
+  /** Installed embedding models (for knowledge search). */
+  const embeddingModels = () => readIndex().filter((m) => CATALOG.find((c) => c.id === m.catalogId)?.kind === 'embedding');
+
+  /** Embeds texts with a local embedding model. `mode` adds the task prefixes nomic models expect. */
+  async function embed(modelId: string, texts: string[], mode: 'document' | 'query'): Promise<number[][]> {
+    if (embedder?.id !== modelId) {
+      const entry = readIndex().find((m) => m.id === modelId);
+      if (!entry) throw new Error('Embedding model not installed');
+      if (embedder) {
+        await embedder.ctx.dispose();
+        await embedder.model.dispose();
+      }
+      const l = await getLlama();
+      const model = await l.loadModel({ modelPath: entry.path, gpuLayers: 'auto' });
+      embedder = { id: modelId, model, ctx: await model.createEmbeddingContext({ contextSize: 2048 }) };
+    }
+    const prefix = modelId.startsWith('nomic') ? (mode === 'query' ? 'search_query: ' : 'search_document: ') : '';
+    const out: number[][] = [];
+    for (const t of texts) out.push([...(await embedder.ctx.getEmbeddingFor(prefix + t.slice(0, 6000))).vector]);
+    return out;
+  }
+
   return {
     provider,
+    embed,
+    embeddingModels,
     hardware,
     status,
     load,
@@ -273,6 +299,7 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
 
     async dispose() {
       await unload();
+      if (embedder) await embedder.model.dispose();
       if (llama) await (await llama).dispose();
     },
   };

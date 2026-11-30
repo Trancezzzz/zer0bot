@@ -21,6 +21,9 @@ import { createPromptService } from './prompt-service';
 import { respondToApproval, runAgentTurn } from './agent';
 import { codeRunner } from './code-runner';
 import { createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSettings } from './tool-host';
+import { createExtractPool } from './extract-pool';
+import { createKnowledge, knowledgeContext, type Knowledge } from './knowledge';
+import { fileURLToPath } from 'node:url';
 import { toolInstructions, type Tool } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
@@ -37,6 +40,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'zfile', privileges: { standard:
 const isMac = process.platform === 'darwin';
 if (!app.requestSingleInstanceLock()) app.quit();
 let engineRef: { dispose(): Promise<void> } | null = null;
+const disposers: (() => void)[] = [];
 
 /** Locks down every webContents: no navigation, no popups, no webviews. Links go to the OS browser. */
 app.on('web-contents-created', (_e, contents) => {
@@ -109,6 +113,43 @@ void app.whenReady().then(() => {
 
   const toolSettings = (): ToolSettings => ({ ...DEFAULT_TOOL_SETTINGS, ...((getSetting('tools') as Partial<ToolSettings> | null) ?? {}) });
   const saveToolSettings = (patch: Partial<ToolSettings>): void => void setSetting('tools', { ...toolSettings(), ...patch });
+  // Knowledge: embeddings default to a local model so files never leave the machine.
+  const embeddingRef = (): string | null => {
+    const chosen = getSetting('embeddingModel') as string | null;
+    if (chosen) return chosen;
+    const local = engine.embeddingModels()[0];
+    return local ? `builtin/${local.id}` : null;
+  };
+  const isLocalRef = (ref: string | null) => !!ref && providers.isLocal(ref.split('/')[0]!);
+  const extractPool = createExtractPool();
+  const knowledge: Knowledge = createKnowledge({
+    db,
+    extract: extractPool.extract,
+    onChange: (botId) => broadcast('knowledge:changed', { botId }),
+    embedder: {
+      model: embeddingRef,
+      async embed(ref, texts, mode) {
+        const [pid = '', ...rest] = ref.split('/');
+        const modelId = rest.join('/');
+        if (pid === BUILTIN_ID) return engine.embed(modelId, texts, mode);
+        const { provider, creds } = providers.get(pid);
+        if (!provider.embed) throw new Error(`${provider.displayName} can't create embeddings`);
+        return provider.embed(texts, creds, modelId);
+      },
+    },
+  });
+  knowledge.init();
+  disposers.push(() => knowledge.dispose(), () => extractPool.dispose());
+
+  /** Excerpts for a message from the answering bot's files (local-only chats never use cloud embeddings). */
+  async function knowledgeFor(conversationId: string, text: string | undefined, asBot: string | undefined, answeringRef: string | null) {
+    const botId = asBot ?? bots.botOf(conversationId)?.id;
+    if (!botId || !text?.trim() || !knowledge.hasKnowledge(botId)) return { botId, ctx: null };
+    const semanticAllowed = !isLocalRef(answeringRef) || isLocalRef(embeddingRef());
+    const hits = await knowledge.search(botId, text, 6, { semantic: semanticAllowed });
+    return { botId, ctx: knowledgeContext(hits) };
+  }
+
   const toolHost = createToolHost({
     settings: toolSettings,
     searchKey: () => secrets.get('search'),
@@ -193,6 +234,55 @@ void app.whenReady().then(() => {
     'tools:setStepLimit': ({ limit }) => saveToolSettings({ stepLimit: limit }),
     'tool:respond': ({ requestId, decision }) => respondToApproval(requestId, decision),
 
+    'knowledge:list': ({ botId }) => knowledge.list(botId),
+    'knowledge:addFiles': async ({ botId }, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = {
+        title: 'Add files to this bot’s knowledge',
+        properties: ['openFile' as const, 'multiSelections' as const],
+        filters: [{ name: 'Documents, data and code', extensions: ['pdf', 'docx', 'txt', 'md', 'csv', 'json', 'html', 'yaml', 'yml', 'xml', 'js', 'ts', 'tsx', 'py', 'go', 'rs', 'java', 'cs', 'cpp', 'c', 'rb', 'php', 'sql', 'sh'] }, { name: 'All files', extensions: ['*'] }],
+      };
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      if (res.canceled) return { added: 0 };
+      for (const p of res.filePaths) await knowledge.add(botId, p, 'file');
+      return { added: res.filePaths.length };
+    },
+    'knowledge:addFolder': async ({ botId, watched }, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { title: 'Add a folder to this bot’s knowledge', properties: ['openDirectory' as const] };
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      const dir = res.canceled ? undefined : res.filePaths[0];
+      if (!dir) return { added: 0 };
+      await knowledge.add(botId, dir, 'folder', watched);
+      return { added: 1 };
+    },
+    'knowledge:remove': ({ sourceId }) => knowledge.remove(sourceId),
+    'knowledge:reindex': ({ sourceId }) => void knowledge.reindex(sourceId),
+    'knowledge:open': ({ url, reveal }) => {
+      let path: string;
+      try {
+        path = fileURLToPath(url.split('#')[0]!);
+      } catch {
+        throw new Error('Not a file link');
+      }
+      if (!knowledge.isKnownFile(path)) throw new Error('Only files in a bot’s knowledge can be opened from here.');
+      if (reveal) shell.showItemInFolder(path);
+      else void shell.openPath(path);
+    },
+    'knowledge:embedding': async () => {
+      const options: { ref: string; label: string; local: boolean }[] = engine
+        .embeddingModels()
+        .map((m) => ({ ref: `${BUILTIN_ID}/${m.id}`, label: `${m.name} (on this computer)`, local: true }));
+      const ollamaModels = await providers.models('ollama').catch(() => []);
+      for (const m of ollamaModels.filter((x) => /embed/i.test(x.id))) options.push({ ref: `ollama/${m.id}`, label: `${m.id} (Ollama)`, local: true });
+      if (secrets.masked('openai')) options.push({ ref: 'openai/text-embedding-3-small', label: 'OpenAI text-embedding-3-small (cloud)', local: false });
+      return { current: embeddingRef(), options };
+    },
+    'knowledge:setEmbedding': ({ ref }) => {
+      setSetting('embeddingModel', ref);
+      for (const b of bots.list()) broadcast('knowledge:changed', { botId: b.id });
+    },
+
     'prompts:list': () => promptLib.list(),
     'prompts:create': (p) => promptLib.create(p),
     'prompts:update': (p) => promptLib.update(p),
@@ -201,6 +291,7 @@ void app.whenReady().then(() => {
     'bots:create': (input) => bots.create(input),
     'bots:update': (input) => bots.update(input),
     'bots:delete': ({ id }) => {
+      knowledge.removeBot(id);
       bots.delete(id);
       changed();
     },
@@ -329,14 +420,18 @@ void app.whenReady().then(() => {
     'capture:finish': ({ rect }) => desktop.finishCapture(rect),
 
     'chat:send': async (input, e) => {
-      const tools = await toolHost.select({ tools: input.tools, search: input.search });
+      const knowledgeBot = input.asBot ?? bots.botOf(input.conversationId)?.id;
+      const kTool = input.tools && knowledgeBot && knowledge.hasKnowledge(knowledgeBot) ? [knowledgeTool(knowledge, knowledgeBot)] : [];
+      const tools = await toolHost.select({ tools: input.tools, search: input.search, extra: kTool });
       if (tools.length) {
         // Decide native vs text-based tool calling from the model that will answer.
         const ref = await bots.resolveModelFor(input.conversationId, input.model, input.asBot);
+        const { ctx } = await knowledgeFor(input.conversationId, input.text, input.asBot, ref);
         const [pid = '', ...rest] = ref.split('/');
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const prep = await bots.prepareSend({ ...input, model: ref, ...(native ? { toolDefs: defs } : { systemExtra: toolInstructions(defs) }) });
+        const systemExtra = [ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
+        const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: ctx?.citations });
         changed();
         void runAgentTurn({
           bots, providers, host: toolHost, tools, native, conversationId: input.conversationId, sender: e.sender,
@@ -350,7 +445,9 @@ void app.whenReady().then(() => {
           .finally(changed);
         return { streamId: prep.assistantMessageId, userMessageId: prep.userMessageId, assistantMessageId: prep.assistantMessageId, model: prep.model };
       }
-      const prep = await bots.prepareSend(input);
+      const ref = input.replyTo ? null : await bots.resolveModelFor(input.conversationId, input.model, input.asBot).catch(() => null);
+      const { ctx } = await knowledgeFor(input.conversationId, input.text, input.asBot, ref);
+      const prep = await bots.prepareSend({ ...input, ...(ctx && { systemExtra: ctx.text, citations: ctx.citations }) });
       const streamId = crypto.randomUUID();
       changed();
       void prep
@@ -405,7 +502,23 @@ void app.whenReady().then(() => {
 app.on('will-quit', () => {
   // Free GPU memory promptly; the OS would reclaim it anyway.
   void engineRef?.dispose();
+  for (const d of disposers) d();
 });
+
+/** knowledge_search: lets an agent search the bot's files with its own queries. */
+function knowledgeTool(k: Knowledge, botId: string): Tool<{ query: string }> {
+  return {
+    name: 'knowledge_search',
+    title: 'Search this bot’s files',
+    risk: 'none',
+    description: "Search the files attached to this bot (documents, notes, code). Returns the most relevant excerpts with file names and pages.",
+    parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    async run({ query }) {
+      const ctx = knowledgeContext(await k.search(botId, String(query), 8));
+      return ctx ? { content: ctx.text, citations: ctx.citations } : { content: 'Nothing relevant found in the attached files.' };
+    },
+  };
+}
 
 app.on('window-all-closed', () => {
   if (!isMac) app.quit();

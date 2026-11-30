@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mainWindow } from './main-window';
 import { _electron as electron, expect, test } from '@playwright/test';
 
 /**
@@ -23,9 +24,9 @@ test('download a model in-app and chat with it locally', async () => {
     env: { ...process.env, ZER0BOT_USER_DATA: userData },
     colorScheme: null,
   });
-  const win = await app.firstWindow();
+  const win = await mainWindow(app);
   await app.evaluate(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows()[0]!;
+    const w = BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().includes('#'))!;
     w.setSize(1280, 820);
     w.center();
   });

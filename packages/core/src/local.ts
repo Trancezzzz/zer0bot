@@ -29,6 +29,8 @@ export interface CatalogEntry {
   contextWindow: number;
   tags: string[];
   recommended?: boolean;
+  /** 'embedding' models power knowledge search instead of chatting. */
+  kind?: 'chat' | 'embedding';
 }
 
 export interface InstalledModel {

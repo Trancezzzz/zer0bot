@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { attachmentInputSchema, botInputSchema, promptInputSchema, type SavedPrompt, modelRefSchema, type BotSummary, type ConversationSummary, type DesktopSettings, type ModelGroup, type StoredMessage } from './bots';
+import { attachmentInputSchema, botInputSchema, promptInputSchema, type SavedPrompt, modelRefSchema, type BotSummary, type ConversationSummary, type DesktopSettings, type EmbeddingChoice, type KnowledgeSourceSummary, type ModelGroup, type StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -82,6 +82,16 @@ export const ipcContract = {
   'tools:setStepLimit': { input: z.object({ limit: z.number().int().min(1).max(50) }), output: z.void() },
   /** Answer to a tool approval prompt. */
   'tool:respond': { input: z.object({ requestId: z.string().max(64), decision: z.enum(['allow', 'always', 'deny']) }), output: z.void() },
+
+  'knowledge:list': { input: z.object({ botId: id }), output: out<KnowledgeSourceSummary[]>() },
+  'knowledge:addFiles': { input: z.object({ botId: id }), output: z.object({ added: z.number() }) },
+  'knowledge:addFolder': { input: z.object({ botId: id, watched: z.boolean() }), output: z.object({ added: z.number() }) },
+  'knowledge:remove': { input: z.object({ sourceId: id }), output: z.void() },
+  'knowledge:reindex': { input: z.object({ sourceId: id }), output: z.void() },
+  /** Opens (or reveals) a file cited from knowledge; only indexed files are allowed. */
+  'knowledge:open': { input: z.object({ url: z.string().max(4200), reveal: z.boolean().optional() }), output: z.void() },
+  'knowledge:embedding': { input: z.void(), output: out<EmbeddingChoice>() },
+  'knowledge:setEmbedding': { input: z.object({ ref: modelRefSchema.nullable() }), output: z.void() },
 
   'prompts:list': { input: z.void(), output: out<SavedPrompt[]>() },
   'prompts:create': { input: promptInputSchema, output: z.object({ id: z.string() }) },
@@ -225,11 +235,12 @@ export interface IpcEvents {
   /** A tool wants to run and needs the user's OK. */
   'tool:approval': { requestId: string; conversationId: string; tool: string; title: string; risk: string; args: string };
   'tool:approval-done': { requestId: string };
+  'knowledge:changed': { botId: string };
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed'];
 
 export interface ToolsConfig {
   search: { kind: 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;

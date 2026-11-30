@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import * as sqliteVec from 'sqlite-vec';
 import * as schema from './schema';
 
 export type Db = ReturnType<typeof openDatabase>;
@@ -10,9 +11,13 @@ export function openDatabase(file: string, migrationsFolder: string) {
   const sqlite = new Database(file);
   sqlite.pragma('journal_mode = WAL');
   sqlite.pragma('foreign_keys = ON');
+  sqliteVec.load(sqlite);
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder });
-  return db;
+  // Keyword index for knowledge (rowid = knowledge_chunks.id). Vector tables are created per
+  // embedding size on first use (see knowledge.ts).
+  sqlite.exec("CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(text, bot_id UNINDEXED, tokenize='unicode61 remove_diacritics 2')");
+  return Object.assign(db, { sqlite });
 }
 
 export { schema };

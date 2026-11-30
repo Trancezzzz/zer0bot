@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import {
-  Calculator, ChevronRight, Code2, FolderOpen, FolderPlus, Globe, Link2, Loader2, ShieldAlert, ShieldCheck, Trash2, Wrench, type LucideIcon,
+  BookMarked, Calculator, ChevronRight, Code2, FileText, FolderOpen, FolderPlus, Globe, Link2, Loader2, ShieldAlert, ShieldCheck, Trash2, Wrench, type LucideIcon,
 } from 'lucide-react';
 import type { IpcEvents, StoredPart, ToolsConfig } from '@zer0bot/core';
 import { api, useEvent } from './api';
 import { Field, inputClass } from './Dialog';
+import { EmbeddingSettings } from './Knowledge';
 
 type Approval = IpcEvents['tool:approval'];
 type ToolResultPart = Extract<StoredPart, { type: 'tool_result' }>;
 
-const ICONS: Record<string, LucideIcon> = { calculator: Calculator, web_search: Globe, read_url: Link2, code_runner: Code2, local_files: FolderOpen };
+const ICONS: Record<string, LucideIcon> = { knowledge_search: BookMarked, calculator: Calculator, web_search: Globe, read_url: Link2, code_runner: Code2, local_files: FolderOpen };
 /** Icon for a tool (MCP and unknown tools get a wrench). */
 function ToolIcon({ name, size }: { name: string; size: number }) {
   const Known = ICONS[name];
@@ -71,6 +72,20 @@ export function Sources({ citations }: { citations: { url: string; title?: strin
           host = new URL(c.url).hostname.replace(/^www\./, '');
         } catch {
           /* not a URL (e.g. a local file label) */
+        }
+        if (c.url.startsWith('file:')) {
+          return (
+            <span key={c.url} className="z-fade-up flex max-w-64 items-center overflow-hidden rounded-xl border border-border bg-surface-2/50 text-xs text-muted" style={{ animationDelay: `${i * 30}ms` }}>
+              <button type="button" onClick={() => void api.invoke('knowledge:open', { url: c.url })} title={`Open ${c.title ?? 'file'}`} aria-label={`Open source ${i + 1}: ${c.title ?? 'file'}`} className="flex min-w-0 items-center gap-1.5 px-2 py-1 hover:text-fg">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-accent/15 text-[10px] font-semibold text-accent">{i + 1}</span>
+                <FileText size={11} className="shrink-0" aria-hidden="true" />
+                <span className="truncate">{c.title}</span>
+              </button>
+              <button type="button" onClick={() => void api.invoke('knowledge:open', { url: c.url, reveal: true })} aria-label={`Show ${c.title ?? 'file'} in folder`} title="Show in folder" className="border-l border-border px-1.5 py-1 hover:text-fg">
+                <FolderOpen size={11} />
+              </button>
+            </span>
+          );
         }
         return (
           <a
@@ -199,6 +214,8 @@ export function ToolsSettings() {
           {saved ? 'Saved' : 'Save'}
         </button>
       </section>
+
+      <EmbeddingSettings />
 
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Shared folders</h3>

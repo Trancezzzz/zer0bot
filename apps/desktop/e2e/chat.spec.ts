@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mainWindow } from './main-window';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
 import { startMockOpenAI } from './mock-openai';
 
@@ -19,14 +20,22 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     env: { ...process.env, ZER0BOT_USER_DATA: userData },
     colorScheme: null, // don't emulate: the app's own theme setting decides
   });
-  const win = await app.firstWindow();
+  const win = await mainWindow(app);
+  win.on('pageerror', (e) => console.log('PAGEERROR', e.message));
+  win.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text()));
   await app.evaluate(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows()[0]!;
+    const w = BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().includes('#'))!;
     w.unmaximize();
     w.setSize(1280, 800);
     w.center();
+    // The window is visible on the developer's desktop: make it click-through at
+    // the OS level so stray clicks can't interfere. Playwright drives it via CDP.
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.setIgnoreMouseEvents(true);
+    }
   });
-  const shot = (name: string, page: Page = win) => page.screenshot({ path: join(shotsDir, `${name}.png`) });
+  // Screenshots document the run; they never fail it (Windows may pause painting a background window).
+  const shot = (name: string, page: Page = win) => page.screenshot({ path: join(shotsDir, `${name}.png`), timeout: 8000 }).catch(() => console.log(`(skipped screenshot ${name})`));
 
   try {
     // 1. Onboarding
@@ -201,6 +210,29 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByText('Used').filter({ hasText: 'code_runner' }).first().click();
     await expect(win.locator('pre', { hasText: 'console.log(6 * 7)' })).toBeVisible();
     await shot('19-tool-cards');
+
+    // 14. Knowledge: attach a folder to the bot; answers get matching excerpts and file citations.
+    const kb = mkdtempSync(join(tmpdir(), 'zer0bot-e2e-kb-'));
+    writeFileSync(join(kb, 'refunds.md'), ['# Refund policy', 'Customers can get a full refund within 30 days of purchase if the product is unused.'].join('\n'));
+    writeFileSync(join(kb, 'shipping.md'), ['# Shipping', 'Orders ship within two business days.'].join('\n'));
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as typeof dialog.showOpenDialog;
+    }, kb);
+    await win.getByRole('button', { name: 'Tools' }).click(); // back to plain chat
+    await win.getByTitle('Edit bot').click();
+    await win.getByRole('button', { name: 'Add folder…' }).click();
+    await expect(win.getByText(/2 files · 2 passages/)).toBeVisible({ timeout: 30_000 });
+    await shot('20-knowledge');
+    await win.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+    await box.fill('How long do I have to get a refund?');
+    await box.press('Enter');
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    const withKnowledge = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
+    expect(withKnowledge.messages[0]!.content).toContain('[1] refunds.md, Refund policy');
+    expect(withKnowledge.messages[0]!.content).toContain('30 days');
+    await expect(win.getByRole('button', { name: /Open source 1: refunds.md/ }).last()).toBeVisible();
+    await shot('21-knowledge-citations');
+    rmSync(kb, { recursive: true, force: true });
   } finally {
     await app.close();
     await mock.close();

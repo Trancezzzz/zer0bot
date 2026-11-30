@@ -149,3 +149,52 @@ export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value', { mode: 'json' }).$type<unknown>(),
 });
+
+/** A file or folder attached to a bot as knowledge. */
+export const knowledgeSources = sqliteTable('knowledge_sources', {
+  id: id(),
+  botId: text('bot_id')
+    .notNull()
+    .references(() => personas.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: ['file', 'folder'] }).notNull(),
+  path: text('path').notNull(),
+  name: text('name').notNull(),
+  /** Folders: re-index automatically when files change. */
+  watched: integer('watched', { mode: 'boolean' }).notNull().default(false),
+  status: text('status', { enum: ['queued', 'indexing', 'ready', 'error'] }).notNull().default('queued'),
+  error: text('error'),
+  /** Embedding model used for this source's vectors ("providerId/modelId"), or null = keyword only. */
+  embedModel: text('embed_model'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const knowledgeFiles = sqliteTable(
+  'knowledge_files',
+  {
+    id: id(),
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => knowledgeSources.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    mtimeMs: real('mtime_ms').notNull(),
+    size: integer('size').notNull(),
+    error: text('error'),
+  },
+  (t) => [index('knowledge_files_source_idx').on(t.sourceId)],
+);
+
+/** Chunks; rowid doubles as the key in the FTS5 and sqlite-vec virtual tables. */
+export const knowledgeChunks = sqliteTable(
+  'knowledge_chunks',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    fileId: text('file_id')
+      .notNull()
+      .references(() => knowledgeFiles.id, { onDelete: 'cascade' }),
+    botId: text('bot_id').notNull(),
+    location: text('location'),
+    text: text('text').notNull(),
+  },
+  (t) => [index('knowledge_chunks_file_idx').on(t.fileId), index('knowledge_chunks_bot_idx').on(t.botId)],
+);

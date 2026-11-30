@@ -140,12 +140,12 @@ export function createBotService(db: Db, providers: ProviderService, attachments
   }
 
   /** Streams one reply into its placeholder message and records usage when done. */
-  function makeRun(conversationId: string, assistantId: string, providerId: string, modelId: string) {
+  function makeRun(conversationId: string, assistantId: string, providerId: string, modelId: string, preset: { url: string; title?: string }[] = []) {
     return async (stream: (onChunk: (c: UnifiedChunk) => void) => Promise<void>) => {
       const started = Date.now();
       let text = '';
       let reasoning = '';
-      const extra: StoredPart[] = [];
+      const extra: StoredPart[] = preset.map((c) => ({ type: 'citation' as const, url: c.url, title: c.title }));
       let finish = null as string | null;
       let tokens = null as { in: number; out: number } | null;
       try {
@@ -393,6 +393,8 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       toolDefs?: ToolDef[];
       /** Extra system text (knowledge context, text-based tool instructions). */
       systemExtra?: string;
+      /** Sources shown under the reply (knowledge excerpts given to the model). */
+      citations?: { url: string; title?: string }[];
     }) {
       const conv = requireIdle(input.conversationId);
       // @mention: this one message is answered by another bot (its prompt and default model).
@@ -429,7 +431,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
           reasoning: input.reasoning,
           ...(input.toolDefs?.length && { tools: input.toolDefs }),
         },
-        run: makeRun(conv.id, assistant.id, providerId, modelId),
+        run: makeRun(conv.id, assistant.id, providerId, modelId, input.citations),
         bot: bot ? { id: bot.id, name: bot.name } : null,
       };
     },

@@ -84,3 +84,15 @@
 44. **Agent steps are ordinary messages**: assistant(tool_call) → tool(tool_result) → assistant…
     so branching, regenerate, export and history need nothing special. Models without native
     tool calling get tools described in the prompt and `<tool_call>` blocks parsed from text.
+45. **Knowledge attaches to bots** (a bot is this app's "project": shared instructions, default
+    model, and now files). Chat-level files are still per-message attachments.
+46. **Hybrid retrieval in SQLite**: FTS5 (BM25) + sqlite-vec KNN, fused with reciprocal-rank fusion.
+    Vector tables are per embedding size (`knowledge_vec_<dim>`) with a bot partition key.
+47. **Embeddings default to local** (nomic-embed-text v1.5 via the built-in engine). Without an
+    embedding model, search is keyword-only. Local-only chats never send their query to a cloud
+    embedding model (keyword search is used instead).
+48. **Parsing runs in a worker thread** (`knowledge-worker.ts`, bundled by electron-vite); only DB
+    writes and embedding calls happen on the main thread.
+49. **e2e hardening**: windows are click-through at the OS level (the developer's desktop is live),
+    screenshots are best-effort, and the main window is located explicitly because the pre-warmed
+    Quick Ask window can open first.

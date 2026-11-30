@@ -4,6 +4,7 @@ import { Circle, Download, Upload } from 'lucide-react';
 import { api } from './api';
 import { BOT_ICONS } from './botIcons';
 import { BotAvatar } from './BotAvatar';
+import { KnowledgePanel } from './Knowledge';
 import { Dialog, Field, inputClass } from './Dialog';
 
 /** Create (bot = null) or edit a bot. */
@@ -126,6 +127,12 @@ export function BotEditor({
             )}
           </select>
         </Field>
+
+        {bot ? (
+          <KnowledgePanel botId={bot.id} />
+        ) : (
+          <p className="text-xs text-muted">Create the bot to attach files and folders it can draw on.</p>
+        )}
 
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="h-4 w-4 accent-[var(--z-accent)]" />
