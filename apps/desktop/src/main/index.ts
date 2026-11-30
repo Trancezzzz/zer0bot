@@ -18,6 +18,7 @@ import { createProviderService } from './providers-service';
 import { ollama } from '@zer0bot/providers';
 import { OAUTH_PROVIDERS, runOAuth } from './oauth';
 import { createPromptService } from './prompt-service';
+import { createCanvasService } from './canvas-service';
 import { createMcp } from './mcp';
 import type { McpServerConfig } from '@zer0bot/core';
 import { respondToApproval, runAgentTurn } from './agent';
@@ -37,7 +38,11 @@ app.setName(APP_NAME);
 // Isolated profile for e2e tests and demos, so they never touch the user's real data.
 if (process.env['ZER0BOT_USER_DATA']) app.setPath('userData', process.env['ZER0BOT_USER_DATA']);
 app.enableSandbox();
-protocol.registerSchemesAsPrivileged([{ scheme: 'zfile', privileges: { standard: true, secure: true } }]);
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'zfile', privileges: { standard: true, secure: true } },
+  // Canvas live previews: opaque-origin documents with their own strict CSP (no network).
+  { scheme: 'zpreview', privileges: { standard: true, secure: true } },
+]);
 
 const isMac = process.platform === 'darwin';
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -80,6 +85,14 @@ void app.whenReady().then(() => {
   });
   const attachments = createAttachmentStore(join(userData, 'attachments'));
   session.defaultSession.protocol.handle('zfile', (req) => attachments.serve(req.url));
+  // Canvas previews: kept in memory, newest 20 only.
+  const previews = new Map<string, string>();
+  const PREVIEW_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:";
+  session.defaultSession.protocol.handle('zpreview', (req) => {
+    const html = previews.get(new URL(req.url).hostname);
+    if (html === undefined) return new Response('Preview expired', { status: 404 });
+    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PREVIEW_CSP, 'x-content-type-options': 'nosniff' } });
+  });
 
   // The built-in engine; its status (downloads, loaded model) is pushed to every window.
   let installedKey = '';
@@ -97,6 +110,7 @@ void app.whenReady().then(() => {
   engineRef = engine;
   const bots = createBotService(db, providers, attachments);
   bots.seed();
+  const canvas = createCanvasService(db);
   const promptLib = createPromptService(db);
   promptLib.seed();
 
@@ -276,6 +290,17 @@ void app.whenReady().then(() => {
     },
     'tools:setStepLimit': ({ limit }) => saveToolSettings({ stepLimit: limit }),
     'tool:respond': ({ requestId, decision }) => respondToApproval(requestId, decision),
+    'canvas:list': ({ conversationId }) => canvas.list(conversationId),
+    'canvas:create': (input) => canvas.create(input),
+    'canvas:save': ({ docId, content, note, title }) => canvas.save(docId, content, note, title),
+    'canvas:versions': ({ docId }) => canvas.versions(docId),
+    'canvas:delete': ({ docId }) => canvas.delete(docId),
+    'canvas:preview': ({ html }) => {
+      const id = crypto.randomUUID().replace(/-/g, '');
+      previews.set(id, html);
+      while (previews.size > 20) previews.delete(previews.keys().next().value!);
+      return { url: `zpreview://${id}/` };
+    },
     'mcp:list': () => {
       const status = new Map(mcp.status().map((s) => [s.id, s]));
       return mcpServers().map((config) => ({ config, status: status.get(config.id) ?? { id: config.id, status: 'disconnected' as const, tools: [] }, hasSecrets: !!secrets.masked(`mcp:${config.id}`) }));

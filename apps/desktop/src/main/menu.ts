@@ -1,7 +1,9 @@
 import { app, BrowserWindow, Menu, shell, type MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '@zer0bot/core';
 
-const command = (c: MenuCommand) => BrowserWindow.getFocusedWindow()?.webContents.send('menu:command', { command: c });
+/** Sends to the focused window, or the main window when zer0bot isn't focused (e.g. tray, automation). */
+const command = (c: MenuCommand) =>
+  (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('#')))?.webContents.send('menu:command', { command: c });
 
 export function buildMenu(actions: {
   newWindow: () => void;
@@ -35,6 +37,7 @@ export function buildMenu(actions: {
         { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: () => actions.zoom(1) },
         { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => actions.zoom(-1) },
         { label: 'Appearance…', click: () => command('appearance') },
+        { label: 'Toggle Canvas', accelerator: 'CmdOrCtrl+.', click: () => command('canvas') },
         { type: 'separator' },
         { role: 'togglefullscreen' },
       ],

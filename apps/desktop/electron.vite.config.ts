@@ -6,9 +6,9 @@ import tailwindcss from '@tailwindcss/vite';
 
 // Strict CSP in production. Dev needs inline scripts + websocket for React refresh/HMR.
 const PROD_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: zfile:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: zfile:; font-src 'self' data:; connect-src 'self'; frame-src zpreview:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const DEV_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: zfile:; font-src 'self' data:; connect-src 'self' ws:; object-src 'none'; base-uri 'none'";
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: zfile:; font-src 'self' data:; connect-src 'self' ws:; frame-src zpreview:; object-src 'none'; base-uri 'none'";
 
 function csp(): Plugin {
   return {

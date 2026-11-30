@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appearanceSchema, attachmentInputSchema, botInputSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
-import type { Appearance, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
+import type { Appearance, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -82,6 +82,19 @@ export const ipcContract = {
   'tools:setTrusted': { input: z.object({ name: z.string().max(64), trusted: z.boolean() }), output: z.void() },
   'tools:setStepLimit': { input: z.object({ limit: z.number().int().min(1).max(50) }), output: z.void() },
   /** Answer to a tool approval prompt. */
+  'canvas:list': { input: z.object({ conversationId: id }), output: out<CanvasDoc[]>() },
+  'canvas:create': {
+    input: z.object({ conversationId: id, title: z.string().trim().min(1).max(120), lang: z.string().max(32), content: z.string().max(2_000_000) }),
+    output: out<CanvasDoc>(),
+  },
+  'canvas:save': {
+    input: z.object({ docId: id, content: z.string().max(2_000_000), note: z.string().max(200).nullable(), title: z.string().trim().min(1).max(120).optional() }),
+    output: out<CanvasDoc>(),
+  },
+  'canvas:versions': { input: z.object({ docId: id }), output: out<CanvasVersion[]>() },
+  'canvas:delete': { input: z.object({ docId: id }), output: z.void() },
+  /** Registers HTML for the sandboxed live preview and returns its zpreview: URL. */
+  'canvas:preview': { input: z.object({ html: z.string().max(2_000_000) }), output: z.object({ url: z.string() }) },
   'mcp:list': { input: z.void(), output: out<{ config: McpServerConfig; status: McpServerStatus; hasSecrets: boolean }[]>() },
   'mcp:save': { input: mcpServerInputSchema, output: z.object({ id: z.string() }) },
   'mcp:remove': { input: z.object({ id }), output: z.void() },
@@ -248,7 +261,7 @@ export interface IpcEvents {
   'mcp:changed': Record<string, never>;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
-export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance';
+export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance' | 'canvas';
 export type IpcEvent = keyof IpcEvents;
 export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed'];
 

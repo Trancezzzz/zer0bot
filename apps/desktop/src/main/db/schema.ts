@@ -198,3 +198,30 @@ export const knowledgeChunks = sqliteTable(
   },
   (t) => [index('knowledge_chunks_file_idx').on(t.fileId), index('knowledge_chunks_bot_idx').on(t.botId)],
 );
+
+/** Canvas documents (long outputs edited beside a chat) and their version history. */
+export const canvasDocs = sqliteTable('canvas_docs', {
+  id: id(),
+  conversationId: text('conversation_id')
+    .notNull()
+    .references(() => conversations.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  lang: text('lang').notNull().default('markdown'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const canvasVersions = sqliteTable(
+  'canvas_versions',
+  {
+    id: id(),
+    docId: text('doc_id')
+      .notNull()
+      .references(() => canvasDocs.id, { onDelete: 'cascade' }),
+    content: text('content').notNull(),
+    /** What changed ("Edited by you", "zer0bot: shorter intro", …). */
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('canvas_versions_doc_idx').on(t.docId)],
+);

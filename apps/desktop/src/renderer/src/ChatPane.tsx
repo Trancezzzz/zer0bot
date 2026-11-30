@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
-  Brain, Check, ChevronLeft, ChevronRight, Columns2, Copy, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
+  Brain, Check, ChevronLeft, ChevronRight, Columns2, PanelRight, Copy, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
 } from 'lucide-react';
 import { promptVariables, suggestionsFor, type BotSummary, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
 import { api, useConversation, type LiveReply } from './api';
 import { filesFrom, MessageAttachments, useAttachments } from './Attachments';
+import { CanvasContext, CanvasPanel, createCanvasDoc } from './Canvas';
 import { CompareBar, CompareView, type CompareRun } from './Compare';
 import { Composer } from './Composer';
 import { PromptFill } from './PromptLibrary';
@@ -44,6 +45,7 @@ export function ChatPane(props: {
   bots: BotSummary[];
   prompts: SavedPrompt[];
   compareSignal: number;
+  canvasSignal: number;
   onSelectBot: (id: string) => void;
   onToggleSidebar: () => void;
   onEditBot: () => void;
@@ -69,6 +71,57 @@ export function ChatPane(props: {
   const [prefill, setPrefill] = useState(props.prefill);
   const [seenCompareSignal, setSeenCompareSignal] = useState(props.compareSignal);
   const [pickerSignal, setPickerSignal] = useState(0);
+  const [canvasDoc, setCanvasDoc] = useState<string | null>(null);
+  const [seenCanvasSignal, setSeenCanvasSignal] = useState(props.canvasSignal);
+  if (props.canvasSignal !== seenCanvasSignal) {
+    setSeenCanvasSignal(props.canvasSignal);
+    if (canvasDoc) setCanvasDoc(null);
+    else if (conversationId) {
+      // Reopen the latest document, or start a blank one.
+      void api.invoke('canvas:list', { conversationId }).then(async (docs) => setCanvasDoc(docs[0]?.id ?? (await createCanvasDoc(conversationId, '', 'markdown'))));
+    }
+  }
+  const openInCanvas = (content: string, lang: string) => {
+    if (conversationId) void createCanvasDoc(conversationId, content, lang).then(setCanvasDoc);
+  };
+
+  /** Canvas "edit selection": asks through this chat and returns the code block from the reply. */
+  async function askCanvasEdit(selection: string, instruction: string, doc: { title: string; lang: string }) {
+    if (!conversationId) throw new Error('No chat open');
+    const fence = '```';
+    const finished = new Set<string>();
+    const off = api.on('chat:chunks', (p) => p.done && p.messageId && finished.add(p.messageId));
+    try {
+      const res = await api.invoke('chat:send', {
+        conversationId,
+        model: activeRef || undefined,
+        text: [
+          `Edit this part of my ${doc.lang} canvas "${doc.title}".`,
+          `Instruction: ${instruction}`,
+          'Reply with ONLY the replacement in one code block. No explanation.',
+          '',
+          `${fence}${doc.lang}`,
+          selection,
+          fence,
+        ].join('\n'),
+      });
+      const id = res.assistantMessageId;
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('The edit took too long.')), 5 * 60_000);
+        const check = () => (finished.has(id) ? (clearTimeout(timer), resolve()) : setTimeout(check, 100));
+        check();
+      });
+      const [m] = await api.invoke('conversations:messagesById', { conversationId, ids: [id] });
+      const err = m?.content.find((p) => p.type === 'error');
+      if (err && 'message' in err) throw new Error(err.message);
+      const text = m ? textOf(m.content) : '';
+      const block = /```[\w+-]*\n([\s\S]*?)```/.exec(text);
+      return (block ? block[1]! : text).replace(/\n$/, '');
+    } finally {
+      off();
+      await reload();
+    }
+  }
   const [toolsOn, setToolsOn] = useState(false);
   const [searchOn, setSearchOn] = useState(false);
   const approvals = useApprovals(conversationId);
@@ -159,6 +212,8 @@ export function ChatPane(props: {
   const used = estimateTokens(bot.systemPrompt) + messages.reduce((n, m) => n + partsTokens(m.content), 0) + estimateTokens(live?.text ?? '');
 
   return (
+    <CanvasContext.Provider value={conversationId ? openInCanvas : null}>
+    <div className="flex min-w-0 flex-1">
     <section
       aria-label={`Chat with ${bot.name}`}
       className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-surface"
@@ -180,7 +235,7 @@ export function ChatPane(props: {
       <div aria-hidden="true" className="z-glow pointer-events-none absolute inset-x-0 top-0 h-72" />
 
       <header
-        className={`drag absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-1 border-b border-border/50 bg-surface/70 px-3 backdrop-blur-xl ${!isMac ? 'pr-[150px]' : ''} ${!props.sidebarOpen && isMac ? 'pl-20' : ''}`}
+        className={`drag absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-1 border-b border-border/50 bg-surface/70 px-3 backdrop-blur-xl ${!isMac && !canvasDoc ? 'pr-[150px]' : ''} ${!props.sidebarOpen && isMac ? 'pl-20' : ''}`}
       >
         {!props.sidebarOpen && (
           <HeaderButton label="Show sidebar (Ctrl+B)" onClick={props.onToggleSidebar}>
@@ -191,7 +246,10 @@ export function ChatPane(props: {
           type="button"
           onClick={props.onEditBot}
           title="Edit bot"
-          className="no-drag absolute left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/60 bg-surface-2/80 py-1 pl-1 pr-3 text-sm font-semibold shadow-sm transition-all duration-200 hover:border-border hover:bg-surface-2"
+          // Narrow chat column (Canvas open): the chip flows left instead of centring over the icons.
+          className={`no-drag flex items-center gap-2 rounded-full border border-border/60 bg-surface-2/80 py-1 pl-1 pr-3 text-sm font-semibold shadow-sm transition-all duration-200 hover:border-border hover:bg-surface-2 ${
+            canvasDoc ? 'min-w-0 truncate' : 'absolute left-1/2 -translate-x-1/2'
+          }`}
         >
           <BotAvatar bot={bot} size={22} pulse={busy} />
           {bot.name}
@@ -261,6 +319,7 @@ export function ChatPane(props: {
                       steps={turns.steps}
                       citations={turns.citations.get(m.id) ?? []}
                       onRegenerate={() => m.parentId && void send({ replyTo: m.parentId })}
+                      onOpenCanvas={(text) => openInCanvas(text, 'markdown')}
                       onSwitch={(id) => void switchTo(id)}
                     />
                   )}
@@ -354,6 +413,13 @@ export function ChatPane(props: {
         </div>
       )}
     </section>
+    {canvasDoc && conversationId && (
+      <div className="w-[min(46%,720px)] shrink-0">
+        <CanvasPanel conversationId={conversationId} docId={canvasDoc} onSelectDoc={setCanvasDoc} onClose={() => setCanvasDoc(null)} onAskEdit={askCanvasEdit} />
+      </div>
+    )}
+    </div>
+    </CanvasContext.Provider>
   );
 }
 
@@ -577,6 +643,7 @@ function AssistantMessage(props: {
   steps: Map<string, number>;
   citations: { url: string; title?: string }[];
   onRegenerate: () => void;
+  onOpenCanvas: (text: string) => void;
   onSwitch: (id: string) => void;
 }) {
   const { message, live } = props;
@@ -633,6 +700,11 @@ function AssistantMessage(props: {
             <ActionButton label="Regenerate" onClick={props.onRegenerate} disabled={props.disabled}>
               <RefreshCw size={13} />
             </ActionButton>
+            {text && (
+              <ActionButton label="Open in Canvas" onClick={() => props.onOpenCanvas(text)}>
+                <PanelRight size={13} />
+              </ActionButton>
+            )}
             {message.modelId && <span className="ml-1">{message.modelId}</span>}
             {u && (
               <span title={`${u.inputTokens} tokens in · ${u.outputTokens} tokens out`} className="tabular-nums">

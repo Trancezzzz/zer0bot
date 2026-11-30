@@ -36,6 +36,7 @@ export function App() {
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
   const [promptsOpen, setPromptsOpen] = useState(false);
   const [compareSignal, setCompareSignal] = useState(0);
+  const [canvasSignal, setCanvasSignal] = useState(0);
   const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const reloadPrompts = () => void api.invoke('prompts:list').then(setPrompts);
 
@@ -70,6 +71,7 @@ export function App() {
     else if (command === 'settings') setSettingsOpen('general');
     else if (command === 'modelPicker') setModelPickerSignal((n) => n + 1);
     else if (command === 'compare') setCompareSignal((n) => n + 1);
+    else if (command === 'canvas') setCanvasSignal((n) => n + 1);
     else if (command === 'prompts') setPromptsOpen(true);
     else if (command === 'appearance') setSettingsOpen('appearance');
     else if (command === 'shortcuts' || command === 'about') setHelp(command);
@@ -115,6 +117,7 @@ export function App() {
         bots={bots}
         prompts={prompts}
         compareSignal={compareSignal}
+        canvasSignal={canvasSignal}
         onSelectBot={selectBot}
         onToggleSidebar={() => setSidebarOpen(true)}
         onOpenConversation={(id) => setSel({ botId: bot.id, conversationId: id })}

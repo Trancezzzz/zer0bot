@@ -66,7 +66,14 @@ export async function startMockOpenAI(): Promise<{ url: string; requests: unknow
           res.write(chunkOf({ content: `The tool returned ${String(lastMsg.content).trim()}.` }, 'stop'));
           return void res.end('data: [DONE]\n\n');
         }
-        const reply = REPLIES[n++ % REPLIES.length]!;
+        // Canvas fixtures: a page with a script (and a network attempt the sandbox must block), and selection edits.
+        const said = JSON.stringify(lastMsg.content);
+        const fixed = said.includes('make a page')
+          ? ['Here you go:', '', '```html', '<h1 id="t">Static</h1><p id="net">checking</p>', '<script>', "document.getElementById('t').textContent = 'Rendered by JS';", "fetch('https://example.com').then(() => (document.getElementById('net').textContent = 'network reachable'), () => (document.getElementById('net').textContent = 'network blocked'));", '</script>', '```'].join('\n')
+          : said.includes('Edit this part of my')
+            ? ['```html', '<h1 id="t">EDITED BY ZER0BOT</h1>', '```'].join('\n')
+            : null;
+        const reply = fixed ?? REPLIES[n++ % REPLIES.length]!;
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
         const tokens = reply.match(/\s*\S+|\s+/g) ?? [];
         const chunk = (delta: object, finish: string | null = null) =>

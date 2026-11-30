@@ -235,3 +235,21 @@ export interface McpServerStatus {
   error?: string;
   tools: { name: string; title: string }[];
 }
+
+export interface CanvasDoc {
+  id: string;
+  conversationId: string;
+  title: string;
+  /** Code language, or "markdown" for documents. */
+  lang: string;
+  content: string;
+  versionId: string | null;
+  updatedAt: number;
+}
+
+export interface CanvasVersion {
+  id: string;
+  content: string;
+  note: string | null;
+  createdAt: number;
+}

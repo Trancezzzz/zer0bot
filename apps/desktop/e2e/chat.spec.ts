@@ -275,6 +275,32 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('alertdialog', { name: /Allow add \(Adder\)/ })).toBeVisible({ timeout: 30_000 });
     await win.getByRole('button', { name: 'Allow once' }).click();
     await expect(win.getByText('The tool returned 42.').last()).toBeVisible({ timeout: 30_000 });
+
+    // 17. Canvas: open generated HTML, live preview runs JS but has no network, edit a selection, see history + diff.
+    await win.getByRole('button', { name: 'Tools' }).click(); // plain chat again
+    await box.fill('make a page');
+    await box.press('Enter');
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await win.getByRole('button', { name: 'Open code in Canvas' }).last().click();
+    const canvas = win.getByRole('complementary', { name: 'Canvas' });
+    await expect(canvas.locator('textarea')).toHaveValue(/Static/);
+    await canvas.getByRole('tab', { name: 'Preview' }).click();
+    const preview = win.frameLocator('iframe[title="Live preview"]');
+    await expect(preview.getByText('Rendered by JS')).toBeVisible({ timeout: 15_000 });
+    await expect(preview.getByText('network blocked')).toBeVisible({ timeout: 15_000 });
+    await shot('26-canvas-preview');
+    await canvas.getByRole('tab', { name: 'Edit' }).click();
+    const editor = canvas.locator('textarea');
+    await editor.focus();
+    await editor.press('Control+A');
+    await canvas.getByLabel('Ask zer0bot to edit the selection').fill('make the heading say it was edited');
+    await canvas.getByRole('button', { name: 'Edit selection' }).click();
+    await expect(editor).toHaveValue(/EDITED BY ZER0BOT/, { timeout: 30_000 });
+    await canvas.getByRole('tab', { name: 'History' }).click();
+    await expect(canvas.getByText(/zer0bot: make the heading/)).toBeVisible();
+    await canvas.getByRole('tab', { name: 'Changes' }).click();
+    await expect(canvas.getByText('EDITED BY ZER0BOT')).toBeVisible();
+    await shot('27-canvas-diff');
   } finally {
     await app.close();
     await mock.close();

@@ -1,10 +1,11 @@
-import { memo, useEffect, useId, useState } from 'react';
+import { memo, useContext, useEffect, useId, useState } from 'react';
 import type { Options } from 'react-markdown';
 
 type PluggableList = NonNullable<Options['remarkPlugins']>;
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, Copy, Download } from 'lucide-react';
+import { Check, Copy, Download, PanelRight } from 'lucide-react';
+import { CanvasContext } from './Canvas';
 import type { HighlighterCore } from 'shiki/core';
 import { api } from './api';
 
@@ -41,6 +42,7 @@ const EXT: Record<string, string> = {
 const CodeBlock = memo(function CodeBlock({ code, lang, streaming }: { code: string; lang: string; streaming: boolean }) {
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const openCanvas = useContext(CanvasContext);
 
   useEffect(() => {
     let live = true;
@@ -73,6 +75,11 @@ const CodeBlock = memo(function CodeBlock({ code, lang, streaming }: { code: str
         >
           <Download size={12} /> Save
         </button>
+        {openCanvas && !streaming && (
+          <button type="button" onClick={() => openCanvas(code, lang || 'text')} aria-label="Open code in Canvas" className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-fg">
+            <PanelRight size={12} /> Canvas
+          </button>
+        )}
       </div>
       {html ? (
         // Shiki output is generated from escaped code tokens; it contains no user-controlled markup.
