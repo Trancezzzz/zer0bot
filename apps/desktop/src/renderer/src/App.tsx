@@ -9,35 +9,44 @@ import { Sidebar } from './Sidebar';
 
 const LAST_BOT = 'zer0bot.lastBot';
 
+/** Which bot is shown, and which of its conversations (null = its latest). */
+interface Selection {
+  botId: string | null;
+  conversationId: string | null;
+}
+
 export function App() {
   const [bots, reloadBots] = useBots();
   const [models, reloadModels] = useModels();
-  const [selectedId, setSelectedId] = useState<string | null>(() => localStorage.getItem(LAST_BOT));
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [sel, setSel] = useState<Selection>(() => ({ botId: localStorage.getItem(LAST_BOT), conversationId: null }));
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [editing, setEditing] = useState<'new' | string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchSignal, setSearchSignal] = useState(0);
   const [modelPickerSignal, setModelPickerSignal] = useState(0);
+  const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null);
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
 
   useEffect(() => {
     void api.invoke('settings:get', { key: 'onboarded' }).then((v) => setOnboarded(v === true));
   }, []);
 
-  const bot = bots.find((b) => b.id === selectedId) ?? bots[0] ?? null;
+  const bot = bots.find((b) => b.id === sel.botId) ?? bots[0] ?? null;
 
-  // Open the selected bot's latest conversation whenever the bot changes.
+  // When no specific conversation is requested, open the bot's latest one.
   useEffect(() => {
     if (!bot) return;
     localStorage.setItem(LAST_BOT, bot.id);
-    void api.invoke('bots:open', { id: bot.id }).then((r) => setConversationId(r.conversationId));
-  }, [bot?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only re-open on bot switch
+    if (sel.conversationId) return;
+    void api.invoke('bots:open', { id: bot.id }).then((r) => setSel({ botId: bot.id, conversationId: r.conversationId }));
+  }, [bot, sel.conversationId]);
+
+  const selectBot = (botId: string) => setSel((s) => (s.botId === botId && s.conversationId ? s : { botId, conversationId: null }));
 
   const newChat = async () => {
     if (!bot) return;
     const r = await api.invoke('bots:open', { id: bot.id, fresh: true });
-    setConversationId(r.conversationId);
+    setSel({ botId: bot.id, conversationId: r.conversationId });
     reloadBots();
   };
 
@@ -53,6 +62,13 @@ export function App() {
     }
   });
 
+  // Tray "Recent chats", notifications, deep links and Quick Ask → "Open in full window".
+  useEvent('navigate', ({ botId, conversationId, prompt }) => {
+    setSel((s) => ({ botId: botId ?? s.botId, conversationId: conversationId ?? null }));
+    if (prompt) setPrefill((p) => ({ text: prompt, n: (p?.n ?? 0) + 1 }));
+    reloadBots();
+  });
+
   if (!bot) {
     return (
       <div className="drag flex h-full items-center justify-center">
@@ -62,6 +78,7 @@ export function App() {
   }
 
   const editingBot = editing && editing !== 'new' ? (bots.find((b) => b.id === editing) ?? null) : null;
+  const conversationId = sel.botId === bot.id ? sel.conversationId : null;
 
   return (
     <div className="flex h-full">
@@ -69,7 +86,7 @@ export function App() {
         <Sidebar
           bots={bots}
           selectedId={bot.id}
-          onSelect={setSelectedId}
+          onSelect={selectBot}
           onNewBot={() => setEditing('new')}
           onSettings={() => setSettingsOpen(true)}
           searchSignal={searchSignal}
@@ -82,9 +99,10 @@ export function App() {
         models={models}
         sidebarOpen={sidebarOpen}
         modelPickerSignal={modelPickerSignal}
+        prefill={prefill}
         onToggleSidebar={() => setSidebarOpen(true)}
-        onOpenConversation={setConversationId}
-        onCurrentDeleted={() => void api.invoke('bots:open', { id: bot.id }).then((r) => setConversationId(r.conversationId))}
+        onOpenConversation={(id) => setSel({ botId: bot.id, conversationId: id })}
+        onCurrentDeleted={() => setSel({ botId: bot.id, conversationId: null })}
         onEditBot={() => setEditing(bot.id)}
         onNewChat={() => void newChat()}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -98,7 +116,7 @@ export function App() {
           onSaved={(id) => {
             setEditing(null);
             reloadBots();
-            if (id) setSelectedId(id);
+            if (id) selectBot(id);
           }}
         />
       )}

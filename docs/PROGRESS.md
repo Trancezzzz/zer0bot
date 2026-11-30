@@ -76,3 +76,30 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
   streaming chat with code/table/math/diagram → regenerate → 2/2 navigation → model picker →
   history → sidebar previews. Runs against a scripted OpenAI-compatible server in an isolated
   profile and writes screenshots to `docs/screenshots/`.
+
+## Visual refresh (2026-11-30)
+
+- Frosted-glass header with a faint accent glow; messages and lists ease in; streaming caret;
+  typing dots; breathing logo on the empty state; dialogs and popovers scale in with a blurred
+  backdrop; accent send button with press feedback; composer focus glow; thin scrollbars;
+  refined bubbles; switch toggles. All motion is disabled under the OS reduced-motion setting.
+- Placeholders removed: per-bot suggestion chips, real onboarding hotkey step, real local-model copy.
+
+## Phase 4: Desktop power ✅ (2026-11-30)
+
+- Tray / menu-bar icon (accent ring on Windows/Linux, template image on macOS): New chat, Quick Ask,
+  Ask about clipboard, Screenshot to ask, Recent chats, Show, Launch at login, Quit.
+- Quick Ask: global hotkey (default Alt+Space, recordable in Settings and onboarding), pre-warmed
+  frameless floating window that streams the answer, follow-ups, "Open in full window".
+- Ask about clipboard (text or image) and Screenshot to ask (drag-select a region on an overlay;
+  Enter = full screen), both landing in Quick Ask with the content attached.
+- Attachments everywhere: drag & drop onto the chat, paste, or the paperclip. Images are stored in
+  `<userData>/attachments` and served via a locked-down `zfile:` protocol; PDF (unpdf), DOCX
+  (mammoth), text and code are extracted to text. Vision check for models known to lack it.
+- Native notifications when a reply finishes in the background (click to open the chat).
+- `zer0bot://` deep links: `chat/<id>`, `new?bot=&prompt=`, `quick?prompt=` (open/prefill only,
+  never auto-send).
+- Launch at login, start minimised to tray, keep running in the tray, notifications toggle.
+- Faster model fallback: providers probed in parallel, failures cached for 30 s, local servers fail
+  fast. Provider changes now refresh every window.
+- e2e extended: attachments reach the model; Quick Ask streams and hands off to the main window.

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, Loader2, XCircle } from 'lucide-react';
-import type { ModelGroup, ProviderSummary, ThemeSetting } from '@zer0bot/core';
+import { FolderOpen } from 'lucide-react';
+import type { DesktopSettings, ModelGroup, ProviderSummary, ThemeSetting } from '@zer0bot/core';
+import { HotkeyRecorder } from './HotkeyRecorder';
 import { api } from './api';
 import { Dialog, Field, inputClass } from './Dialog';
 
@@ -10,12 +12,14 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [defaultModel, setDefaultModel] = useState('');
   const [theme, setTheme] = useState<ThemeSetting>('system');
+  const [desktop, setDesktop] = useState<DesktopSettings | null>(null);
 
   const load = () => void api.invoke('providers:list').then(setProviders);
   useEffect(() => {
     load();
     void api.invoke('settings:get', { key: 'defaultModel' }).then((v) => setDefaultModel(typeof v === 'string' ? v : ''));
     void api.invoke('settings:get', { key: 'theme' }).then((v) => setTheme((v as ThemeSetting | null) ?? 'system'));
+    void api.invoke('desktop:get').then(setDesktop);
   }, []);
 
   const changed = () => {
@@ -50,6 +54,41 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
             ))}
           </div>
         </section>
+
+        {desktop && (
+          <section className="flex flex-col gap-3">
+            <h3 className="text-sm font-semibold">Desktop</h3>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm">Quick Ask hotkey</p>
+                <p className="text-xs text-muted">Opens a floating prompt over any app.</p>
+              </div>
+              <HotkeyRecorder value={desktop.quickAskHotkey} onChange={(v) => setDesktop({ ...desktop, quickAskHotkey: v })} />
+            </div>
+            {(
+              [
+                ['launchAtLogin', 'Launch at login', 'Start zer0bot when you sign in.'],
+                ['startMinimized', 'Start minimised to tray', 'Open in the background, ready for Quick Ask.'],
+                ['closeToTray', 'Keep running in the tray', 'Closing the window hides it instead of quitting.'],
+                ['notifications', 'Notifications', 'Tell me when a reply finishes while zer0bot is in the background.'],
+              ] as const
+            ).map(([key, label, hint]) => (
+              <Toggle
+                key={key}
+                label={label}
+                hint={hint}
+                checked={desktop[key]}
+                onChange={(v) => {
+                  setDesktop({ ...desktop, [key]: v });
+                  void api.invoke('settings:set', { key, value: v });
+                }}
+              />
+            ))}
+            <button type="button" onClick={() => void api.invoke('app:openDataFolder')} className="flex w-fit items-center gap-2 text-xs text-muted hover:text-fg">
+              <FolderOpen size={13} aria-hidden="true" /> Open data folder
+            </button>
+          </section>
+        )}
 
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Default model</h3>
@@ -223,5 +262,21 @@ function CustomEndpointForm({ onAdded }: { onAdded: () => void }) {
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <button type="submit" className="self-end rounded-full bg-fg px-4 py-2 text-sm font-semibold text-bg">Add endpoint</button>
     </form>
+  );
+}
+
+function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4">
+      <span>
+        <span className="block text-sm">{label}</span>
+        <span className="block text-xs text-muted">{hint}</span>
+      </span>
+      <span className="relative inline-flex shrink-0">
+        <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+        <span className="h-6 w-11 rounded-full bg-border transition-colors duration-200 peer-checked:bg-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent" />
+        <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-fg shadow transition-transform duration-200 [transition-timing-function:var(--z-ease)] peer-checked:translate-x-5 peer-checked:bg-[#0A0A0B]" />
+      </span>
+    </label>
   );
 }

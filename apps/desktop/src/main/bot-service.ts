@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
   costUsd,
   LEGACY_AVATARS,
@@ -8,7 +8,7 @@ import {
   type BotInput,
   type BotSummary,
   type ConversationSummary,
-  type ContentPart,
+  type AttachmentInput,
   type StoredMessage,
   type StoredPart,
   type UnifiedChunk,
@@ -17,9 +17,9 @@ import {
 import { lookupModel } from '@zer0bot/providers';
 import type { Db } from './db';
 import { conversations, messages, personas, settings, usage } from './db/schema';
+import type { AttachmentStore } from './attachments';
 import type { ProviderService } from './providers-service';
 
-const REQUEST_PARTS = new Set(['text', 'image', 'file', 'reasoning', 'tool_call', 'tool_result', 'citation']);
 /** One-line plain-text preview for the sidebar, with markdown syntax stripped. */
 export const preview = (parts: StoredPart[]) =>
   parts
@@ -32,7 +32,7 @@ export const preview = (parts: StoredPart[]) =>
     .trim()
     .slice(0, 140);
 
-export function createBotService(db: Db, providers: ProviderService) {
+export function createBotService(db: Db, providers: ProviderService, attachments: AttachmentStore) {
   const streaming = new Set<string>(); // conversation ids with a reply in flight
 
   const getSetting = <T>(key: string): T | null =>
@@ -74,11 +74,23 @@ export function createBotService(db: Db, providers: ProviderService) {
       const parsed = ref && parseModelRef(ref);
       if (parsed && providers.configured().some((p) => p.id === parsed.providerId)) return ref;
     }
-    for (const p of providers.configured()) {
-      const models = await providers.models(p.id).catch(() => []);
-      if (models[0]) return toModelRef(p.id, models[0].id);
+    // Probe all providers at once; keep the configured order when picking.
+    const configured = providers.configured();
+    const listings = await Promise.all(configured.map((p) => providers.models(p.id).catch(() => [])));
+    for (const [i, p] of configured.entries()) {
+      const first = listings[i]?.[0];
+      if (first) return toModelRef(p.id, first.id);
     }
     throw new Error('No model available. Add an API key or start a local model in Settings → Providers.');
+  }
+
+  /** User message parts: images saved to disk as refs, documents as text, then the typed text. */
+  function userParts(text: string | undefined, atts: AttachmentInput[] = []): StoredPart[] {
+    const parts: StoredPart[] = atts.map((a) =>
+      a.type === 'image' ? attachments.saveImage(a.name, a.mimeType, a.data) : { type: 'file', name: a.name, mimeType: a.mimeType, text: a.text },
+    );
+    if (text?.trim()) parts.push({ type: 'text', text });
+    return parts;
   }
 
   const service = {
@@ -184,6 +196,40 @@ export function createBotService(db: Db, providers: ProviderService) {
         .map((c) => ({ id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly }));
     },
 
+    conversation(id: string): ConversationSummary | null {
+      const c = db.select().from(conversations).where(eq(conversations.id, id)).get();
+      return c ? { id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly } : null;
+    },
+
+    /** Most recently active chats across all bots (tray "Recent chats"). */
+    recent(limit = 5) {
+      return db
+        .select({ id: conversations.id, title: conversations.title, botName: personas.name })
+        .from(conversations)
+        .innerJoin(personas, eq(conversations.personaId, personas.id))
+        .where(and(eq(conversations.archived, false), isNotNull(conversations.activeLeafId)))
+        .orderBy(desc(conversations.updatedAt))
+        .limit(limit)
+        .all();
+    },
+
+    /** The bot a conversation belongs to, or null. */
+    botOf(conversationId: string): { id: string; name: string } | null {
+      const row = db
+        .select({ id: personas.id, name: personas.name })
+        .from(conversations)
+        .innerJoin(personas, eq(conversations.personaId, personas.id))
+        .where(eq(conversations.id, conversationId))
+        .get();
+      return row ?? null;
+    },
+
+    /** Finds a bot by id or (case-insensitive) name, for deep links. */
+    findBot(idOrName: string) {
+      const all = db.select({ id: personas.id, name: personas.name }).from(personas).all();
+      return all.find((b) => b.id === idOrName) ?? all.find((b) => b.name.toLowerCase() === idOrName.toLowerCase()) ?? null;
+    },
+
     renameConversation(id: string, title: string) {
       db.update(conversations).set({ title }).where(eq(conversations.id, id)).run();
     },
@@ -208,7 +254,15 @@ export function createBotService(db: Db, providers: ProviderService) {
      * - edit (`parentId`): new user message as a sibling of the edited one
      * - regenerate (`replyTo`): new assistant message as a sibling of the previous reply
      */
-    async prepareSend(input: { conversationId: string; text?: string; model?: string; reasoning?: boolean; parentId?: string | null; replyTo?: string }) {
+    async prepareSend(input: {
+      conversationId: string;
+      text?: string;
+      model?: string;
+      reasoning?: boolean;
+      parentId?: string | null;
+      replyTo?: string;
+      attachments?: AttachmentInput[];
+    }) {
       const conv = db.select().from(conversations).where(eq(conversations.id, input.conversationId)).get();
       if (!conv) throw new Error('Conversation not found');
       if (streaming.has(conv.id)) throw new Error('A reply is already in progress for this chat.');
@@ -216,13 +270,15 @@ export function createBotService(db: Db, providers: ProviderService) {
       const ref = await resolveModel(input.model, bot?.defaultModel ?? null);
       const { providerId, modelId } = parseModelRef(ref)!;
 
+      const images = input.attachments?.filter((a) => a.type === 'image') ?? [];
+      if (images.length && lookupModel(providerId, modelId)?.capabilities.vision === false) {
+        throw new Error(`${modelId} can't see images. Pick a model with the vision (eye) badge, or remove the image.`);
+      }
+
       const toUnified = (rows: (typeof messages.$inferSelect)[]): UnifiedMessage[] =>
         rows
           .filter((m) => m.role !== 'system')
-          .map((m) => ({
-            role: m.role as UnifiedMessage['role'],
-            content: (m.content as StoredPart[]).filter((p): p is ContentPart => REQUEST_PARTS.has(p.type)),
-          }))
+          .map((m) => ({ role: m.role as UnifiedMessage['role'], content: attachments.resolve(m.content as StoredPart[]) }))
           .filter((m) => m.content.length > 0);
 
       const now = Date.now();
@@ -238,7 +294,7 @@ export function createBotService(db: Db, providers: ProviderService) {
         }
         userMsg = db
           .insert(messages)
-          .values({ conversationId: conv.id, parentId, role: 'user', content: [{ type: 'text', text: input.text ?? '' }], createdAt: new Date(now) })
+          .values({ conversationId: conv.id, parentId, role: 'user', content: userParts(input.text, input.attachments), createdAt: new Date(now) })
           .returning()
           .get();
       }
@@ -255,7 +311,7 @@ export function createBotService(db: Db, providers: ProviderService) {
           updatedAt: new Date(),
           // Privacy rule: a chat that has used a cloud model is no longer "local only".
           localOnly: local && (conv.localOnly || !conv.activeLeafId),
-          ...(!conv.activeLeafId && input.text && { title: input.text.replace(/s+/g, ' ').slice(0, 80) }),
+          ...(!conv.activeLeafId && { title: (input.text?.trim() || input.attachments?.[0]?.name || 'New chat').replace(/\s+/g, ' ').slice(0, 80) }),
         })
         .where(eq(conversations.id, conv.id))
         .run();
@@ -268,7 +324,7 @@ export function createBotService(db: Db, providers: ProviderService) {
         let text = '';
         let reasoning = '';
         const extra: StoredPart[] = [];
-        let finish: string | null = null;
+        let finish = null as string | null;
         let tokens: { in: number; out: number } | null = null;
         try {
           await stream((c) => {
@@ -306,9 +362,18 @@ export function createBotService(db: Db, providers: ProviderService) {
           db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conv.id)).run();
           streaming.delete(conv.id);
         }
+        return { text, finish, error: extra.find((p) => p.type === 'error')?.message ?? null };
       };
 
-      return { userMessageId: userMsg.id, assistantMessageId: assistant.id, model: ref, providerId, request, run };
+      return {
+        userMessageId: userMsg.id,
+        assistantMessageId: assistant.id,
+        model: ref,
+        providerId,
+        request,
+        run,
+        bot: bot ? { id: bot.id, name: bot.name } : null,
+      };
     },
   };
   return service;

@@ -10,3 +10,6 @@ release/
 apps/desktop/e2e/results/
 apps/desktop/test-results/
 apps/desktop/playwright-report/
+
+# Design-check hook cache
+**/.impeccable/hook.cache.json

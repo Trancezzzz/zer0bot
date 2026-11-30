@@ -46,3 +46,10 @@
     stops painting and Playwright screenshots hang. Playwright `recordVideo` also hangs with
     Electron 45, so the suite captures step screenshots instead.
 25. **Sidebar previews strip markdown** so they read as plain text.
+26. **Images are files, not DB blobs.** Stored under `<userData>/attachments/<uuid>.<ext>`, referenced
+    by `image_ref` parts, read back to base64 only when sending; served to the UI by a `zfile:`
+    protocol that accepts nothing but `<uuid>.<png|jpg|webp|gif>`.
+27. **Deep links never send.** They open a chat or prefill text; the user presses Enter.
+28. **One renderer bundle, three windows** (main, `#quick`, `#capture`) to keep the build simple.
+29. **Quick Ask always uses the zer0bot persona** and opens a fresh chat each session.
+30. **No gradient text.** The "Thinking…" label pulses in a solid colour instead.

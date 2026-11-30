@@ -38,8 +38,50 @@ export interface BotSummary {
   streaming: boolean;
 }
 
-/** Parts stored in the DB: request parts plus display-only notices/errors. */
-export type StoredPart = ContentPart | { type: 'error'; message: string } | { type: 'notice'; message: string };
+/** Parts stored in the DB: request parts plus display-only notices/errors and image references. */
+export type StoredPart =
+  | ContentPart
+  | { type: 'error'; message: string }
+  | { type: 'notice'; message: string }
+  /** Image saved in the app-data attachments folder; resolved to an `image` part when sent. */
+  | { type: 'image_ref'; attachmentId: string; mimeType: string; name: string };
+
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const MAX_FILE_TEXT = 1_000_000;
+
+export const attachmentInputSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('image'), name: z.string().max(255), mimeType: z.enum(IMAGE_TYPES), data: z.string().max(Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4) }),
+  z.object({ type: z.literal('file'), name: z.string().max(255), mimeType: z.string().max(128), text: z.string().max(MAX_FILE_TEXT) }),
+]);
+export type AttachmentInput = z.infer<typeof attachmentInputSchema>;
+
+/** Desktop preferences (Settings → Desktop). */
+export interface DesktopSettings {
+  quickAskHotkey: string;
+  launchAtLogin: boolean;
+  startMinimized: boolean;
+  closeToTray: boolean;
+  notifications: boolean;
+}
+export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
+  quickAskHotkey: 'Alt+Space',
+  launchAtLogin: false,
+  startMinimized: false,
+  closeToTray: false,
+  notifications: true,
+};
+
+/** Suggestion chips per starter bot; custom bots get the general set. */
+export const BOT_SUGGESTIONS: Record<string, string[]> = {
+  zer0bot: ['Explain a concept like I’m new to it', 'Help me decide between two options', 'Draft a short, friendly email', 'Plan a weekend side project'],
+  Coder: ['Review this code for bugs', 'Write a regex that matches ISO dates', 'Explain async/await with an example', 'Set up a TypeScript project from scratch'],
+  Writer: ['Tighten this paragraph', 'Write three subject lines for a launch email', 'Turn these notes into a blog intro', 'Make this sound friendlier'],
+  Tutor: ['Teach me how compound interest works', 'Quiz me on French verbs', 'Explain photosynthesis simply', 'Help me understand Big-O notation'],
+  Analyst: ['Compare three laptop options in a table', 'Estimate the market size for a coffee app', 'Find the flaws in this argument', 'Build a simple monthly budget'],
+  Translator: ['Translate this to Spanish', 'What does “saudade” mean?', 'Make this English sound natural', 'Translate and explain the idioms'],
+};
+export const suggestionsFor = (bot: { name: string; builtin: boolean }) => (bot.builtin && BOT_SUGGESTIONS[bot.name]) || BOT_SUGGESTIONS['zer0bot']!;
 
 export interface StoredMessage {
   id: string;

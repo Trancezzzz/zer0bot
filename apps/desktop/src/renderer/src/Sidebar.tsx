@@ -91,7 +91,7 @@ export function Sidebar({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="z-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {pinned.length > 0 && (
           <ul className="grid grid-cols-3 gap-1 pb-2 pt-1" aria-label="Pinned bots">
             {pinned.map((b) => (
@@ -100,11 +100,13 @@ export function Sidebar({
                   type="button"
                   onClick={() => onSelect(b.id)}
                   aria-current={b.id === selectedId ? 'true' : undefined}
-                  className={`flex w-full flex-col items-center gap-2 rounded-2xl px-1 pb-2.5 pt-3 transition-colors duration-150 ${
-                    b.id === selectedId ? 'bg-surface-2' : 'hover:bg-surface'
+                  className={`group flex w-full flex-col items-center gap-2 rounded-2xl px-1 pb-2.5 pt-3 transition-all duration-200 ${
+                    b.id === selectedId ? 'bg-surface-2 shadow-[inset_0_0_0_1px_var(--z-border)]' : 'hover:bg-surface'
                   }`}
                 >
-                  <BotAvatar bot={b} size={56} pulse={b.streaming} />
+                  <span className="z-tile-avatar">
+                    <BotAvatar bot={b} size={56} pulse={b.streaming} />
+                  </span>
                   <span className="line-clamp-2 text-center text-xs font-medium leading-tight">{b.name}</span>
                 </button>
               </li>
@@ -113,14 +115,14 @@ export function Sidebar({
         )}
 
         <ul className="flex flex-col gap-0.5" aria-label={q ? 'Search results' : 'All bots'}>
-          {rest.map((b) => (
-            <li key={b.id}>
+          {rest.map((b, i) => (
+            <li key={b.id} className="z-fade-up" style={{ animationDelay: `${i * 30}ms` }}>
               <button
                 type="button"
                 onClick={() => onSelect(b.id)}
                 aria-current={b.id === selectedId ? 'true' : undefined}
-                className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors duration-150 ${
-                  b.id === selectedId ? 'bg-surface-2' : 'hover:bg-surface'
+                className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-all duration-200 ${
+                  b.id === selectedId ? 'bg-surface-2 shadow-[inset_0_0_0_1px_var(--z-border)]' : 'hover:bg-surface'
                 }`}
               >
                 <BotAvatar bot={b} size={36} pulse={b.streaming} />
@@ -130,7 +132,15 @@ export function Sidebar({
                     <span className="ml-auto shrink-0 text-[11px] text-muted">{relativeTime(b.lastAt)}</span>
                   </span>
                   <span className="block truncate text-xs text-muted">
-                    {b.streaming ? 'Typing…' : (b.lastMessage ?? firstLine(b.systemPrompt))}
+                    {b.streaming ? (
+                      <span className="flex items-center gap-1 py-1" aria-label="Typing">
+                        <span className="z-dot !h-1 !w-1" />
+                        <span className="z-dot !h-1 !w-1" style={{ animationDelay: '150ms' }} />
+                        <span className="z-dot !h-1 !w-1" style={{ animationDelay: '300ms' }} />
+                      </span>
+                    ) : (
+                      (b.lastMessage ?? firstLine(b.systemPrompt))
+                    )}
                   </span>
                 </span>
               </button>

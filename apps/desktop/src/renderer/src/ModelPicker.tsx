@@ -169,7 +169,7 @@ export function ModelPicker({
         <ChevronDown size={12} aria-hidden="true" />
       </button>
       {open && (
-        <div className="absolute bottom-full left-0 z-20 mb-2 w-96 overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl">
+        <div className="z-popover absolute bottom-full left-0 z-20 mb-2 w-96 overflow-hidden rounded-2xl border border-border bg-surface/95 shadow-2xl backdrop-blur-xl" style={{ "--z-origin": "bottom left" } as React.CSSProperties}>
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
             <Search size={14} className="text-muted" aria-hidden="true" />
             <input

@@ -3,7 +3,7 @@ import type { MenuCommand } from '@zer0bot/core';
 
 const command = (c: MenuCommand) => BrowserWindow.getFocusedWindow()?.webContents.send('menu:command', { command: c });
 
-export function buildMenu(actions: { newWindow: () => void }): void {
+export function buildMenu(actions: { newWindow: () => void; quickAsk: () => void; screenshot: () => void; clipboard: () => void }): void {
   const isMac = process.platform === 'darwin';
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
@@ -36,6 +36,10 @@ export function buildMenu(actions: { newWindow: () => void }): void {
         { label: 'New Bot…', accelerator: 'CmdOrCtrl+Shift+B', click: () => command('newBot') },
         { label: 'Search Bots', accelerator: 'CmdOrCtrl+K', click: () => command('search') },
         { label: 'Choose Model', accelerator: 'CmdOrCtrl+/', click: () => command('modelPicker') },
+        { type: 'separator' },
+        { label: 'Quick Ask', click: actions.quickAsk },
+        { label: 'Ask About Clipboard', click: actions.clipboard },
+        { label: 'Screenshot to Ask…', click: actions.screenshot },
         { type: 'separator' },
         { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => command('toggleSidebar') },
         { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => command('settings') },

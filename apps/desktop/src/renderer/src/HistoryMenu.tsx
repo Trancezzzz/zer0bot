@@ -63,7 +63,7 @@ export function HistoryMenu({ botId, currentId, onOpen, onCurrentDeleted }: { bo
         <History size={16} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-20 mt-1 w-80 overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl">
+        <div className="z-popover absolute right-0 top-full z-20 mt-1 w-80 overflow-hidden rounded-2xl border border-border bg-surface/95 shadow-2xl backdrop-blur-xl">
           <div className="max-h-96 overflow-y-auto py-1">
             {items.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">No past chats with this bot yet.</p>}
             {[...groups].map(([title, list]) => (

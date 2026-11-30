@@ -67,7 +67,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeVisible();
     await win.waitForTimeout(900);
     await shot('06-streaming');
-    await expect(win.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
     await expect(win.locator('.shiki').first()).toBeVisible();
     await expect(win.locator('.katex').first()).toBeVisible();
     await expect(win.locator('.markdown svg[id^="m"]').first()).toBeVisible({ timeout: 15_000 });
@@ -82,7 +82,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
 
     // 5. Regenerate → a second version, then navigate back to the first
     await win.getByRole('button', { name: 'Regenerate' }).click();
-    await expect(win.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
     await expect(win.getByText('Second take')).toBeVisible();
     await expect(win.getByRole('group', { name: 'Versions' }).getByText('2/2')).toBeVisible();
     await shot('08-regenerated-2of2');
@@ -104,10 +104,47 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await sidebar.getByRole('button', { name: /Tutor/ }).click();
     await win.getByPlaceholder('Message Tutor').fill('Explain recursion in one sentence.');
     await win.getByPlaceholder('Message Tutor').press('Enter');
-    await expect(win.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
     await expect(sidebar.getByRole('button', { name: /Tutor/ })).toContainText('palindrome');
     await expect(sidebar.getByRole('button', { name: /Tutor/ })).not.toContainText('**');
     await shot('11-sidebar-previews');
+
+    // 8. Attachments: a text document and an image travel to the model.
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    await sidebar.getByRole('button', { name: /Analyst/ }).click();
+    await win.locator('input[type=file]').setInputFiles([
+      { name: 'q3-notes.md', mimeType: 'text/markdown', buffer: Buffer.from(['# Q3 notes', 'Revenue up 12%'].join('\n')) },
+      { name: 'pixel.png', mimeType: 'image/png', buffer: PNG },
+    ]);
+    await expect(win.getByText('q3-notes.md')).toBeVisible();
+    await expect(win.getByRole('button', { name: 'Remove pixel.png' })).toBeVisible();
+    await win.getByPlaceholder('Message Analyst').fill('Summarise these');
+    await win.getByPlaceholder('Message Analyst').press('Enter');
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await expect(win.getByRole('img', { name: 'pixel.png' })).toBeVisible();
+    const sent = mock.requests.at(-1) as { messages: { role: string; content: string | { type: string; text?: string }[] }[] };
+    const userContent = sent.messages.at(-1)!.content as { type: string; text?: string }[];
+    expect(userContent.some((p) => p.type === 'image_url')).toBe(true);
+    expect(userContent.some((p) => p.text?.includes('Revenue up 12%'))).toBe(true);
+    await shot('12-attachments');
+
+    // 9. Quick Ask: floating window, streamed answer, then "Open in full window".
+    await app.evaluate(({ Menu }) => {
+      const walk = (items: Electron.MenuItem[]): Electron.MenuItem | undefined =>
+        items.map((i) => (i.label === 'Quick Ask' ? i : i.submenu ? walk(i.submenu.items) : undefined)).find(Boolean);
+      walk(Menu.getApplicationMenu()!.items)!.click();
+    });
+    const quick = app.windows().find((p) => p.url().endsWith('#quick'))!;
+    await expect(quick.getByLabel('Ask zer0bot')).toBeVisible();
+    await quick.getByLabel('Ask zer0bot').fill('Hello from Quick Ask');
+    await quick.getByLabel('Ask zer0bot').press('Enter');
+    await expect(quick.getByRole('button', { name: /Open in full window/ })).toBeVisible({ timeout: 30_000 });
+    await expect(quick.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
+    await shot('13-quick-ask', quick);
+    await quick.getByRole('button', { name: /Open in full window/ }).click();
+    await expect(win.getByText('Hello from Quick Ask')).toBeVisible();
+    await expect(win.getByRole('button', { name: 'Edit bot' }).or(win.getByTitle('Edit bot'))).toContainText('zer0bot');
+    await shot('14-quick-to-main');
   } finally {
     await app.close();
     await mock.close();

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BotSummary, IpcEvent, IpcEvents, ModelGroup, StoredMessage, StoredPart } from '@zer0bot/core';
+import type { BotSummary, ConversationSummary, IpcEvent, IpcEvents, ModelGroup, StoredMessage, StoredPart } from '@zer0bot/core';
 
 export const api = window.zer0bot;
 
@@ -43,10 +43,16 @@ export interface LiveReply {
 export function useConversation(conversationId: string | null) {
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [live, setLive] = useState<LiveReply | null>(null);
+  const [info, setInfo] = useState<ConversationSummary | null>(null);
 
   const reload = useCallback(async () => {
     if (!conversationId) return setMessages([]);
-    setMessages(await api.invoke('conversations:messages', { conversationId }));
+    const [msgs, summary] = await Promise.all([
+      api.invoke('conversations:messages', { conversationId }),
+      api.invoke('conversations:get', { conversationId }),
+    ]);
+    setMessages(msgs);
+    setInfo(summary);
   }, [conversationId]);
 
   useEffect(() => {
@@ -68,5 +74,5 @@ export function useConversation(conversationId: string | null) {
     if (done) void reload().then(() => setLive(null));
   });
 
-  return { messages, live, reload, setLive };
+  return { messages, live, info, reload, setLive };
 }

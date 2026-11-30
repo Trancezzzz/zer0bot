@@ -1,0 +1,58 @@
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createAttachmentStore } from './attachments';
+import { findDeepLink, parseDeepLink } from './deeplink';
+import { extractText } from './extract';
+
+describe('deep links', () => {
+  it('parses chat, new and quick links', () => {
+    expect(parseDeepLink('zer0bot://chat/abc-123')).toEqual({ kind: 'chat', conversationId: 'abc-123' });
+    expect(parseDeepLink('zer0bot://new?bot=Coder&prompt=hi%20there')).toEqual({ kind: 'new', bot: 'Coder', prompt: 'hi there' });
+    expect(parseDeepLink('zer0bot://quick')).toEqual({ kind: 'quick', prompt: undefined });
+  });
+  it('rejects other schemes, unknown actions and unsafe ids', () => {
+    expect(parseDeepLink('https://chat/abc')).toBeNull();
+    expect(parseDeepLink('zer0bot://delete/everything')).toBeNull();
+    expect(parseDeepLink('zer0bot://chat/../../etc')).toBeNull();
+    expect(parseDeepLink('not a url')).toBeNull();
+  });
+  it('finds the link among command-line args', () => {
+    expect(findDeepLink(['electron.exe', '.', 'zer0bot://quick'])).toBe('zer0bot://quick');
+    expect(findDeepLink(['electron.exe', '--hidden'])).toBeUndefined();
+  });
+});
+
+describe('attachment store', () => {
+  const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
+
+  it('saves images as files and resolves them back to inline parts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zer0bot-att-'));
+    const store = createAttachmentStore(dir);
+    const ref = store.saveImage('a.png', 'image/png', png);
+    expect(readdirSync(dir)).toEqual([`${ref.attachmentId}.png`]);
+    expect(store.resolve([ref, { type: 'text', text: 'hi' }, { type: 'notice', message: 'x' }])).toEqual([
+      { type: 'image', mimeType: 'image/png', data: png },
+      { type: 'text', text: 'hi' },
+    ]);
+    const res = await store.serve(`zfile://${ref.attachmentId}.png/`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+  });
+
+  it('refuses bad types and path tricks', async () => {
+    const store = createAttachmentStore(mkdtempSync(join(tmpdir(), 'zer0bot-att-')));
+    expect(() => store.saveImage('x.svg', 'image/svg+xml', png)).toThrow(/Unsupported/);
+    expect((await store.serve('zfile://../../secrets.png')).status).toBe(404);
+    expect((await store.serve('zfile://not-a-uuid.png')).status).toBe(404);
+  });
+});
+
+describe('extractText', () => {
+  it('reads text and code files, refuses binaries', async () => {
+    expect(await extractText('notes.md', 'text/markdown', Buffer.from('# Hi\r\nthere'))).toEqual({ text: '# Hi\nthere', truncated: false });
+    expect((await extractText('main.py', '', Buffer.from('print(1)'))).text).toBe('print(1)');
+    await expect(extractText('song.mp3', 'audio/mpeg', Buffer.from([1, 2, 3]))).rejects.toThrow(/Can't read/);
+  });
+});

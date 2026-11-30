@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Cloud, Laptop, Layers, Loader2, Monitor, Moon, Sun } from 'lucide-react';
 import { TAGLINE, type ProviderSummary, type ThemeSetting } from '@zer0bot/core';
 import { api } from './api';
+import { HotkeyRecorder } from './HotkeyRecorder';
 import { Ring } from './Ring';
 import { ProviderCard } from './SettingsDialog';
 
@@ -22,6 +23,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<Mode>('both');
   const [theme, setTheme] = useState<ThemeSetting>('system');
+  const [hotkey, setHotkey] = useState('Alt+Space');
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [running, setRunning] = useState<string[] | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
@@ -30,6 +32,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     ref.current?.showModal();
     void api.invoke('providers:list').then(setProviders);
     void api.invoke('local:detect').then((r) => setRunning(r.running));
+    void api.invoke('desktop:get').then((d) => setHotkey(d.quickAskHotkey));
   }, []);
 
   const finish = async () => {
@@ -95,7 +98,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                   <p className="text-sm text-green-400">Found: {running.map((id) => providers.find((p) => p.id === id)?.displayName ?? id).join(', ')}. You’re ready to go.</p>
                 ) : (
                   <p className="text-sm text-muted">
-                    No local server running. Install and start Ollama or LM Studio, then press Test below. (A built-in engine that downloads models for you is coming next.)
+                    No local server running. Start Ollama or LM Studio and press Test, or download a model to run inside zer0bot from Settings → Local models.
                   </p>
                 )}
                 {providers.filter((p) => p.id === 'ollama' || p.id === 'lmstudio').map((p) => <ProviderCard key={p.id} provider={p} onChanged={refresh} />)}
@@ -118,7 +121,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
         {step === 2 && (
           <div className="flex flex-col gap-6">
-            <h1 id="onboarding-title" className="text-2xl font-semibold">Pick a look</h1>
+            <h1 id="onboarding-title" className="text-2xl font-semibold">Make it yours</h1>
             <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Theme">
               {THEMES.map(({ id, label, Icon }) => (
                 <button
@@ -139,7 +142,13 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 </button>
               ))}
             </div>
-            <p className="text-xs text-muted">The Quick Ask global hotkey arrives with the desktop features in the next phase.</p>
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-border p-4">
+              <div>
+                <p className="text-sm font-semibold">Quick Ask hotkey</p>
+                <p className="text-xs text-muted">Press it anywhere to ask zer0bot without leaving what you’re doing.</p>
+              </div>
+              <HotkeyRecorder value={hotkey} onChange={setHotkey} />
+            </div>
             <div className="flex justify-between">
               <button type="button" onClick={() => setStep(1)} className="text-sm text-muted hover:text-fg">Back</button>
               <Primary onClick={() => void finish()}>Start chatting</Primary>

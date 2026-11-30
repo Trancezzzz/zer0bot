@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { botInputSchema, modelRefSchema, type BotSummary, type ConversationSummary, type ModelGroup, type StoredMessage } from './bots';
+import { attachmentInputSchema, botInputSchema, modelRefSchema, type BotSummary, type ConversationSummary, type DesktopSettings, type ModelGroup, type StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 
 const providerId = z.string().min(1).max(64);
@@ -61,6 +61,7 @@ export const ipcContract = {
 
   'conversations:messages': { input: z.object({ conversationId: id }), output: out<StoredMessage[]>() },
   'conversations:clear': { input: z.object({ conversationId: id }), output: z.void() },
+  'conversations:get': { input: z.object({ conversationId: id }), output: out<ConversationSummary | null>() },
   'conversations:list': { input: z.object({ botId: id }), output: out<ConversationSummary[]>() },
   'conversations:rename': { input: z.object({ conversationId: id, title: z.string().trim().min(1).max(120) }), output: z.void() },
   'conversations:pin': { input: z.object({ conversationId: id, pinned: z.boolean() }), output: z.void() },
@@ -73,6 +74,26 @@ export const ipcContract = {
     output: z.object({ saved: z.boolean() }),
   },
   'local:detect': { input: z.void(), output: z.object({ running: z.array(z.string()) }) },
+  /** Extracts text from an attached document (PDF, DOCX, or text). */
+  'files:extract': {
+    input: z.object({ name: z.string().max(255), mimeType: z.string().max(128), data: z.string().max(45_000_000) }),
+    output: z.object({ text: z.string(), truncated: z.boolean() }),
+  },
+  'desktop:get': { input: z.void(), output: out<DesktopSettings>() },
+  /** Validates and registers a global shortcut; returns false if the OS refused it. */
+  'desktop:setHotkey': { input: z.object({ accelerator: z.string().min(1).max(64) }), output: z.object({ ok: z.boolean() }) },
+  'app:openDataFolder': { input: z.void(), output: z.void() },
+
+  'quick:hide': { input: z.void(), output: z.void() },
+  'quick:resize': { input: z.object({ height: z.number().int().min(60).max(900) }), output: z.void() },
+  /** Shows the main window on this conversation (Quick Ask → "Open in full window"). */
+  'quick:openInMain': { input: z.object({ conversationId: id }), output: z.void() },
+  'capture:source': { input: z.void(), output: z.object({ dataUrl: z.string(), width: z.number(), height: z.number() }) },
+  /** Region selected in the capture overlay (CSS pixels of the overlay), or null to cancel. */
+  'capture:finish': {
+    input: z.object({ rect: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }).nullable() }),
+    output: z.void(),
+  },
 
   'models:all': { input: z.void(), output: out<ModelGroup[]>() },
   'settings:get': { input: z.object({ key: z.string().max(64) }), output: out<unknown>() },
@@ -81,6 +102,11 @@ export const ipcContract = {
       z.object({ key: z.literal('defaultModel'), value: modelRefSchema.nullable() }),
       z.object({ key: z.literal('theme'), value: z.enum(['system', 'dark', 'light']) }),
       z.object({ key: z.literal('onboarded'), value: z.boolean() }),
+      z.object({ key: z.literal('quickAskHotkey'), value: z.string().min(1).max(64) }),
+      z.object({ key: z.literal('launchAtLogin'), value: z.boolean() }),
+      z.object({ key: z.literal('startMinimized'), value: z.boolean() }),
+      z.object({ key: z.literal('closeToTray'), value: z.boolean() }),
+      z.object({ key: z.literal('notifications'), value: z.boolean() }),
     ]),
     output: z.void(),
   },
@@ -97,6 +123,7 @@ export const ipcContract = {
         parentId: id.nullable().optional(),
         /** Regenerate: reply again to this existing user message. */
         replyTo: id.optional(),
+        attachments: z.array(attachmentInputSchema).max(10).optional(),
       })
       .refine((v) => v.text !== undefined || v.replyTo !== undefined, 'text or replyTo is required'),
     output: z.object({ streamId: z.string(), userMessageId: z.string(), assistantMessageId: z.string(), model: z.string() }),
@@ -116,10 +143,15 @@ export interface IpcEvents {
   /** Something changed in bots/conversations; refetch lists. */
   'data:changed': { scope: 'bots' | 'providers' };
   'menu:command': { command: MenuCommand };
+  /** Open a bot/conversation in the main window, optionally prefilling the composer. */
+  navigate: { botId?: string; conversationId?: string; prompt?: string };
+  /** Prefill Quick Ask (clipboard text, or a screenshot). */
+  'quick:prefill': { text?: string; image?: { name: string; mimeType: 'image/png'; data: string } };
+  'quick:shown': Record<string, never>;
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown'];
 
 export interface ProviderSummary {
   id: string;

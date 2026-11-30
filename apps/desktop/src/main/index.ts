@@ -1,64 +1,32 @@
 import { join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
-import { app, BrowserWindow, dialog, nativeTheme, safeStorage, session, shell } from 'electron';
-import { APP_NAME, type IpcEvent, type IpcEvents, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
+import { app, BrowserWindow, dialog, nativeTheme, protocol, safeStorage, session, shell } from 'electron';
+import { eq } from 'drizzle-orm';
+import { APP_NAME, DEFAULT_DESKTOP_SETTINGS, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
+import { createAttachmentStore } from './attachments';
 import { createBotService } from './bot-service';
+import { runStream, stopStream } from './chat-stream';
 import { openDatabase } from './db';
+import { settings as settingsTable } from './db/schema';
+import { findDeepLink } from './deeplink';
+import { createDesktop, type SettingsStore } from './desktop';
+import { extractText } from './extract';
 import { registerIpc } from './ipc';
 import { buildMenu } from './menu';
-import { settings as settingsTable } from './db/schema';
-import { eq } from 'drizzle-orm';
-import { runStream, stopStream } from './chat-stream';
 import { createProviderService } from './providers-service';
 import { createSecretStore } from './secrets';
-import { loadBounds, trackBounds } from './window-state';
+import {
+  broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setMainFactory, showMain,
+} from './windows';
 
 app.setName(APP_NAME);
 // Isolated profile for e2e tests and demos, so they never touch the user's real data.
 if (process.env['ZER0BOT_USER_DATA']) app.setPath('userData', process.env['ZER0BOT_USER_DATA']);
 app.enableSandbox();
+protocol.registerSchemesAsPrivileged([{ scheme: 'zfile', privileges: { standard: true, secure: true } }]);
 
-if (!app.requestSingleInstanceLock()) app.quit();
-
-const DARK = { bg: '#0A0A0B', symbols: '#EDEDED' };
-const LIGHT = { bg: '#FAFAFA', symbols: '#141416' };
-const palette = () => (nativeTheme.shouldUseDarkColors ? DARK : LIGHT);
 const isMac = process.platform === 'darwin';
-
-function createWindow(): BrowserWindow {
-  const { maximized, ...bounds } = loadBounds();
-  const win = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 640,
-    minHeight: 480,
-    ...bounds,
-    show: false,
-    title: APP_NAME,
-    backgroundColor: palette().bg,
-    icon: join(app.getAppPath(), 'resources/icon.png'),
-    titleBarStyle: 'hidden',
-    ...(isMac
-      ? { trafficLightPosition: { x: 14, y: 14 } }
-      : { titleBarOverlay: { color: '#00000000', symbolColor: palette().symbols, height: 40 } }),
-    webPreferences: {
-      preload: join(import.meta.dirname, '../preload/index.cjs'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      spellcheck: true,
-    },
-  });
-  if (maximized) win.maximize();
-  trackBounds(win);
-  win.once('ready-to-show', () => win.show());
-
-  const devUrl = process.env['ELECTRON_RENDERER_URL'];
-  if (!app.isPackaged && devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
-  return win;
-}
+if (!app.requestSingleInstanceLock()) app.quit();
 
 /** Locks down every webContents: no navigation, no popups, no webviews. Links go to the OS browser. */
 app.on('web-contents-created', (_e, contents) => {
@@ -70,58 +38,76 @@ app.on('web-contents-created', (_e, contents) => {
   });
 });
 
-app.on('second-instance', () => {
-  const win = BrowserWindow.getAllWindows()[0];
-  if (win) {
-    if (win.isMinimized()) win.restore();
-    win.focus();
-  } else createWindow();
+// Deep links that arrive before the app is ready (macOS) are queued.
+let pendingLink: string | undefined = findDeepLink(process.argv);
+app.on('open-url', (e, url) => {
+  e.preventDefault();
+  pendingLink = url;
 });
 
 void app.whenReady().then(() => {
   nativeTheme.on('updated', () => {
     if (isMac) return;
-    for (const w of BrowserWindow.getAllWindows()) {
-      w.setTitleBarOverlay({ color: '#00000000', symbolColor: palette().symbols });
-    }
+    for (const w of mainWindows()) w.setTitleBarOverlay({ color: '#00000000', symbolColor: palette().symbols });
   });
-  // Deny camera/mic/notifications/etc. until a feature explicitly asks for them.
+  // Deny camera/mic/etc. until a feature explicitly asks for them.
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
 
-  const db = openDatabase(join(app.getPath('userData'), 'zer0bot.db'), join(app.getAppPath(), 'drizzle'));
+  const userData = app.getPath('userData');
+  const db = openDatabase(join(userData, 'zer0bot.db'), join(app.getAppPath(), 'drizzle'));
   const secrets = createSecretStore(db, {
     // basic_text on Linux is plain obfuscation, so treat it as unavailable.
     isAvailable: () =>
-      safeStorage.isEncryptionAvailable() &&
-      (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
+      safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
     encrypt: (s) => safeStorage.encryptString(s),
     decrypt: (b) => safeStorage.decryptString(b),
   });
+  const attachments = createAttachmentStore(join(userData, 'attachments'));
+  session.defaultSession.protocol.handle('zfile', (req) => attachments.serve(req.url));
 
   const providers = createProviderService(db, secrets);
-  const bots = createBotService(db, providers);
+  const bots = createBotService(db, providers, attachments);
   bots.seed();
-  const getSetting = (key: string) => db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()?.value ?? null;
+
+  const getSetting = (key: string): unknown => db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()?.value ?? null;
+  const setSetting = (key: string, value: unknown) =>
+    db.insert(settingsTable).values({ key, value }).onConflictDoUpdate({ target: settingsTable.key, set: { value } }).run();
+  const desktopSettings: SettingsStore = {
+    get: (key) => (getSetting(key) ?? DEFAULT_DESKTOP_SETTINGS[key]) as never,
+    set: (key, value) => setSetting(key, value),
+  };
+  const desktopAll = (): DesktopSettings =>
+    Object.fromEntries(Object.keys(DEFAULT_DESKTOP_SETTINGS).map((k) => [k, desktopSettings.get(k as keyof DesktopSettings)])) as unknown as DesktopSettings;
   nativeTheme.themeSource = (getSetting('theme') as ThemeSetting | null) ?? 'system';
-  const broadcast = <E extends IpcEvent>(event: E, payload: IpcEvents[E]) => {
-    for (const w of BrowserWindow.getAllWindows()) w.webContents.send(event, payload);
+
+  const desktop = createDesktop(desktopSettings, bots);
+  const changed = () => {
+    broadcast('data:changed', { scope: 'bots' });
+    desktop.refreshTray();
+  };
+  /** Every window (main + Quick Ask) refetches its model list. */
+  const providersChanged = <T>(result: T): T => {
+    broadcast('data:changed', { scope: 'providers' });
+    return result;
   };
 
   registerIpc({
     'app:info': () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }),
+    'app:openDataFolder': () => void shell.openPath(userData),
     'secrets:set': ({ providerId, secret }) => {
       providers.invalidate(providerId);
-      return { masked: secrets.set(providerId, secret) };
+      return providersChanged({ masked: secrets.set(providerId, secret) });
     },
     'secrets:status': ({ providerId }) => ({ masked: secrets.masked(providerId) }),
     'secrets:delete': ({ providerId }) => {
       providers.invalidate(providerId);
       secrets.delete(providerId);
+      providersChanged(null);
     },
     'providers:list': () => providers.list(),
-    'providers:configure': (input) => providers.configure(input),
-    'providers:addCustom': (input) => providers.addCustom(input),
-    'providers:remove': ({ providerId }) => providers.remove(providerId),
+    'providers:configure': (input) => providersChanged(providers.configure(input)),
+    'providers:addCustom': (input) => providersChanged(providers.addCustom(input)),
+    'providers:remove': ({ providerId }) => providersChanged(providers.remove(providerId)),
     'providers:models': ({ providerId }) => providers.models(providerId),
     'providers:test': ({ providerId }) => providers.test(providerId),
     'providers:openKeyPage': ({ providerId }) => {
@@ -136,14 +122,21 @@ void app.whenReady().then(() => {
     'bots:list': () => bots.list(),
     'bots:create': (input) => bots.create(input),
     'bots:update': (input) => bots.update(input),
-    'bots:delete': ({ id }) => bots.delete(id),
+    'bots:delete': ({ id }) => {
+      bots.delete(id);
+      changed();
+    },
     'bots:open': ({ id, fresh }) => bots.open(id, fresh),
     'conversations:messages': ({ conversationId }) => bots.messages(conversationId),
     'conversations:clear': ({ conversationId }) => bots.clear(conversationId),
+    'conversations:get': ({ conversationId }) => bots.conversation(conversationId),
     'conversations:list': ({ botId }) => bots.conversations(botId),
     'conversations:rename': ({ conversationId, title }) => bots.renameConversation(conversationId, title),
     'conversations:pin': ({ conversationId, pinned }) => bots.pinConversation(conversationId, pinned),
-    'conversations:delete': ({ conversationId }) => bots.deleteConversation(conversationId),
+    'conversations:delete': ({ conversationId }) => {
+      bots.deleteConversation(conversationId);
+      changed();
+    },
     'conversations:switchBranch': ({ conversationId, messageId }) => bots.switchBranch(conversationId, messageId),
 
     'files:saveText': async ({ defaultName, content }, e) => {
@@ -154,6 +147,7 @@ void app.whenReady().then(() => {
       await writeFile(res.filePath, content, 'utf8');
       return { saved: true };
     },
+    'files:extract': ({ name, mimeType, data }) => extractText(name, mimeType, Buffer.from(data, 'base64')),
     'local:detect': async () => {
       const local = providers.list().filter((p) => p.local && !p.custom);
       const results = await Promise.all(local.map(async (p) => ((await providers.test(p.id)).ok ? p.id : null)));
@@ -175,24 +169,57 @@ void app.whenReady().then(() => {
     'settings:get': ({ key }) => getSetting(key),
     'settings:set': ({ key, value }) => {
       if (key === 'theme') nativeTheme.themeSource = value;
-      db.insert(settingsTable).values({ key, value }).onConflictDoUpdate({ target: settingsTable.key, set: { value } }).run();
+      if (key === 'launchAtLogin') return desktop.setLaunchAtLogin(value);
+      if (key === 'quickAskHotkey') return void desktop.registerHotkey(value);
+      setSetting(key, value);
     },
+    'desktop:get': () => desktopAll(),
+    'desktop:setHotkey': ({ accelerator }) => ({ ok: desktop.registerHotkey(accelerator) }),
+
+    'quick:hide': () => hideQuick(),
+    'quick:resize': ({ height }) => resizeQuick(height),
+    'quick:openInMain': ({ conversationId }) => {
+      hideQuick();
+      const bot = bots.botOf(conversationId);
+      sendToMain('navigate', { botId: bot?.id, conversationId });
+    },
+    'capture:source': () => desktop.captureSource(),
+    'capture:finish': ({ rect }) => desktop.finishCapture(rect),
 
     'chat:send': async (input, e) => {
       const prep = await bots.prepareSend(input);
       const streamId = crypto.randomUUID();
-      broadcast('data:changed', { scope: 'bots' });
+      changed();
       void prep
         .run((onChunk) => runStream(providers, streamId, [{ providerId: prep.providerId, request: prep.request }], e.sender, onChunk, input.conversationId))
-        .finally(() => broadcast('data:changed', { scope: 'bots' }));
+        .then((r) => {
+          if (prep.bot) desktop.notifyReplyDone({ botName: prep.bot.name, botId: prep.bot.id, conversationId: input.conversationId, text: r.text, error: r.error });
+        })
+        .finally(changed);
       return { streamId, userMessageId: prep.userMessageId, assistantMessageId: prep.assistantMessageId, model: prep.model };
     },
   });
 
-  buildMenu({ newWindow: createWindow });
-  createWindow();
+  const startHidden = process.argv.includes('--hidden') || desktopSettings.get('startMinimized');
+  const newMain = (show = true) => createMainWindow({ show, closeToTray: () => desktopSettings.get('closeToTray') });
+  setMainFactory(() => newMain());
+  buildMenu({
+    newWindow: () => newMain(),
+    quickAsk: () => desktop.handleDeepLink('zer0bot://quick'),
+    screenshot: () => void desktop.startCapture(),
+    clipboard: () => void desktop.askAboutClipboard(),
+  });
+  newMain(!startHidden);
+  quickWindow(); // pre-warm so the hotkey opens it instantly
+  desktop.init();
+  if (pendingLink) desktop.handleDeepLink(pendingLink);
+  app.on('open-url', (_e, url) => desktop.handleDeepLink(url));
+  app.on('second-instance', (_e, argv) => {
+    if (!desktop.handleDeepLink(findDeepLink(argv))) showMain();
+  });
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (!mainWindows().length) newMain();
+    else showMain();
   });
 });
 

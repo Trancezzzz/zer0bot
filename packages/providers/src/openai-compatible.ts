@@ -71,7 +71,8 @@ export function createOpenAICompatible(opts: OpenAICompatibleOptions): ChatProvi
     supports: { vision: true, tools: true, reasoning: true, json: true, embeddings: true, audio: false },
 
     async listModels(creds, signal) {
-      const list = await client(creds).models.list({ signal });
+      // Local servers are either up or not: fail fast instead of retrying with backoff.
+      const list = await client(creds).models.list({ signal, maxRetries: opts.local ? 0 : 2, timeout: opts.local ? 3000 : 15_000 });
       const out = [];
       for await (const m of list) out.push(enrich(opts.id, m.id, {}, defaults));
       return out.sort((a, b) => a.id.localeCompare(b.id));

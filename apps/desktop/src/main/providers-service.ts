@@ -7,11 +7,14 @@ import type { SecretStore } from './secrets';
 
 const LOCAL_BUILTINS = new Set(['ollama', ...COMPATIBLE_PRESETS.filter((p) => p.local).map((p) => p.id)]);
 const MODEL_TTL_MS = 5 * 60_000;
+/** Failed listings are remembered briefly so an offline server isn't re-probed on every send. */
+const FAILURE_TTL_MS = 30_000;
 
 export function createProviderService(db: Db, secrets: SecretStore, extra: ChatProvider[] = []) {
   const builtins = builtinProviders();
   for (const p of extra) builtins.set(p.id, p);
   const modelCache = new Map<string, { at: number; models: ModelInfo[] }>();
+  const failureCache = new Map<string, { at: number; error: Error }>();
 
   const rows = () => db.select().from(providersTable).all();
   const row = (id: string) => db.select().from(providersTable).where(eq(providersTable.id, id)).get();
@@ -72,7 +75,7 @@ export function createProviderService(db: Db, secrets: SecretStore, extra: ChatP
         enabled: input.enabled ?? existing?.enabled ?? true,
       };
       db.insert(providersTable).values(values).onConflictDoUpdate({ target: providersTable.id, set: values }).run();
-      modelCache.delete(input.providerId);
+      service.invalidate(input.providerId);
     },
 
     addCustom(input: { displayName: string; baseUrl: string; local?: boolean }) {
@@ -91,12 +94,15 @@ export function createProviderService(db: Db, secrets: SecretStore, extra: ChatP
 
     invalidate(id: string) {
       modelCache.delete(id);
+      failureCache.delete(id);
     },
 
     /** Lists models; falls back to the bundled registry if the live listing fails. */
     async models(id: string, force = false): Promise<ModelInfo[]> {
       const hit = modelCache.get(id);
       if (!force && hit && Date.now() - hit.at < MODEL_TTL_MS) return hit.models;
+      const failed = failureCache.get(id);
+      if (!force && failed && Date.now() - failed.at < FAILURE_TTL_MS) throw failed.error;
       const { provider, creds, local } = service.get(id);
       if (!local && !creds.apiKey && provider.authMethods.includes('api_key') && !creds.baseUrl) return [];
       let models: ModelInfo[];
@@ -104,8 +110,12 @@ export function createProviderService(db: Db, secrets: SecretStore, extra: ChatP
         models = await provider.listModels(creds, AbortSignal.timeout(15_000));
       } catch (err) {
         models = registryModels(id);
-        if (!models.length) throw err;
+        if (!models.length) {
+          failureCache.set(id, { at: Date.now(), error: err instanceof Error ? err : new Error(String(err)) });
+          throw err;
+        }
       }
+      failureCache.delete(id);
       modelCache.set(id, { at: Date.now(), models });
       return models;
     },

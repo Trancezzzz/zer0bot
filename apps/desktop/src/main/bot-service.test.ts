@@ -1,6 +1,9 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ChatProvider, UnifiedChatRequest } from '@zer0bot/core';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { createAttachmentStore } from './attachments';
 import { createBotService, preview } from './bot-service';
 import { runStream } from './chat-stream';
 import { openDatabase } from './db';
@@ -23,7 +26,8 @@ function setup() {
     },
   };
   const providers = createProviderService(db, secrets, [fake]);
-  const bots = createBotService(db, providers);
+  const attachments = createAttachmentStore(mkdtempSync(join(tmpdir(), 'zer0bot-att-')));
+  const bots = createBotService(db, providers, attachments);
   bots.seed();
   return { bots, providers, seen };
 }
