@@ -96,3 +96,11 @@
 49. **e2e hardening**: windows are click-through at the OS level (the developer's desktop is live),
     screenshots are best-effort, and the main window is located explicitly because the pre-warmed
     Quick Ask window can open first.
+50. **Graphite is the default theme**: a neutral, Obsidian-style grey that is easier on the eyes for
+    long sessions than near-black; "zer0 Classic" keeps the original brand palette.
+51. **Custom accents are corrected, not rejected**: nudged until they reach 4.5:1 against the
+    surface; text on accent picks black or white by luminance.
+52. **Density uses Tailwind v4's `--spacing`**; text size scales `rem`, so every utility follows.
+53. **Explicit `minify: true`**: electron-vite 6 / Vite 8 ship unminified bundles by default.
+54. **`@zer0bot/core` is side-effect-free and keeps zod in `schemas.ts`**, so the renderer can import
+    constants without bundling the validator (main and preload still validate).

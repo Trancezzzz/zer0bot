@@ -116,7 +116,7 @@ export function QuickAsk() {
         <AttachmentTray a={attachments} />
         <div className="drag flex items-center gap-3 px-4 py-3">
           <span className="no-drag">
-            <Ring size={22} pulse={busy} />
+            <Ring size={22} variant={busy ? 'orbit' : 'static'} label={busy ? 'Working' : undefined} />
           </span>
           <label htmlFor="quick-input" className="sr-only">
             Ask zer0bot
@@ -143,7 +143,7 @@ export function QuickAsk() {
               }
             }}
             placeholder={hasModel ? (conversationId ? 'Ask a follow-up…' : 'Ask zer0bot anything…') : 'Connect a model in zer0bot first'}
-            className="no-drag max-h-40 flex-1 resize-none bg-transparent text-[17px] leading-snug outline-none placeholder:text-muted"
+            className="no-drag max-h-40 flex-1 resize-none bg-transparent text-[1.0625rem] leading-snug outline-none placeholder:text-muted"
           />
           {busy ? (
             <button type="button" onClick={() => conversationId && void api.invoke('chat:stop', { streamId: conversationId })} aria-label="Stop" className="no-drag z-press flex h-8 w-8 items-center justify-center rounded-full bg-fg text-bg">
@@ -155,7 +155,7 @@ export function QuickAsk() {
               onClick={() => void send()}
               disabled={!text.trim() && !attachments.items.length}
               aria-label="Send"
-              className="no-drag z-press flex h-8 w-8 items-center justify-center rounded-full bg-accent text-[#0A0A0B] disabled:bg-border disabled:text-muted"
+              className="no-drag z-press flex h-8 w-8 items-center justify-center rounded-full bg-accent text-on-accent disabled:bg-border disabled:text-muted"
             >
               <ArrowUp size={16} strokeWidth={2.5} />
             </button>
@@ -169,7 +169,7 @@ export function QuickAsk() {
               {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
               {errorNote?.type === 'error' && <p role="alert" className="text-sm text-red-400">{errorNote.message}</p>}
               {answer ? (
-                <div className={`markdown text-[15px] leading-relaxed ${live ? 'z-streaming' : ''}`}>
+                <div className={`markdown text-[0.9375rem] leading-relaxed ${live ? 'z-streaming' : ''}`}>
                   <Markdown text={answer} streaming={live !== null} />
                 </div>
               ) : (

@@ -7,6 +7,13 @@
     <title>zer0bot</title>
   </head>
   <body>
+    <!-- Boot splash: pure HTML/CSS so the window is never blank while JS loads. -->
+    <div id="splash" aria-hidden="true">
+      <svg width="64" height="64" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="24" fill="none" stroke="var(--z-accent)" stroke-opacity="0.2" stroke-width="7" />
+        <circle class="z-ring-orbit" cx="32" cy="32" r="24" fill="none" stroke="var(--z-accent)" stroke-width="7" stroke-linecap="round" stroke-dasharray="42 151" />
+      </svg>
+    </div>
     <div id="root"></div>
     <script type="module" src="./src/main.tsx"></script>
   </body>

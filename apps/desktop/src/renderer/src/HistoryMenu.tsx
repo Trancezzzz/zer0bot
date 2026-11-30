@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, History, House, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import type { ConversationSummary } from '@zer0bot/core';
 import { api, useEvent } from './api';
+import { Skeleton } from './Ring';
 
 const DAY = 86_400_000;
 
@@ -16,7 +17,7 @@ function group(ts: number): string {
 /** A bot's past chats, grouped Pinned / Today / Yesterday / Last 7 days / Older. */
 export function HistoryMenu({ botId, currentId, onOpen, onCurrentDeleted }: { botId: string; currentId: string | null; onOpen: (id: string) => void; onCurrentDeleted: () => void }) {
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<ConversationSummary[]>([]);
+  const [items, setItems] = useState<ConversationSummary[] | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -37,7 +38,7 @@ export function HistoryMenu({ botId, currentId, onOpen, onCurrentDeleted }: { bo
   }, [open]);
 
   const groups = new Map<string, ConversationSummary[]>();
-  for (const c of items) {
+  for (const c of items ?? []) {
     const g = c.pinned ? 'Pinned' : group(c.updatedAt);
     groups.set(g, [...(groups.get(g) ?? []), c]);
   }
@@ -65,10 +66,17 @@ export function HistoryMenu({ botId, currentId, onOpen, onCurrentDeleted }: { bo
       {open && (
         <div className="z-popover absolute right-0 top-full z-20 mt-1 w-80 overflow-hidden rounded-2xl border border-border bg-surface/95 shadow-2xl backdrop-blur-xl">
           <div className="max-h-96 overflow-y-auto py-1">
-            {items.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">No past chats with this bot yet.</p>}
+            {items === null && (
+              <div className="flex flex-col gap-2 p-3" role="status" aria-label="Loading chats">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-7" />
+                ))}
+              </div>
+            )}
+            {items?.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">No past chats with this bot yet.</p>}
             {[...groups].map(([title, list]) => (
               <section key={title} aria-label={title}>
-                <h3 className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted">{title}</h3>
+                <h3 className="px-3 pb-1 pt-2 text-[0.6875rem] font-medium uppercase tracking-wide text-muted">{title}</h3>
                 <ul>
                   {list.map((c) => (
                     <li key={c.id} className={`group flex items-center gap-1 px-2 ${c.id === currentId ? 'bg-surface-2' : 'hover:bg-surface-2'}`}>

@@ -1,10 +1,10 @@
 import { memo, useEffect, useId, useState } from 'react';
+import type { Options } from 'react-markdown';
+
+type PluggableList = NonNullable<Options['remarkPlugins']>;
 import ReactMarkdown, { type Components } from 'react-markdown';
-import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
 import { Check, Copy, Download } from 'lucide-react';
-import 'katex/dist/katex.min.css';
 import type { HighlighterCore } from 'shiki/core';
 import { api } from './api';
 
@@ -76,9 +76,9 @@ const CodeBlock = memo(function CodeBlock({ code, lang, streaming }: { code: str
       </div>
       {html ? (
         // Shiki output is generated from escaped code tokens; it contains no user-controlled markup.
-        <div className="shiki-wrap overflow-x-auto text-[13px]" dangerouslySetInnerHTML={{ __html: html }} />
+        <div className="shiki-wrap overflow-x-auto text-[0.8125rem]" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre className="overflow-x-auto px-4 py-3 text-[13px]"><code>{code}</code></pre>
+        <pre className="overflow-x-auto px-4 py-3 text-[0.8125rem]"><code>{code}</code></pre>
       )}
     </div>
   );
@@ -144,7 +144,26 @@ function SortableTable({ children }: { children?: React.ReactNode }) {
   );
 }
 
+// Math support (KaTeX + its CSS/fonts) loads only the first time a reply contains math.
+type MathPlugins = { remark: PluggableList; rehype: PluggableList };
+let mathPlugins: MathPlugins | null = null;
+let mathLoading: Promise<MathPlugins> | null = null;
+const loadMath = () =>
+  (mathLoading ??= Promise.all([import('remark-math'), import('rehype-katex'), import('katex/dist/katex.min.css')]).then(([rm, rk]) => (mathPlugins = { remark: [rm.default], rehype: [rk.default] })));
+/** `$…$`, `\(…\)` or `\[…\]`. */
+const MATH = /\$|\\\(|\\\[/;
+
+function useMath(text: string): MathPlugins | null {
+  const needed = MATH.test(text);
+  const [plugins, setPlugins] = useState(mathPlugins);
+  useEffect(() => {
+    if (needed && !plugins) void loadMath().then(setPlugins);
+  }, [needed, plugins]);
+  return needed ? plugins : null;
+}
+
 export const Markdown = memo(function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  const math = useMath(text);
   const components: Components = {
     pre: ({ children }) => <>{children}</>,
     code({ className, children }) {
@@ -162,7 +181,7 @@ export const Markdown = memo(function Markdown({ text, streaming = false }: { te
     ),
   };
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={components}>
+    <ReactMarkdown remarkPlugins={[remarkGfm, ...(math?.remark ?? [])]} rehypePlugins={math?.rehype ?? []} components={components}>
       {text}
     </ReactMarkdown>
   );

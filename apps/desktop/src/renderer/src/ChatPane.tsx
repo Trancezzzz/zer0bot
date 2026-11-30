@@ -13,7 +13,7 @@ import { BotAvatar } from './BotAvatar';
 import { HistoryMenu } from './HistoryMenu';
 import { Markdown } from './Markdown';
 import { ModelPicker } from './ModelPicker';
-import { Ring } from './Ring';
+import { Ring, Skeleton } from './Ring';
 
 const isMac = navigator.userAgent.includes('Mac');
 const GAP_MS = 60 * 60_000;
@@ -37,6 +37,7 @@ export function ChatPane(props: {
   bot: BotSummary;
   conversationId: string | null;
   models: ModelGroup[];
+  modelsLoaded: boolean;
   sidebarOpen: boolean;
   modelPickerSignal: number;
   prefill: { text: string; n: number } | null;
@@ -52,7 +53,7 @@ export function ChatPane(props: {
   onOpenSettings: () => void;
 }) {
   const { bot, conversationId, models } = props;
-  const { messages, live, liveById, info, reload } = useConversation(conversationId);
+  const { messages, live, liveById, info, reload, loading } = useConversation(conversationId);
   const [error, setError] = useState<string | null>(null);
   const [model, setModel] = useState('');
   const [think, setThink] = useState(false);
@@ -195,7 +196,7 @@ export function ChatPane(props: {
           <BotAvatar bot={bot} size={22} pulse={busy} />
           {bot.name}
           {info?.localOnly && messages.length > 0 && (
-            <span title="Local only: this chat never left your computer" className="flex items-center gap-1 rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+            <span title="Local only: this chat never left your computer" className="flex items-center gap-1 rounded-full bg-accent/10 px-1.5 py-0.5 text-[0.625rem] font-medium text-accent">
               <House size={10} aria-hidden="true" /> Local
             </span>
           )}
@@ -223,6 +224,8 @@ export function ChatPane(props: {
               void switchTo(id);
             }}
           />
+        ) : loading ? (
+          <ThreadSkeleton />
         ) : messages.length === 0 && !live ? (
           <EmptyState bot={bot} onPick={(text) => void send({ text })} disabled={!active} />
         ) : (
@@ -234,7 +237,7 @@ export function ChatPane(props: {
               return (
                 <li key={m.id} className="z-msg-in flex flex-col gap-3">
                   {(!prev || m.createdAt - prev.createdAt > GAP_MS) && (
-                    <time className="self-center rounded-full bg-surface-2/60 px-3 py-1 text-[11px] font-medium text-muted">{stamp(m.createdAt)}</time>
+                    <time className="self-center rounded-full bg-surface-2/60 px-3 py-1 text-[0.6875rem] font-medium text-muted">{stamp(m.createdAt)}</time>
                   )}
                   {m.role === 'user' ? (
                     <UserMessage
@@ -283,10 +286,12 @@ export function ChatPane(props: {
             </button>
           </p>
         )}
-        {available.length === 0 ? (
+        {!props.modelsLoaded ? (
+          <Skeleton className="h-[6.5rem] w-full rounded-[26px]" />
+        ) : available.length === 0 ? (
           <div className="z-pop-in flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface-2 px-4 py-3 text-sm">
             <span className="text-muted">No model connected yet. Add an API key, start a local server, or download a model.</span>
-            <button type="button" onClick={props.onOpenSettings} className="z-press shrink-0 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold text-[#0A0A0B]">
+            <button type="button" onClick={props.onOpenSettings} className="z-press shrink-0 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold text-on-accent">
               Connect a model
             </button>
           </div>
@@ -370,9 +375,9 @@ function HeaderButton({ label, onClick, children, pressed }: { label: string; on
 function EmptyState({ bot, onPick, disabled }: { bot: BotSummary; onPick: (s: string) => void; disabled: boolean }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-7 px-6 py-10">
-      <div className="z-breathe">{bot.avatar === null ? <Ring size={72} /> : <BotAvatar bot={bot} size={72} />}</div>
+      <div className={bot.avatar === null ? undefined : 'z-breathe'}>{bot.avatar === null ? <Ring size={72} variant="draw" /> : <BotAvatar bot={bot} size={72} />}</div>
       <div className="z-fade-up flex flex-col items-center gap-2 text-center">
-        <h1 className="text-[28px] font-semibold tracking-tight">What are we building today?</h1>
+        <h1 className="text-[1.75rem] font-semibold tracking-tight">What are we building today?</h1>
         <p className="max-w-md text-sm text-muted">{bot.builtin ? `${bot.name} is ready.` : `Chatting with ${bot.name}.`} Pick a starter or type your own.</p>
       </div>
       <ul className="grid w-full max-w-xl grid-cols-1 gap-2.5 sm:grid-cols-2" aria-label="Suggestions">
@@ -403,7 +408,7 @@ function BranchNav({ message, onSwitch, disabled }: { message: StoredMessage; on
     if (id) onSwitch(id);
   };
   return (
-    <span className="flex items-center gap-0.5 text-[11px] tabular-nums text-muted" role="group" aria-label="Versions">
+    <span className="flex items-center gap-0.5 text-[0.6875rem] tabular-nums text-muted" role="group" aria-label="Versions">
       <button type="button" disabled={disabled || i === 0} onClick={() => go(-1)} aria-label="Previous version" className="rounded p-0.5 hover:text-fg disabled:opacity-30">
         <ChevronLeft size={13} />
       </button>
@@ -486,13 +491,13 @@ function UserMessage(props: {
               submit();
             }
           }}
-          className="w-full resize-none bg-transparent px-1 text-[15px] outline-none"
+          className="w-full resize-none bg-transparent px-1 text-[0.9375rem] outline-none"
         />
         <div className="flex justify-end gap-2">
           <button type="button" onClick={props.onCancel} className="rounded-full px-3 py-1.5 text-xs text-muted hover:text-fg">
             Cancel
           </button>
-          <button type="submit" className="z-press rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-[#0A0A0B]">
+          <button type="submit" className="z-press rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent">
             Send
           </button>
         </div>
@@ -503,7 +508,7 @@ function UserMessage(props: {
   return (
     <div className="group flex max-w-[80%] flex-col items-end gap-1.5 self-end">
       <MessageAttachments parts={props.message.content} />
-      {text && <div className="z-user-bubble whitespace-pre-wrap break-words rounded-3xl rounded-br-lg px-4 py-2.5 text-[15px]">{text}</div>}
+      {text && <div className="z-user-bubble whitespace-pre-wrap break-words rounded-3xl rounded-br-lg px-4 py-2.5 text-[0.9375rem]">{text}</div>}
       <div className="flex items-center gap-1 px-1 text-muted">
         <BranchNav message={props.message} onSwitch={props.onSwitch} disabled={props.disabled} />
         <span className="flex items-center gap-1 opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100">
@@ -597,12 +602,11 @@ function AssistantMessage(props: {
         </details>
       )}
       {(text || pending) && (
-        <div className="z-assistant-bubble markdown max-w-full rounded-3xl rounded-bl-lg px-4 py-2.5 text-[15px] leading-relaxed">
+        <div className="z-assistant-bubble markdown max-w-full rounded-3xl rounded-bl-lg px-4 py-2.5 text-[0.9375rem] leading-relaxed">
           {pending ? (
-            <span className="flex items-center gap-1 py-1.5" role="status" aria-label="Thinking">
-              <span className="z-dot" />
-              <span className="z-dot" style={{ animationDelay: '150ms' }} />
-              <span className="z-dot" style={{ animationDelay: '300ms' }} />
+            <span className="flex items-center gap-2 py-1 text-sm text-muted">
+              <Ring size={18} variant="orbit" label="Thinking" />
+              <span className="z-shimmer">Thinking…</span>
             </span>
           ) : (
             <div className={live !== null ? 'z-streaming' : undefined}>
@@ -622,7 +626,7 @@ function AssistantMessage(props: {
         </p>
       ))}
       {!live && (
-        <div className="flex items-center gap-1 px-1 text-[11px] text-muted">
+        <div className="flex items-center gap-1 px-1 text-[0.6875rem] text-muted">
           <BranchNav message={message} onSwitch={props.onSwitch} disabled={props.disabled} />
           <span className="flex items-center gap-1 opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100">
             {text && <CopyButton text={text} />}
@@ -640,6 +644,25 @@ function AssistantMessage(props: {
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Placeholder thread while a conversation's messages load. */
+function ThreadSkeleton() {
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-8" role="status" aria-label="Loading messages" aria-busy="true">
+      <Skeleton className="h-10 w-1/2 self-end rounded-3xl" />
+      <div className="flex w-3/4 flex-col gap-2 rounded-3xl bg-surface-2/40 p-4">
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-11/12" />
+        <Skeleton className="h-3 w-2/3" />
+      </div>
+      <Skeleton className="h-10 w-2/5 self-end rounded-3xl" />
+      <div className="flex w-2/3 flex-col gap-2 rounded-3xl bg-surface-2/40 p-4">
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-4/5" />
+      </div>
     </div>
   );
 }

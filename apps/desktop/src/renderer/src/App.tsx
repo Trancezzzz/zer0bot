@@ -1,12 +1,17 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SavedPrompt } from '@zer0bot/core';
 import { api, useBots, useEvent, useModels } from './api';
-import { BotEditor } from './BotEditor';
 import { ChatPane } from './ChatPane';
-import { Onboarding } from './Onboarding';
-import { PromptLibrary } from './PromptLibrary';
-import { Ring } from './Ring';
-import { SettingsDialog, type SettingsTab } from './SettingsDialog';
+import { Skeleton } from './Ring';
+import type { SettingsTab } from './SettingsDialog';
+
+// Dialogs load on first use, keeping the startup bundle small.
+const BotEditor = lazy(() => import('./BotEditor').then((m) => ({ default: m.BotEditor })));
+const Onboarding = lazy(() => import('./Onboarding').then((m) => ({ default: m.Onboarding })));
+const PromptLibrary = lazy(() => import('./PromptLibrary').then((m) => ({ default: m.PromptLibrary })));
+const SettingsDialog = lazy(() => import('./SettingsDialog').then((m) => ({ default: m.SettingsDialog })));
+const ShortcutsDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m.ShortcutsDialog })));
+const AboutDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m.AboutDialog })));
 import { Sidebar } from './Sidebar';
 
 const LAST_BOT = 'zer0bot.lastBot';
@@ -19,7 +24,7 @@ interface Selection {
 
 export function App() {
   const [bots, reloadBots] = useBots();
-  const [models, reloadModels] = useModels();
+  const [models, reloadModels, modelsLoaded] = useModels();
   const [sel, setSel] = useState<Selection>(() => ({ botId: localStorage.getItem(LAST_BOT), conversationId: null }));
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [editing, setEditing] = useState<'new' | string | null>(null);
@@ -31,6 +36,7 @@ export function App() {
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
   const [promptsOpen, setPromptsOpen] = useState(false);
   const [compareSignal, setCompareSignal] = useState(0);
+  const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
   const reloadPrompts = () => void api.invoke('prompts:list').then(setPrompts);
 
   useEffect(() => {
@@ -65,6 +71,8 @@ export function App() {
     else if (command === 'modelPicker') setModelPickerSignal((n) => n + 1);
     else if (command === 'compare') setCompareSignal((n) => n + 1);
     else if (command === 'prompts') setPromptsOpen(true);
+    else if (command === 'appearance') setSettingsOpen('appearance');
+    else if (command === 'shortcuts' || command === 'about') setHelp(command);
     else if (command === 'search') {
       setSidebarOpen(true);
       setSearchSignal((n) => n + 1);
@@ -78,13 +86,7 @@ export function App() {
     reloadBots();
   });
 
-  if (!bot) {
-    return (
-      <div className="drag flex h-full items-center justify-center">
-        <Ring size={48} pulse />
-      </div>
-    );
-  }
+  if (!bot) return <ShellSkeleton />;
 
   const editingBot = editing && editing !== 'new' ? (bots.find((b) => b.id === editing) ?? null) : null;
   const conversationId = sel.botId === bot.id ? sel.conversationId : null;
@@ -106,6 +108,7 @@ export function App() {
         bot={bot}
         conversationId={conversationId}
         models={models}
+        modelsLoaded={modelsLoaded}
         sidebarOpen={sidebarOpen}
         modelPickerSignal={modelPickerSignal}
         prefill={prefill}
@@ -120,6 +123,9 @@ export function App() {
         onNewChat={() => void newChat()}
         onOpenSettings={() => setSettingsOpen('providers')}
       />
+      <Suspense fallback={null}>
+      {help === 'shortcuts' && <ShortcutsDialog onClose={() => setHelp(null)} />}
+      {help === 'about' && <AboutDialog onClose={() => setHelp(null)} />}
       {editing && (
         <BotEditor
           bot={editingBot}
@@ -164,6 +170,38 @@ export function App() {
           }}
         />
       )}
+      </Suspense>
+    </div>
+  );
+}
+
+/** First paint while bots load: the real layout, in skeleton form. */
+function ShellSkeleton() {
+  return (
+    <div className="flex h-full" role="status" aria-label="Loading zer0bot" aria-busy="true">
+      <div className="flex shrink-0 flex-col gap-4 border-r border-border bg-bg p-3" style={{ width: 'var(--z-sidebar-w, 288px)' }}>
+        <Skeleton className="drag mt-1 h-5 w-24" />
+        <div className="grid grid-cols-3 gap-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex flex-col items-center gap-2 py-2">
+              <Skeleton round className="h-14 w-14" />
+              <Skeleton className="h-3 w-12" />
+            </div>
+          ))}
+        </div>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-3 px-2">
+            <Skeleton round className="h-9 w-9 shrink-0" />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-2.5 w-full" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="drag flex flex-1 flex-col items-center justify-end gap-4 bg-surface p-6">
+        <Skeleton className="h-28 w-full max-w-3xl rounded-[26px]" />
+      </div>
     </div>
   );
 }

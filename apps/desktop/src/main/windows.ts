@@ -1,12 +1,17 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, nativeTheme, screen, type BrowserWindowConstructorOptions } from 'electron';
-import { APP_NAME, type IpcEvent, type IpcEvents } from '@zer0bot/core';
+import { APP_NAME, DEFAULT_APPEARANCE, PRESET_BACKGROUND, type Appearance, type IpcEvent, type IpcEvents } from '@zer0bot/core';
 import { loadBounds, trackBounds } from './window-state';
 
 const isMac = process.platform === 'darwin';
-const DARK = { bg: '#0A0A0B', symbols: '#EDEDED' };
-const LIGHT = { bg: '#FAFAFA', symbols: '#141416' };
-export const palette = () => (nativeTheme.shouldUseDarkColors ? DARK : LIGHT);
+let appearance: () => Appearance = () => DEFAULT_APPEARANCE;
+export const setAppearanceSource = (f: () => Appearance) => (appearance = f);
+/** Window background + title-bar symbol colour for the current theme preset and mode. */
+export const palette = () => {
+  const dark = nativeTheme.shouldUseDarkColors;
+  const bg = PRESET_BACKGROUND[appearance().preset] ?? PRESET_BACKGROUND.graphite;
+  return dark ? { bg: bg.dark, symbols: '#DCDDDE' } : { bg: bg.light, symbols: '#222222' };
+};
 export const appIcon = () => join(app.getAppPath(), 'resources/icon.png');
 
 const secure: BrowserWindowConstructorOptions['webPreferences'] = {

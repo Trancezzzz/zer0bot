@@ -21,18 +21,20 @@ export default defineConfig({
   main: {
     // Bundle everything except native modules: faster startup, smaller package, and pnpm's
     // nested node_modules can't be resolved from out/main at runtime anyway.
-    build: { externalizeDeps: false, rollupOptions: { external: ['better-sqlite3', 'node-llama-cpp', 'sqlite-vec'] } },
+    build: { minify: true, externalizeDeps: false, rollupOptions: { external: ['better-sqlite3', 'node-llama-cpp', 'sqlite-vec'] } },
   },
   preload: {
     // Sandboxed preloads can't require node_modules: bundle everything.
     build: {
+      minify: true,
       externalizeDeps: false,
       rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } },
     },
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
-    build: { rollupOptions: { input: resolve(__dirname, 'src/renderer/index.html') } },
+    // electron-vite 6 / Vite 8 don't minify by default; minified bundles parse much faster at startup.
+    build: { minify: true, rollupOptions: { input: resolve(__dirname, 'src/renderer/index.html') } },
     plugins: [react(), tailwindcss(), csp()],
   },
 });

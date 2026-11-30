@@ -11,33 +11,126 @@
   --color-fg: var(--z-fg);
   --color-muted: var(--z-muted);
   --color-accent: var(--z-accent);
+  --color-on-accent: var(--z-on-accent);
   --color-border: var(--z-border);
 }
 
+/* Theme presets. "graphite" (default) is a soft, Obsidian-style neutral grey; light/dark follows
+   the OS via prefers-color-scheme, which Electron drives from nativeTheme.themeSource.
+   A custom accent (Settings → Appearance) overrides --z-accent from JS. */
 :root {
+  --z-accent: var(--z-accent-custom, var(--z-accent-preset));
+  --z-on-accent: var(--z-on-accent-custom, #0a0a0b);
+  color-scheme: dark;
+}
+:root, [data-preset='graphite'] {
+  --z-bg: #191919;
+  --z-surface: #1e1e1e;
+  --z-surface-2: #262626;
+  --z-fg: #dcddde;
+  --z-muted: #9a9a9a;
+  --z-accent-preset: #33d6ea;
+  --z-border: #333333;
+}
+[data-preset='obsidian'] {
+  --z-bg: #161616;
+  --z-surface: #1e1e1e;
+  --z-surface-2: #2a2a2a;
+  --z-fg: #dadada;
+  --z-muted: #a3a3a3;
+  --z-accent-preset: #8a7cf7;
+  --z-border: #363636;
+}
+[data-preset='zer0'] {
   --z-bg: #0a0a0b;
   --z-surface: #141416;
   --z-surface-2: #1c1c1f;
   --z-fg: #ededed;
   --z-muted: #8a8a8f;
-  --z-accent: #00e5ff;
+  --z-accent-preset: #00e5ff;
   --z-border: #26262a;
-  color-scheme: dark;
 }
-
+[data-preset='nord'] {
+  --z-bg: #242933;
+  --z-surface: #2e3440;
+  --z-surface-2: #3b4252;
+  --z-fg: #eceff4;
+  --z-muted: #a8b1c2;
+  --z-accent-preset: #88c0d0;
+  --z-border: #434c5e;
+}
+[data-preset='midnight'] {
+  --z-bg: #0d1117;
+  --z-surface: #11161d;
+  --z-surface-2: #1a212b;
+  --z-fg: #e6edf3;
+  --z-muted: #8b98a8;
+  --z-accent-preset: #58a6ff;
+  --z-border: #263040;
+}
 @media (prefers-color-scheme: light) {
-  :root {
+  :root { color-scheme: light; --z-on-accent: var(--z-on-accent-custom, #ffffff); }
+  :root, [data-preset='graphite'] {
+    --z-bg: #f5f5f4;
+    --z-surface: #ffffff;
+    --z-surface-2: #f0f0ef;
+    --z-fg: #222222;
+    --z-muted: #5e5e5e;
+    --z-accent-preset: #00788f;
+    --z-border: #e2e2e0;
+  }
+  [data-preset='obsidian'] {
+    --z-bg: #f6f6f6;
+    --z-surface: #ffffff;
+    --z-surface-2: #f2f2f2;
+    --z-fg: #222222;
+    --z-muted: #5c5c5c;
+    --z-accent-preset: #6b55e0;
+    --z-border: #e0e0e0;
+  }
+  [data-preset='zer0'] {
     --z-bg: #fafafa;
     --z-surface: #ffffff;
     --z-surface-2: #f1f1f3;
     --z-fg: #141416;
     --z-muted: #5f5f66;
-    /* Darker cyan so accent text meets AA on light surfaces. */
-    --z-accent: #00849a;
+    --z-accent-preset: #00849a;
     --z-border: #e2e2e6;
-    color-scheme: light;
+  }
+  [data-preset='nord'] {
+    --z-bg: #e5e9f0;
+    --z-surface: #eceff4;
+    --z-surface-2: #e1e6ee;
+    --z-fg: #2e3440;
+    --z-muted: #4c566a;
+    --z-accent-preset: #3b6e86;
+    --z-border: #cfd6e1;
+  }
+  [data-preset='midnight'] {
+    --z-bg: #f6f8fa;
+    --z-surface: #ffffff;
+    --z-surface-2: #eef1f4;
+    --z-fg: #1f2328;
+    --z-muted: #59636e;
+    --z-accent-preset: #0969da;
+    --z-border: #d8dee4;
   }
 }
+
+/* Higher contrast: stronger secondary text and borders (manual, or the OS "increase contrast"). */
+:root[data-contrast='more'] {
+  --z-muted: color-mix(in oklab, var(--z-fg) 82%, var(--z-surface));
+  --z-border: color-mix(in oklab, var(--z-fg) 38%, var(--z-surface));
+}
+@media (prefers-contrast: more) {
+  :root:not([data-contrast='normal-forced']) {
+    --z-muted: color-mix(in oklab, var(--z-fg) 82%, var(--z-surface));
+    --z-border: color-mix(in oklab, var(--z-fg) 38%, var(--z-surface));
+  }
+}
+
+/* Compact density: Tailwind v4 derives every spacing utility from --spacing. */
+:root[data-density='compact'] { --spacing: 0.205rem; }
 
 html, body, #root { height: 100%; }
 body {
@@ -135,8 +228,10 @@ dialog[open]::backdrop { animation: z-fade-in 220ms ease-out both; backdrop-filt
 .z-popover { animation: z-pop-in 180ms var(--z-ease) both; transform-origin: var(--z-origin, top right); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  :root:not([data-motion='full']) *, :root:not([data-motion='full']) *::before, :root:not([data-motion='full']) *::after { animation: none !important; transition: none !important; }
 }
+/* Manual "reduce motion" from Settings → Appearance. */
+:root[data-motion='reduce'] *, :root[data-motion='reduce'] *::before, :root[data-motion='reduce'] *::after { animation: none !important; transition: none !important; }
 
 /* Assistant message markdown (code blocks, math and diagrams are rendered by Markdown.tsx). */
 .markdown > :first-child { margin-top: 0; }
@@ -176,3 +271,51 @@ html.quick-window, html.quick-window body { background: transparent; }
   background-size: 28px 28px;
   animation: z-progress 0.9s linear infinite;
 }
+
+/* ---------- Logo animations ---------- */
+@keyframes z-ring-draw { from { stroke-dashoffset: var(--z-ring-len); } to { stroke-dashoffset: 0; } }
+.z-ring-draw { animation: z-ring-draw 900ms var(--z-ease) both; }
+@keyframes z-ring-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+.z-ring-breathe { animation: z-ring-breathe 4.5s ease-in-out 900ms infinite; transform-origin: center; }
+@keyframes z-ring-orbit { to { transform: rotate(360deg); } }
+.z-ring-orbit { animation: z-ring-orbit 1.15s cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite; transform-origin: 32px 32px; }
+
+/* ---------- Skeletons ---------- */
+@keyframes z-skeleton { 0% { background-position: 120% 0; } 100% { background-position: -20% 0; } }
+.z-skeleton {
+  background: linear-gradient(90deg, var(--z-surface-2) 30%, color-mix(in oklab, var(--z-surface-2) 70%, var(--z-fg) 8%) 50%, var(--z-surface-2) 70%);
+  background-size: 250% 100%;
+  animation: z-skeleton 1.4s ease-in-out infinite;
+}
+
+/* Long chats: let the browser skip layout/paint for messages far off-screen. */
+.z-msg-in { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+
+/* Boot splash (index.html): shown until React mounts, then fades out. */
+#splash {
+  position: fixed; inset: 0; display: grid; place-items: center; z-index: 100;
+  background: var(--z-bg); transition: opacity 280ms ease-out;
+}
+#splash.z-gone { opacity: 0; pointer-events: none; }
+html.quick-window #splash, html.capture-window #splash { display: none; }
+
+/* Resizable sidebar handle. */
+.z-resize-handle { cursor: col-resize; touch-action: none; }
+.z-resize-handle::after {
+  content: ''; position: absolute; inset: 0 3px; border-radius: 2px; background: transparent; transition: background-color 150ms;
+}
+.z-resize-handle:hover::after, .z-resize-handle:focus-visible::after, .z-resize-handle[data-active]::after { background: color-mix(in oklab, var(--z-accent) 55%, transparent); }
+
+/* Theme previews (Settings → Appearance): re-resolve tokens inside a [data-preset] card. */
+[data-preset]:not(:root) {
+  --z-accent: var(--z-accent-preset);
+  --color-bg: var(--z-bg);
+  --color-surface: var(--z-surface);
+  --color-surface-2: var(--z-surface-2);
+  --color-fg: var(--z-fg);
+  --color-muted: var(--z-muted);
+  --color-accent: var(--z-accent-preset);
+  --color-border: var(--z-border);
+}
+/* The handle's accent bar is its focus indicator; skip the generic outline (it doubles up). */
+.z-resize-handle:focus-visible { outline: none; }

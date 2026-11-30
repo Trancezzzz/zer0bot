@@ -14,11 +14,16 @@ export function useEvent<E extends IpcEvent>(event: E, listener: (p: IpcEvents[E
 /** Loads data via `load` and reloads whenever `reload()` is called or a matching data event fires. */
 function useLoad<T>(load: () => Promise<T>, initial: T, scope?: IpcEvents['data:changed']['scope']) {
   const [data, setData] = useState<T>(initial);
+  const [loaded, setLoaded] = useState(false);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => {
     let live = true;
-    void load().then((d) => live && setData(d));
+    void load().then((d) => {
+      if (!live) return;
+      setData(d);
+      setLoaded(true);
+    });
     return () => {
       live = false;
     };
@@ -27,7 +32,7 @@ function useLoad<T>(load: () => Promise<T>, initial: T, scope?: IpcEvents['data:
   useEvent('data:changed', (p) => {
     if (p.scope === scope) reload();
   });
-  return [data, reload] as const;
+  return [data, reload, loaded] as const;
 }
 
 export const useBots = () => useLoad<BotSummary[]>(() => api.invoke('bots:list'), [], 'bots');
@@ -44,6 +49,7 @@ export function useConversation(conversationId: string | null) {
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [liveById, setLiveById] = useState<Record<string, LiveReply>>({});
   const [info, setInfo] = useState<ConversationSummary | null>(null);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
   const pending = useRef(new Set<string>());
 
   const reload = useCallback(async () => {
@@ -54,6 +60,7 @@ export function useConversation(conversationId: string | null) {
     ]);
     setMessages(msgs);
     setInfo(summary);
+    setLoadedId(conversationId);
   }, [conversationId]);
 
   useEffect(() => {
@@ -88,5 +95,5 @@ export function useConversation(conversationId: string | null) {
   const last = messages.at(-1);
   // The single-chat view shows the reply streaming into the newest message.
   const live = (last && liveById[last.id]) ?? Object.values(liveById)[0] ?? null;
-  return { messages, live, liveById, info, reload };
+  return { messages, live, liveById, info, reload, loading: !!conversationId && loadedId !== conversationId };
 }

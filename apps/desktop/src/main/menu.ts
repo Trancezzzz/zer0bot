@@ -3,7 +3,13 @@ import type { MenuCommand } from '@zer0bot/core';
 
 const command = (c: MenuCommand) => BrowserWindow.getFocusedWindow()?.webContents.send('menu:command', { command: c });
 
-export function buildMenu(actions: { newWindow: () => void; quickAsk: () => void; screenshot: () => void; clipboard: () => void }): void {
+export function buildMenu(actions: {
+  newWindow: () => void;
+  quickAsk: () => void;
+  screenshot: () => void;
+  clipboard: () => void;
+  zoom: (dir: 1 | -1 | 0) => void;
+}): void {
   const isMac = process.platform === 'darwin';
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
@@ -24,7 +30,11 @@ export function buildMenu(actions: { newWindow: () => void; quickAsk: () => void
         { role: 'reload' },
         ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' } as MenuItemConstructorOptions]),
         { type: 'separator' },
-        { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+        // App scale lives in Appearance settings, so the menu drives that instead of Chromium zoom.
+        { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: () => actions.zoom(0) },
+        { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: () => actions.zoom(1) },
+        { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => actions.zoom(-1) },
+        { label: 'Appearance…', click: () => command('appearance') },
         { type: 'separator' },
         { role: 'togglefullscreen' },
       ],
@@ -50,7 +60,12 @@ export function buildMenu(actions: { newWindow: () => void; quickAsk: () => void
     { role: 'windowMenu' },
     {
       role: 'help',
-      submenu: [{ label: 'About zer0bot', click: () => app.showAboutPanel() }],
+      submenu: [
+        { label: 'Keyboard Shortcuts', accelerator: 'F1', click: () => command('shortcuts') },
+        { label: 'Open Data Folder', click: () => void shell.openPath(app.getPath('userData')) },
+        { type: 'separator' },
+        { label: 'About zer0bot', click: () => command('about') },
+      ],
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

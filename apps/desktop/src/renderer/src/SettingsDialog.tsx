@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Settings2, Wrench, XCircle } from 'lucide-react';
+import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle } from 'lucide-react';
+import { AppearanceSettings } from './AppearanceSettings';
 import { LocalModels } from './LocalModels';
+import { Skeleton } from './Ring';
 import { ToolsSettings } from './Tools';
-import type { DesktopSettings, ModelGroup, ProviderSummary, ThemeSetting } from '@zer0bot/core';
+import type { DesktopSettings, ModelGroup, ProviderSummary } from '@zer0bot/core';
 import { HotkeyRecorder } from './HotkeyRecorder';
 import { api } from './api';
 import { Dialog, Field, inputClass } from './Dialog';
 
 type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; models: number } | { state: 'fail'; error: string };
 
-export type SettingsTab = 'general' | 'providers' | 'local' | 'tools';
+export type SettingsTab = 'general' | 'appearance' | 'providers' | 'local' | 'tools';
 const TABS: { id: SettingsTab; label: string; Icon: typeof Settings2 }[] = [
   { id: 'general', label: 'General', Icon: Settings2 },
+  { id: 'appearance', label: 'Appearance', Icon: Palette },
   { id: 'providers', label: 'Providers', Icon: Cloud },
   { id: 'local', label: 'Local models', Icon: Cpu },
   { id: 'tools', label: 'Tools', Icon: Wrench },
@@ -29,16 +32,14 @@ export function SettingsDialog({
   initialTab?: SettingsTab;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
-  const [providers, setProviders] = useState<ProviderSummary[]>([]);
+  const [providers, setProviders] = useState<ProviderSummary[] | null>(null);
   const [defaultModel, setDefaultModel] = useState('');
-  const [theme, setTheme] = useState<ThemeSetting>('system');
   const [desktop, setDesktop] = useState<DesktopSettings | null>(null);
 
   const load = () => void api.invoke('providers:list').then(setProviders);
   useEffect(() => {
     load();
     void api.invoke('settings:get', { key: 'defaultModel' }).then((v) => setDefaultModel(typeof v === 'string' ? v : ''));
-    void api.invoke('settings:get', { key: 'theme' }).then((v) => setTheme((v as ThemeSetting | null) ?? 'system'));
     void api.invoke('desktop:get').then(setDesktop);
   }, []);
 
@@ -47,9 +48,10 @@ export function SettingsDialog({
     onChanged();
   };
 
-  const cloud = providers.filter((p) => !p.local && !p.custom);
-  const local = providers.filter((p) => p.local && !p.custom && p.id !== 'builtin');
-  const custom = providers.filter((p) => p.custom);
+  const all = providers ?? [];
+  const cloud = all.filter((p) => !p.local && !p.custom);
+  const local = all.filter((p) => p.local && !p.custom && p.id !== 'builtin');
+  const custom = all.filter((p) => p.custom);
 
   return (
     <Dialog title="Settings" onClose={onClose} wide>
@@ -72,6 +74,12 @@ export function SettingsDialog({
         ))}
       </div>
 
+      {tab === 'appearance' && (
+        <div role="tabpanel" id="panel-appearance" aria-labelledby="tab-appearance" className="z-fade-in">
+          <AppearanceSettings />
+        </div>
+      )}
+
       {tab === 'tools' && (
         <div role="tabpanel" id="panel-tools" aria-labelledby="tab-tools" className="z-fade-in">
           <ToolsSettings />
@@ -86,27 +94,6 @@ export function SettingsDialog({
 
       {tab === 'general' && (
       <div role="tabpanel" id="panel-general" aria-labelledby="tab-general" className="z-fade-in flex flex-col gap-6">
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">Theme</h3>
-          <div className="flex gap-2" role="radiogroup" aria-label="Theme">
-            {(['system', 'dark', 'light'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={theme === t}
-                onClick={() => {
-                  setTheme(t);
-                  void api.invoke('settings:set', { key: 'theme', value: t });
-                }}
-                className={`rounded-full border px-3 py-1.5 text-sm capitalize ${theme === t ? 'border-accent text-accent' : 'border-border text-muted hover:text-fg'}`}
-              >
-                {t === 'system' ? 'Follow system' : t}
-              </button>
-            ))}
-          </div>
-        </section>
-
         {desktop && (
           <section className="flex flex-col gap-3">
             <h3 className="text-sm font-semibold">Desktop</h3>
@@ -171,6 +158,7 @@ export function SettingsDialog({
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Cloud providers</h3>
           <p className="text-xs text-muted">Keys are encrypted with your OS keychain and never leave this computer except to call that provider.</p>
+          {providers === null && [0, 1, 2].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}
           {cloud.map((p) => <ProviderCard key={p.id} provider={p} onChanged={changed} />)}
         </section>
 
@@ -257,7 +245,7 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-2 p-3">
       <div className="flex items-center gap-2">
         <span className="text-sm font-semibold">{p.displayName}</span>
-        {p.masked && <span className="rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] text-muted">{p.masked}</span>}
+        {p.masked && <span className="rounded-full bg-surface px-2 py-0.5 font-mono text-[0.6875rem] text-muted">{p.masked}</span>}
         <span className="flex-1" />
         <TestBadge t={test} />
         {p.custom && (
@@ -276,7 +264,7 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
           type="button"
           onClick={() => void signIn()}
           disabled={signingIn}
-          className="z-press flex w-fit items-center gap-2 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-[#0A0A0B] disabled:opacity-60"
+          className="z-press flex w-fit items-center gap-2 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-on-accent disabled:opacity-60"
         >
           {signingIn ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <LogIn size={14} aria-hidden="true" />}
           {signingIn ? 'Finish signing in in your browser…' : `Sign in with ${p.displayName}`}

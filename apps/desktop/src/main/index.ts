@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 import { app, BrowserWindow, dialog, nativeTheme, protocol, safeStorage, session, shell } from 'electron';
 import { eq } from 'drizzle-orm';
-import { APP_NAME, botInputSchema, DEFAULT_DESKTOP_SETTINGS, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
+import { APP_NAME, appearanceSchema, botInputSchema, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
 import { createAttachmentStore } from './attachments';
 import { createBotService } from './bot-service';
 import { runStream, stopStream } from './chat-stream';
@@ -28,7 +28,7 @@ import { toolInstructions, type Tool } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import {
-  broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setMainFactory, showMain,
+  broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setAppearanceSource, setMainFactory, showMain,
 } from './windows';
 
 app.setName(APP_NAME);
@@ -108,6 +108,35 @@ void app.whenReady().then(() => {
   const desktopAll = (): DesktopSettings =>
     Object.fromEntries(Object.keys(DEFAULT_DESKTOP_SETTINGS).map((k) => [k, desktopSettings.get(k as keyof DesktopSettings)])) as unknown as DesktopSettings;
   nativeTheme.themeSource = (getSetting('theme') as ThemeSetting | null) ?? 'system';
+
+  // Appearance: theme preset, accent, fonts, density, scale. Saved values are re-validated so a
+  // bad row can never break the UI.
+  const appearance = (): Appearance => {
+    const parsed = appearanceSchema.safeParse({ ...DEFAULT_APPEARANCE, ...((getSetting('appearance') as Partial<Appearance> | null) ?? {}) });
+    return parsed.success ? parsed.data : DEFAULT_APPEARANCE;
+  };
+  setAppearanceSource(appearance);
+  const applyAppearance = () => {
+    const a = appearance();
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (w.isDestroyed() || w.webContents.getURL().includes('#capture')) continue;
+      w.webContents.setZoomFactor(a.scale);
+      if (!w.webContents.getURL().includes('#quick')) w.setBackgroundColor(palette().bg);
+    }
+    broadcast('appearance:changed', a);
+  };
+  const setAppearance = (patch: Partial<Appearance>) => {
+    setSetting('appearance', { ...appearance(), ...patch });
+    applyAppearance();
+    return appearance();
+  };
+  // New windows pick up the scale once loaded (the capture overlay must stay 1:1 with the screen).
+  app.on('web-contents-created', (_e, contents) =>
+    contents.on('did-finish-load', () => {
+      if (!contents.getURL().includes('#capture')) contents.setZoomFactor(appearance().scale);
+    }),
+  );
+  nativeTheme.on('updated', () => applyAppearance());
 
   const desktop = createDesktop(desktopSettings, bots, engine);
 
@@ -373,6 +402,8 @@ void app.whenReady().then(() => {
       setSetting(key, value);
     },
     'desktop:get': () => desktopAll(),
+    'appearance:get': () => appearance(),
+    'appearance:set': (patch) => setAppearance(patch),
 
     'engine:hardware': () => engine.hardware(),
     'engine:catalog': () => engine.catalog(),
@@ -484,6 +515,11 @@ void app.whenReady().then(() => {
     quickAsk: () => desktop.handleDeepLink('zer0bot://quick'),
     screenshot: () => void desktop.startCapture(),
     clipboard: () => void desktop.askAboutClipboard(),
+    zoom: (dir) => {
+      const steps = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.5];
+      const i = steps.findIndex((s) => s >= appearance().scale - 0.001);
+      setAppearance({ scale: dir === 0 ? 1 : steps[Math.min(steps.length - 1, Math.max(0, (i < 0 ? 2 : i) + dir))]! });
+    },
   });
   newMain(!startHidden);
   quickWindow(); // pre-warm so the hotkey opens it instantly

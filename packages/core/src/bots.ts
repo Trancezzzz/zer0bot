@@ -1,26 +1,16 @@
-import { z } from 'zod';
 import type { ContentPart } from './chat';
+import type { BotInput } from './schemas';
+export type { AttachmentInput, BotInput, PromptInput } from './schemas';
 import { DEFAULT_SYSTEM_PROMPT } from './brand';
 
 /** "providerId/modelId". Model ids may contain "/", so split on the first one only. */
 export type ModelRef = string;
-export const modelRefSchema = z.string().regex(/^[^/]+\/.+$/).max(300);
 export const toModelRef = (providerId: string, modelId: string): ModelRef => `${providerId}/${modelId}`;
 export function parseModelRef(ref: string): { providerId: string; modelId: string } | null {
   const i = ref.indexOf('/');
   return i > 0 && i < ref.length - 1 ? { providerId: ref.slice(0, i), modelId: ref.slice(i + 1) } : null;
 }
 
-export const botInputSchema = z.object({
-  name: z.string().trim().min(1).max(48),
-  /** Lucide icon name (see the renderer's BOT_ICONS), or null for the ring. */
-  avatar: z.string().regex(/^[a-z0-9-]+$/).max(32).nullable().optional(),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  systemPrompt: z.string().max(20_000),
-  defaultModel: modelRefSchema.nullable().optional(),
-  pinned: z.boolean().optional(),
-});
-export type BotInput = z.infer<typeof botInputSchema>;
 
 export interface BotSummary {
   id: string;
@@ -50,11 +40,6 @@ export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_FILE_TEXT = 1_000_000;
 
-export const attachmentInputSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('image'), name: z.string().max(255), mimeType: z.enum(IMAGE_TYPES), data: z.string().max(Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4) }),
-  z.object({ type: z.literal('file'), name: z.string().max(255), mimeType: z.string().max(128), text: z.string().max(MAX_FILE_TEXT) }),
-]);
-export type AttachmentInput = z.infer<typeof attachmentInputSchema>;
 
 /** Desktop preferences (Settings → Desktop). */
 export interface DesktopSettings {
@@ -145,13 +130,6 @@ export const STARTER_BOTS: (BotInput & { builtin: true })[] = [
   },
 ];
 
-export const promptInputSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  body: z.string().min(1).max(50_000),
-  tags: z.array(z.string().trim().min(1).max(32)).max(12).optional(),
-  favorite: z.boolean().optional(),
-});
-export type PromptInput = z.infer<typeof promptInputSchema>;
 export interface SavedPrompt {
   id: string;
   name: string;
@@ -197,3 +175,42 @@ export interface EmbeddingChoice {
   current: string | null;
   options: { ref: string; label: string; local: boolean }[];
 }
+
+/** Look-and-feel preferences (Settings → Appearance). Applied to every window. */
+export const THEME_PRESETS = ['graphite', 'obsidian', 'zer0', 'nord', 'midnight'] as const;
+export type ThemePreset = (typeof THEME_PRESETS)[number];
+
+export interface Appearance {
+  preset: ThemePreset;
+  /** Custom accent (#rrggbb) or null for the preset's own. */
+  accent: string | null;
+  /** Base font size in px (text scales from it). */
+  fontSize: number;
+  density: 'comfortable' | 'compact';
+  /** Whole-app zoom (0.8–1.5). */
+  scale: number;
+  reduceMotion: 'system' | 'on' | 'off';
+  contrast: 'normal' | 'more';
+  sidebarWidth: number;
+}
+
+export const DEFAULT_APPEARANCE: Appearance = {
+  preset: 'graphite',
+  accent: null,
+  fontSize: 15,
+  density: 'comfortable',
+  scale: 1,
+  reduceMotion: 'system',
+  contrast: 'normal',
+  sidebarWidth: 288,
+};
+
+
+/** Window background per preset (avoids a flash of the wrong colour before CSS loads). */
+export const PRESET_BACKGROUND: Record<ThemePreset, { dark: string; light: string }> = {
+  graphite: { dark: '#191919', light: '#f5f5f4' },
+  obsidian: { dark: '#161616', light: '#f6f6f6' },
+  zer0: { dark: '#0a0a0b', light: '#fafafa' },
+  nord: { dark: '#242933', light: '#e5e9f0' },
+  midnight: { dark: '#0d1117', light: '#f6f8fa' },
+};

@@ -46,12 +46,12 @@ export function ToolCallCard({ call, result, step }: { call: { name: string; arg
       </summary>
       <div className="flex flex-col gap-2 border-t border-border/60 px-3 py-2">
         <div>
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted">Input</p>
+          <p className="mb-1 text-[0.6875rem] font-medium uppercase tracking-wide text-muted">Input</p>
           <pre className="max-h-48 overflow-auto rounded-lg bg-bg p-2 font-mono text-xs">{pretty(call.arguments)}</pre>
         </div>
         {result && (
           <div>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted">Output</p>
+            <p className="mb-1 text-[0.6875rem] font-medium uppercase tracking-wide text-muted">Output</p>
             <pre className={`max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-bg p-2 font-mono text-xs ${result.isError ? 'text-red-400' : ''}`}>{result.content}</pre>
           </div>
         )}
@@ -77,7 +77,7 @@ export function Sources({ citations }: { citations: { url: string; title?: strin
           return (
             <span key={c.url} className="z-fade-up flex max-w-64 items-center overflow-hidden rounded-xl border border-border bg-surface-2/50 text-xs text-muted" style={{ animationDelay: `${i * 30}ms` }}>
               <button type="button" onClick={() => void api.invoke('knowledge:open', { url: c.url })} title={`Open ${c.title ?? 'file'}`} aria-label={`Open source ${i + 1}: ${c.title ?? 'file'}`} className="flex min-w-0 items-center gap-1.5 px-2 py-1 hover:text-fg">
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-accent/15 text-[10px] font-semibold text-accent">{i + 1}</span>
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-accent/15 text-[0.625rem] font-semibold text-accent">{i + 1}</span>
                 <FileText size={11} className="shrink-0" aria-hidden="true" />
                 <span className="truncate">{c.title}</span>
               </button>
@@ -97,7 +97,7 @@ export function Sources({ citations }: { citations: { url: string; title?: strin
             className="z-fade-up flex max-w-60 items-center gap-1.5 rounded-xl border border-border bg-surface-2/50 px-2 py-1 text-xs text-muted transition-colors duration-150 hover:border-muted hover:text-fg"
             style={{ animationDelay: `${i * 30}ms` }}
           >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-accent/15 text-[10px] font-semibold text-accent">{i + 1}</span>
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-accent/15 text-[0.625rem] font-semibold text-accent">{i + 1}</span>
             <span className="truncate">{c.title || host}</span>
             <span className="shrink-0 text-muted/60">{host}</span>
           </a>
@@ -129,7 +129,7 @@ export function ApprovalCard({ a }: { a: Approval }) {
       <div className="flex items-center gap-2 text-sm">
         <ShieldAlert size={16} className="text-amber-400" aria-hidden="true" />
         <span className="font-semibold">Allow {a.title}?</span>
-        <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-muted">
+        <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[0.6875rem] text-muted">
           <ToolIcon name={a.tool} size={11} /> {a.tool}
         </span>
       </div>

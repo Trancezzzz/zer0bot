@@ -197,7 +197,7 @@ export function ModelPicker({
           <ul id="model-list" role="listbox" aria-label="Models" className="max-h-80 overflow-y-auto py-1">
             {sections.map((s) => (
               <li key={s.title} role="presentation">
-                <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted">{s.title}</div>
+                <div className="px-3 pb-1 pt-2 text-[0.6875rem] font-medium uppercase tracking-wide text-muted">{s.title}</div>
                 <ul role="presentation">
                   {s.items.map((e) => {
                     const idx = flat.indexOf(e);

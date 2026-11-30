@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Plus, Search, Settings, X } from 'lucide-react';
 import type { BotSummary } from '@zer0bot/core';
 import { BotAvatar } from './BotAvatar';
+import { setAppearance } from './appearance';
 
 const isMac = navigator.userAgent.includes('Mac');
 
@@ -57,7 +58,8 @@ export function Sidebar({
   };
 
   return (
-    <nav aria-label="Bots" className="flex h-full w-72 shrink-0 flex-col border-r border-border bg-bg">
+    <nav aria-label="Bots" className="relative flex h-full shrink-0 flex-col border-r border-border bg-bg" style={{ width: 'var(--z-sidebar-w, 288px)' }}>
+      <ResizeHandle />
       <div className={`drag flex h-12 shrink-0 items-center gap-1 pr-3 ${isMac ? 'pl-20' : 'pl-4'}`}>
         {searching ? (
           <div className="no-drag flex flex-1 items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5">
@@ -129,7 +131,7 @@ export function Sidebar({
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-2">
                     <span className="truncate text-sm font-semibold">{b.name}</span>
-                    <span className="ml-auto shrink-0 text-[11px] text-muted">{relativeTime(b.lastAt)}</span>
+                    <span className="ml-auto shrink-0 text-[0.6875rem] text-muted">{relativeTime(b.lastAt)}</span>
                   </span>
                   <span className="block truncate text-xs text-muted">
                     {b.streaming ? (
@@ -181,5 +183,60 @@ export function IconButton({ label, onClick, children }: { label: string; onClic
     >
       {children}
     </button>
+  );
+}
+
+const MIN_W = 220;
+const MAX_W = 480;
+const DEFAULT_W = 288;
+
+/** Drag (or arrow keys) to resize the sidebar; double-click resets. The width is saved. */
+function ResizeHandle() {
+  const [active, setActive] = useState(false);
+  const root = document.documentElement;
+  const current = () => parseInt(getComputedStyle(root).getPropertyValue('--z-sidebar-w')) || DEFAULT_W;
+  const set = (w: number, save: boolean) => {
+    const clamped = Math.round(Math.min(MAX_W, Math.max(MIN_W, w)));
+    root.style.setProperty('--z-sidebar-w', `${clamped}px`);
+    if (save) void setAppearance({ sidebarWidth: clamped });
+    return clamped;
+  };
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+      aria-valuemin={MIN_W}
+      aria-valuemax={MAX_W}
+      aria-valuenow={current()}
+      tabIndex={0}
+      title="Drag to resize · double-click to reset"
+      data-active={active || undefined}
+      className="z-resize-handle no-drag absolute -right-1.5 top-0 z-20 h-full w-3"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setActive(true);
+      }}
+      onPointerMove={(e) => {
+        // getBoundingClientRect is in zoomed CSS pixels, so this stays right at any app scale.
+        if (active) set(e.clientX - (e.currentTarget.parentElement?.getBoundingClientRect().left ?? 0), false);
+      }}
+      onPointerUp={(e) => {
+        if (!active) return;
+        setActive(false);
+        set(e.clientX - (e.currentTarget.parentElement?.getBoundingClientRect().left ?? 0), true);
+      }}
+      onDoubleClick={() => set(DEFAULT_W, true)}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 48 : 16;
+        if (e.key === 'ArrowLeft') set(current() - step, true);
+        else if (e.key === 'ArrowRight') set(current() + step, true);
+        else if (e.key === 'Home') set(MIN_W, true);
+        else if (e.key === 'End') set(MAX_W, true);
+        else if (e.key === 'Enter') set(DEFAULT_W, true);
+        else return;
+        e.preventDefault();
+      }}
+    />
   );
 }

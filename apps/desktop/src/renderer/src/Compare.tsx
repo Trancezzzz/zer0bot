@@ -167,7 +167,7 @@ export function CompareView({
                   </span>
                 )}
               </header>
-              <div className="z-scroll markdown min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[14px] leading-relaxed" aria-live="polite">
+              <div className="z-scroll markdown min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[0.875rem] leading-relaxed" aria-live="polite">
                 {error && 'message' in error ? (
                   <p className="text-sm text-red-400">{error.message}</p>
                 ) : text ? (

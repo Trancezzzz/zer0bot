@@ -6,6 +6,7 @@ import type { CatalogEntry, DownloadState, Fit, Hardware, InstalledModel, IpcEve
 import { api, useEvent } from './api';
 import { cleanError } from './ChatPane';
 import { inputClass } from './Dialog';
+import { Skeleton } from './Ring';
 
 type Catalog = (CatalogEntry & { fit: Fit; installed: boolean })[];
 
@@ -63,7 +64,15 @@ export function LocalModels({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="flex flex-col gap-5">
-      {hw && <HardwareCard hw={hw} />}
+      {hw ? (
+        <HardwareCard hw={hw} />
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-3" role="status" aria-label="Checking this computer">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-[3.75rem] rounded-2xl" />
+          ))}
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="z-pop-in rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
@@ -92,6 +101,7 @@ export function LocalModels({ compact = false }: { compact?: boolean }) {
       <section className="flex flex-col gap-2">
         <h4 className="text-xs font-medium uppercase tracking-wide text-muted">{compact ? 'Recommended for this computer' : 'Recommended models'}</h4>
         <div className="grid gap-2 sm:grid-cols-2">
+          {!catalog.length && [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36 rounded-2xl" />)}
           {picks.map((c) => {
             const dl = status.downloads.find((d) => d.id === c.id);
             return (
@@ -106,7 +116,7 @@ export function LocalModels({ compact = false }: { compact?: boolean }) {
                       {c.params} · {fmtBytes(c.size)} · {Math.round(c.contextWindow / 1024)}K context
                     </p>
                   </div>
-                  <span title={FIT[c.fit].title} className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${FIT[c.fit].className}`}>
+                  <span title={FIT[c.fit].title} className={`shrink-0 rounded-full px-2 py-0.5 text-[0.625rem] font-medium ${FIT[c.fit].className}`}>
                     {FIT[c.fit].label}
                   </span>
                 </div>

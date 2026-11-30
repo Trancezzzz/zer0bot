@@ -252,7 +252,7 @@ export function Composer(props: {
             }
           }}
           placeholder={props.compareCount ? `Ask ${props.compareCount} models at once…` : props.placeholder}
-          className="block max-h-60 w-full resize-none bg-transparent px-3 py-2 text-[15px] outline-none placeholder:text-muted"
+          className="block max-h-60 w-full resize-none bg-transparent px-3 py-2 text-[0.9375rem] outline-none placeholder:text-muted"
         />
         <div className="flex items-center gap-1 px-1">
           <input
@@ -291,11 +291,11 @@ export function Composer(props: {
           )}
           <Toggle on={props.searchOn} onClick={props.onToggleSearch} Icon={Globe} label="Search" title="Let the model search the web (set up a search provider in Settings → Tools)" />
           <Toggle on={props.toolsOn} onClick={props.onToggleTools} Icon={Wrench} label="Tools" title="Let the model use tools: calculator, web, code runner, your shared folders, connected MCP servers" />
-          <span className="hidden text-[11px] text-muted/70 lg:inline">/ for commands · @ for bots</span>
+          <span className="hidden text-[0.6875rem] text-muted/70 lg:inline">/ for commands · @ for bots</span>
           <span className="flex-1" />
           {props.contextWindow && !props.compareCount && (
             <span
-              className={`mr-2 flex items-center gap-1.5 text-[11px] ${ratio >= 0.8 ? 'text-amber-400' : 'text-muted'}`}
+              className={`mr-2 flex items-center gap-1.5 text-[0.6875rem] ${ratio >= 0.8 ? 'text-amber-400' : 'text-muted'}`}
               title={`≈${total.toLocaleString()} of ${props.contextWindow.toLocaleString()} tokens${ratio >= 0.8 ? ' (nearly full: start a new chat soon)' : ''}`}
             >
               {ratio >= 0.8 && <TriangleAlert size={12} aria-hidden="true" />}
@@ -314,7 +314,7 @@ export function Composer(props: {
               onClick={submit}
               disabled={!canSend}
               aria-label="Send"
-              className="z-press flex h-9 w-9 items-center justify-center rounded-full bg-accent text-[#0A0A0B] shadow-[0_0_20px_-4px_var(--z-accent)] transition-all duration-200 disabled:bg-border disabled:text-muted disabled:shadow-none"
+              className="z-press flex h-9 w-9 items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_0_20px_-4px_var(--z-accent)] transition-all duration-200 disabled:bg-border disabled:text-muted disabled:shadow-none"
             >
               <ArrowUp size={18} strokeWidth={2.5} />
             </button>

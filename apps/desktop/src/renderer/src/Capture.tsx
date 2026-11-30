@@ -56,7 +56,7 @@ export function Capture() {
           className="pointer-events-none absolute rounded-sm border-2 border-[#00E5FF]"
           style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, boxShadow: '0 0 0 9999px rgb(0 0 0 / 0.5)' }}
         >
-          <span className="absolute -top-7 left-0 rounded-md bg-black/80 px-2 py-0.5 font-mono text-[11px] text-white">
+          <span className="absolute -top-7 left-0 rounded-md bg-black/80 px-2 py-0.5 font-mono text-[0.6875rem] text-white">
             {Math.round(rect.width)} × {Math.round(rect.height)}
           </span>
         </div>

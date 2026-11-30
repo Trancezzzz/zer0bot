@@ -136,3 +136,29 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
 - Think toggle and uploads were delivered in Phases 3–4.
 - Not yet: AWS Bedrock and Google Vertex AI (need their cloud credential flows); web Search toggle
   arrives with the tool layer in Phase 7.
+
+## Phase 7a–b: Tools, agents, knowledge ✅ (2026-11-30)
+
+- Tools: calculator, read_url (SSRF-guarded, robots.txt), web_search (Tavily / Brave / SearXNG),
+  local_files (shared folders, read-only), sandboxed JavaScript code runner, knowledge_search.
+  Native function calling with a text-based fallback. Agent loop with a step limit, step-numbered
+  tool cards, approval prompts (Allow once / Always allow / Deny), citations, Tools/Search toggles.
+- Knowledge: files and watched folders on bots, worker-thread parsing, FTS5 + sqlite-vec hybrid
+  retrieval, local embeddings (nomic-embed via the built-in engine), file/page citations that
+  open or reveal the file, privacy rule for local-only chats.
+
+## UI: customisation, accessibility, polish, performance (2026-11-30)
+
+- Appearance settings: 5 theme presets with light/dark variants (Graphite is the new soft,
+  Obsidian-style default; Obsidian violet; zer0 Classic; Nord; Midnight) with live preview cards,
+  custom accent (auto-adjusted to WCAG AA), text size, density (compact), app scale (also
+  Ctrl+= / Ctrl+- / Ctrl+0), sidebar width, motion (system / reduce / full), high contrast
+  (also follows the OS).
+- Resizable sidebar: drag, keyboard (arrows, Shift, Home/End, Enter), double-click to reset; saved.
+- Loading: boot splash with the orbiting ring, skeletons for the app shell, threads, model chip,
+  history, providers, hardware and model catalogue. Logo animations: ring draws itself on empty
+  states and About, orbits while thinking or working.
+- Help menu: Keyboard Shortcuts sheet (F1) and an About screen; Appearance in the View menu.
+- Performance: production bundles are now minified (renderer entry 2.14 MB → 511 KB); dialogs are
+  lazy-loaded; KaTeX loads only when a reply contains math; zod no longer ships to the renderer;
+  off-screen messages skip layout via `content-visibility`.

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { attachmentInputSchema, botInputSchema, promptInputSchema, type SavedPrompt, modelRefSchema, type BotSummary, type ConversationSummary, type DesktopSettings, type EmbeddingChoice, type KnowledgeSourceSummary, type ModelGroup, type StoredMessage } from './bots';
+import { appearanceSchema, attachmentInputSchema, botInputSchema, modelRefSchema, promptInputSchema } from './schemas';
+import type { Appearance, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -131,6 +132,9 @@ export const ipcContract = {
     output: z.object({ text: z.string(), truncated: z.boolean() }),
   },
   'desktop:get': { input: z.void(), output: out<DesktopSettings>() },
+  'appearance:get': { input: z.void(), output: out<Appearance>() },
+  /** Partial update; applied to every window (theme, zoom, fonts). */
+  'appearance:set': { input: appearanceSchema.partial(), output: out<Appearance>() },
 
   // Built-in local engine
   'engine:hardware': { input: z.void(), output: out<Hardware>() },
@@ -236,11 +240,12 @@ export interface IpcEvents {
   'tool:approval': { requestId: string; conversationId: string; tool: string; title: string; risk: string; args: string };
   'tool:approval-done': { requestId: string };
   'knowledge:changed': { botId: string };
+  'appearance:changed': Appearance;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
-export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts';
+export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed'];
 
 export interface ToolsConfig {
   search: { kind: 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;

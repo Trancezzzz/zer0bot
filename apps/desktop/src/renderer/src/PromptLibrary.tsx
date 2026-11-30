@@ -60,7 +60,7 @@ export function PromptLibrary({ prompts, onChanged, onUse, onClose }: { prompts:
                   {p.favorite && <Star size={12} className="text-accent" fill="currentColor" aria-label="Favourite" />}
                   {p.name}
                   {promptVariables(p.body).map((v) => (
-                    <span key={v} className="rounded-md bg-accent/10 px-1.5 font-mono text-[10px] font-normal text-accent">
+                    <span key={v} className="rounded-md bg-accent/10 px-1.5 font-mono text-[0.625rem] font-normal text-accent">
                       {v}
                     </span>
                   ))}
@@ -111,7 +111,7 @@ function PromptEditor({ prompt, onDone, onClose }: { prompt: SavedPrompt | null;
           <input id="prompt-name" required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} autoFocus />
         </Field>
         <Field label="Prompt" htmlFor="prompt-body" hint="Use {{variables}} for parts you fill in each time.">
-          <textarea id="prompt-body" required rows={8} value={body} onChange={(e) => setBody(e.target.value)} className={`${inputClass} resize-y font-mono text-[13px]`} />
+          <textarea id="prompt-body" required rows={8} value={body} onChange={(e) => setBody(e.target.value)} className={`${inputClass} resize-y font-mono text-[0.8125rem]`} />
         </Field>
         {vars.length > 0 && <p className="text-xs text-muted">Variables: {vars.map((v) => `{{${v}}}`).join(', ')}</p>}
         <Field label="Tags" htmlFor="prompt-tags" hint="Comma-separated.">
@@ -159,7 +159,7 @@ export function PromptFill({ prompt, onUse, onClose, onBack }: { prompt: SavedPr
               Back
             </button>
           )}
-          <button type="submit" className="z-press rounded-full bg-accent px-4 py-2 text-sm font-semibold text-[#0A0A0B]">
+          <button type="submit" className="z-press rounded-full bg-accent px-4 py-2 text-sm font-semibold text-on-accent">
             Insert into message
           </button>
         </div>

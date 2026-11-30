@@ -233,6 +233,31 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('button', { name: /Open source 1: refunds.md/ }).last()).toBeVisible();
     await shot('21-knowledge-citations');
     rmSync(kb, { recursive: true, force: true });
+
+    // 15. Appearance & accessibility: Obsidian preset, compact density, keyboard sidebar resize, shortcuts.
+    const clickMenu = (label: string) =>
+      app.evaluate(({ Menu }, l) => {
+        const walk = (items: Electron.MenuItem[]): Electron.MenuItem | undefined =>
+          items.map((i) => (i.label === l ? i : i.submenu ? walk(i.submenu.items) : undefined)).find(Boolean);
+        walk(Menu.getApplicationMenu()!.items)!.click();
+      }, label);
+    const rootData = (key: string) => win.evaluate((k) => document.documentElement.dataset[k], key);
+    await clickMenu('Appearance…');
+    await win.getByRole('radio', { name: /^Obsidian/ }).click();
+    await expect.poll(() => rootData('preset')).toBe('obsidian');
+    await win.getByRole('radio', { name: 'Compact' }).click();
+    await expect.poll(() => rootData('density')).toBe('compact');
+    await shot('22-appearance');
+    await win.getByRole('button', { name: 'Close' }).click();
+    const handle = win.getByRole('separator', { name: 'Resize sidebar' });
+    await handle.focus();
+    for (let i = 0; i < 4; i++) await handle.press('ArrowRight');
+    await expect.poll(() => win.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--z-sidebar-w').trim())).toBe('352px');
+    await shot('23-obsidian-resized');
+    await clickMenu('Keyboard Shortcuts');
+    await expect(win.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+    await shot('24-shortcuts');
+    await win.getByRole('button', { name: 'Close' }).click();
   } finally {
     await app.close();
     await mock.close();

@@ -56,7 +56,7 @@ export function KnowledgePanel({ botId }: { botId: string }) {
               <Trash2 size={12} />
             </button>
           </div>
-          <p className="text-[11px] text-muted" aria-live="polite">
+          <p className="text-[0.6875rem] text-muted" aria-live="polite">
             {s.status === 'indexing' || s.status === 'queued'
               ? s.progress
                 ? `Indexing ${s.progress.done}/${s.progress.total} files…`
@@ -71,12 +71,12 @@ export function KnowledgePanel({ botId }: { botId: string }) {
             </div>
           )}
           {s.stale && (
-            <button type="button" onClick={() => void api.invoke('knowledge:reindex', { sourceId: s.id })} className="w-fit text-[11px] text-accent hover:underline">
+            <button type="button" onClick={() => void api.invoke('knowledge:reindex', { sourceId: s.id })} className="w-fit text-[0.6875rem] text-accent hover:underline">
               Search model changed: re-index for best results
             </button>
           )}
           {s.failedFiles.length > 0 && (
-            <details className="text-[11px] text-amber-400">
+            <details className="text-[0.6875rem] text-amber-400">
               <summary className="flex cursor-pointer items-center gap-1">
                 <TriangleAlert size={11} aria-hidden="true" /> {s.failedFiles.length} file{s.failedFiles.length === 1 ? '' : 's'} couldn’t be read
               </summary>
