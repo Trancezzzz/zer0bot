@@ -9,10 +9,12 @@ import {
   type BotSummary,
   type ConversationSummary,
   type AttachmentInput,
+  type ContentPart,
   type StoredMessage,
   type StoredPart,
   type UnifiedChunk,
   type UnifiedMessage,
+  type ToolDef,
 } from '@zer0bot/core';
 import { lookupModel } from '@zer0bot/providers';
 import type { Db } from './db';
@@ -181,7 +183,8 @@ export function createBotService(db: Db, providers: ProviderService, attachments
         db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conversationId)).run();
         end(conversationId);
       }
-      return { text, finish, error: extra.find((p) => p.type === 'error')?.message ?? null };
+      const toolCalls = extra.flatMap((p) => (p.type === 'tool_call' ? [{ id: p.id, name: p.name, arguments: p.arguments }] : []));
+      return { text, finish, error: extra.find((p) => p.type === 'error')?.message ?? null, toolCalls };
     };
   }
 
@@ -386,6 +389,10 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       replyTo?: string;
       attachments?: AttachmentInput[];
       asBot?: string;
+      /** Native tool definitions to offer the model. */
+      toolDefs?: ToolDef[];
+      /** Extra system text (knowledge context, text-based tool instructions). */
+      systemExtra?: string;
     }) {
       const conv = requireIdle(input.conversationId);
       // @mention: this one message is answered by another bot (its prompt and default model).
@@ -415,7 +422,13 @@ export function createBotService(db: Db, providers: ProviderService, attachments
         assistantMessageId: assistant.id,
         model: ref,
         providerId,
-        request: { model: modelId, system: bot?.systemPrompt || undefined, messages: history, reasoning: input.reasoning },
+        request: {
+          model: modelId,
+          system: [bot?.systemPrompt, input.systemExtra].filter(Boolean).join('\n\n') || undefined,
+          messages: history,
+          reasoning: input.reasoning,
+          ...(input.toolDefs?.length && { tools: input.toolDefs }),
+        },
         run: makeRun(conv.id, assistant.id, providerId, modelId),
         bot: bot ? { id: bot.id, name: bot.name } : null,
       };
@@ -465,6 +478,54 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       return board;
     },
     leaderboard: () => getSetting<Record<string, { wins: number; rounds: number }>>('leaderboard') ?? {},
+
+    /** The model a send would use (for deciding native vs text tool calling up front). */
+    async resolveModelFor(conversationId: string, explicit?: string, asBot?: string) {
+      const conv = db.select().from(conversations).where(eq(conversations.id, conversationId)).get();
+      if (!conv) throw new Error('Conversation not found');
+      const mentioned = asBot ? db.select().from(personas).where(eq(personas.id, asBot)).get() : undefined;
+      const bot = mentioned ?? botFor(conv);
+      return resolveModel(mentioned?.defaultModel ?? explicit, bot?.defaultModel ?? null);
+    },
+
+    /** Keeps a conversation marked busy across all steps of an agent turn. */
+    hold: (conversationId: string) => begin(conversationId),
+    release: (conversationId: string) => end(conversationId),
+
+    /**
+     * Agent step: saves tool results as a 'tool' message under the assistant message that asked
+     * for them, then prepares the next assistant reply with the updated history.
+     */
+    prepareToolStep(
+      conversationId: string,
+      parentAssistantId: string,
+      results: Extract<ContentPart, { type: 'tool_result' }>[],
+      base: { providerId: string; modelId: string; system?: string; tools?: ToolDef[]; reasoning?: boolean },
+      citations: { url: string; title?: string }[] = [],
+    ) {
+      const conv = db.select().from(conversations).where(eq(conversations.id, conversationId)).get();
+      if (!conv) throw new Error('Conversation not found');
+      const now = Date.now();
+      const toolMsg = db
+        .insert(messages)
+        .values({ conversationId, parentId: parentAssistantId, role: 'tool', content: [...results, ...citations.map((c) => ({ type: 'citation' as const, url: c.url, title: c.title }))], createdAt: new Date(now) })
+        .returning()
+        .get();
+      const assistant = insertAssistant(conversationId, toolMsg.id, base.providerId, base.modelId, now + 1);
+      db.update(conversations).set({ activeLeafId: assistant.id, updatedAt: new Date() }).where(eq(conversations.id, conversationId)).run();
+      begin(conversationId);
+      return {
+        assistantMessageId: assistant.id,
+        request: {
+          model: base.modelId,
+          system: base.system,
+          messages: toUnified(branch(toolMsg.id)),
+          reasoning: base.reasoning,
+          ...(base.tools?.length && { tools: base.tools }),
+        },
+        run: makeRun(conversationId, assistant.id, base.providerId, base.modelId),
+      };
+    },
   };
   return service;
 }

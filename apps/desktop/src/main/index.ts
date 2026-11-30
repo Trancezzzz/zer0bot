@@ -18,6 +18,11 @@ import { createProviderService } from './providers-service';
 import { ollama } from '@zer0bot/providers';
 import { OAUTH_PROVIDERS, runOAuth } from './oauth';
 import { createPromptService } from './prompt-service';
+import { respondToApproval, runAgentTurn } from './agent';
+import { codeRunner } from './code-runner';
+import { createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSettings } from './tool-host';
+import { toolInstructions, type Tool } from '@zer0bot/tools';
+import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import {
   broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setMainFactory, showMain,
@@ -101,6 +106,14 @@ void app.whenReady().then(() => {
   nativeTheme.themeSource = (getSetting('theme') as ThemeSetting | null) ?? 'system';
 
   const desktop = createDesktop(desktopSettings, bots, engine);
+
+  const toolSettings = (): ToolSettings => ({ ...DEFAULT_TOOL_SETTINGS, ...((getSetting('tools') as Partial<ToolSettings> | null) ?? {}) });
+  const saveToolSettings = (patch: Partial<ToolSettings>): void => void setSetting('tools', { ...toolSettings(), ...patch });
+  const toolHost = createToolHost({
+    settings: toolSettings,
+    searchKey: () => secrets.get('search'),
+    sources: [{ tools: () => [codeRunner as Tool] }],
+  });
   const changed = () => {
     broadcast('data:changed', { scope: 'bots' });
     desktop.refreshTray();
@@ -145,6 +158,40 @@ void app.whenReady().then(() => {
       void runStream(providers, streamId, [{ providerId, request }], e.sender);
     },
     'chat:stop': ({ streamId }) => stopStream(streamId),
+
+    'tools:config': async () => {
+      const s = toolSettings();
+      return {
+        search: s.search ? { ...s.search, masked: secrets.masked('search') } : null,
+        grantedFolders: s.grantedFolders,
+        trustedTools: s.trustedTools,
+        stepLimit: s.stepLimit,
+        available: (await toolHost.all()).map((t) => ({ name: t.name, title: t.title, risk: t.risk })),
+      };
+    },
+    'tools:setSearch': ({ kind, apiKey, baseUrl }) => {
+      if (apiKey) secrets.set('search', apiKey);
+      saveToolSettings({ search: kind ? { kind, ...(kind === 'searxng' && { baseUrl }) } : null });
+      if (!kind) secrets.delete('search');
+    },
+    'tools:addFolder': async (_input, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { title: 'Share a folder with zer0bot (read-only)', properties: ['openDirectory' as const] };
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      const dir = res.canceled ? undefined : res.filePaths[0];
+      if (!dir) return { added: null };
+      saveToolSettings({ grantedFolders: [...new Set([...toolSettings().grantedFolders, dir])] });
+      return { added: dir };
+    },
+    'tools:removeFolder': ({ path }) => saveToolSettings({ grantedFolders: toolSettings().grantedFolders.filter((p) => p !== path) }),
+    'tools:setTrusted': ({ name, trusted }) => {
+      const set = new Set(toolSettings().trustedTools);
+      if (trusted) set.add(name);
+      else set.delete(name);
+      saveToolSettings({ trustedTools: [...set] });
+    },
+    'tools:setStepLimit': ({ limit }) => saveToolSettings({ stepLimit: limit }),
+    'tool:respond': ({ requestId, decision }) => respondToApproval(requestId, decision),
 
     'prompts:list': () => promptLib.list(),
     'prompts:create': (p) => promptLib.create(p),
@@ -282,6 +329,27 @@ void app.whenReady().then(() => {
     'capture:finish': ({ rect }) => desktop.finishCapture(rect),
 
     'chat:send': async (input, e) => {
+      const tools = await toolHost.select({ tools: input.tools, search: input.search });
+      if (tools.length) {
+        // Decide native vs text-based tool calling from the model that will answer.
+        const ref = await bots.resolveModelFor(input.conversationId, input.model, input.asBot);
+        const [pid = '', ...rest] = ref.split('/');
+        const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
+        const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
+        const prep = await bots.prepareSend({ ...input, model: ref, ...(native ? { toolDefs: defs } : { systemExtra: toolInstructions(defs) }) });
+        changed();
+        void runAgentTurn({
+          bots, providers, host: toolHost, tools, native, conversationId: input.conversationId, sender: e.sender,
+          stepLimit: toolSettings().stepLimit,
+          trust: (name) => saveToolSettings({ trustedTools: [...new Set([...toolSettings().trustedTools, name])] }),
+          first: { ...prep, modelId: rest.join('/') },
+        })
+          .then((r) => {
+            if (prep.bot) desktop.notifyReplyDone({ botName: prep.bot.name, botId: prep.bot.id, conversationId: input.conversationId, text: r.text, error: r.error });
+          })
+          .finally(changed);
+        return { streamId: prep.assistantMessageId, userMessageId: prep.userMessageId, assistantMessageId: prep.assistantMessageId, model: prep.model };
+      }
       const prep = await bots.prepareSend(input);
       const streamId = crypto.randomUUID();
       changed();

@@ -35,6 +35,9 @@ importers:
       '@zer0bot/providers':
         specifier: workspace:*
         version: link:../../packages/providers
+      '@zer0bot/tools':
+        specifier: workspace:*
+        version: link:../../packages/tools
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -154,6 +157,22 @@ importers:
       openai:
         specifier: ^7.65.0
         version: 7.65.0(undici@7.30.2)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      msw:
+        specifier: ^3.0.8
+        version: 3.0.8(@types/node@24.19.4)(typescript@6.0.3)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(msw@3.0.8(@types/node@24.19.4)(typescript@6.0.3)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/tools:
+    dependencies:
+      '@zer0bot/core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
@@ -952,20 +971,6 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@node-llama-cpp/linux-x64-cuda-ext@3.22.4':
-    resolution: {integrity: sha512-kls5hmlBb7o2CbqIlV5vmznI5X5Svn/mGwldRj0Phym4H7TPIOwGWsf8QbY7xQIoCw9+JwUHWbJY36xMfW+eKQ==}
-    engines: {node: '>=20.0.0'}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@node-llama-cpp/linux-x64-cuda@3.22.4':
-    resolution: {integrity: sha512-Q/il6prM5gHMwqoFjQpW2lRCoQCSKCOwiZidapsYRoI4dDjcXJraVgT1dQugPwAJZ/JLjxxb/VVmJpobmWYbnw==}
-    engines: {node: '>=20.0.0'}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
   '@node-llama-cpp/linux-x64-vulkan@3.22.4':
     resolution: {integrity: sha512-VczQJ3qbvyC8L3s2FhBpHgZVWlPETHgjdyntw1XzRLIY+fk2xhxrCfw3Qvyrv2mm8weUOmNTjiedC+gHQJyWPw==}
     engines: {node: '>=20.0.0'}
@@ -996,18 +1001,6 @@ packages:
     resolution: {integrity: sha512-BJr81A4VFGlZBNHnIOCJrwb5v2mMn8PsrG3Edn/T9KYzNKzvitnuqumaD9DVR4PT0vUz2Ead8VLjl9Oms+5iDw==}
     engines: {node: '>=20.0.0'}
     cpu: [arm64, x64]
-    os: [win32]
-
-  '@node-llama-cpp/win-x64-cuda-ext@3.22.4':
-    resolution: {integrity: sha512-Nf3df7qSMsyUM21XCAgczc69ouNOwOe1YJ7eputv3LFYBAhjJpxl6HUVUsypXRZ4yiyoW+wY+ScfSJz9kA3MaA==}
-    engines: {node: '>=20.0.0'}
-    cpu: [x64]
-    os: [win32]
-
-  '@node-llama-cpp/win-x64-cuda@3.22.4':
-    resolution: {integrity: sha512-/dTAclSuGyIhPhYm/OUuDwBjRiY20zoSSPCK2WRLp/ryvXmIrpx4+GPNjAV+lhWy7TYY0Obhmz21jMuhQYrMgQ==}
-    engines: {node: '>=20.0.0'}
-    cpu: [x64]
     os: [win32]
 
   '@node-llama-cpp/win-x64-vulkan@3.22.4':
@@ -3753,6 +3746,12 @@ packages:
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
+ignoredOptionalDependencies:
+  - '@node-llama-cpp/linux-x64-cuda'
+  - '@node-llama-cpp/linux-x64-cuda-ext'
+  - '@node-llama-cpp/win-x64-cuda'
+  - '@node-llama-cpp/win-x64-cuda-ext'
+
 snapshots:
 
   '@antfu/install-pkg@2.1.0':
@@ -4352,12 +4351,6 @@ snapshots:
   '@node-llama-cpp/linux-riscv64@3.22.4':
     optional: true
 
-  '@node-llama-cpp/linux-x64-cuda-ext@3.22.4':
-    optional: true
-
-  '@node-llama-cpp/linux-x64-cuda@3.22.4':
-    optional: true
-
   '@node-llama-cpp/linux-x64-vulkan@3.22.4':
     optional: true
 
@@ -4371,12 +4364,6 @@ snapshots:
     optional: true
 
   '@node-llama-cpp/win-arm64@3.22.4':
-    optional: true
-
-  '@node-llama-cpp/win-x64-cuda-ext@3.22.4':
-    optional: true
-
-  '@node-llama-cpp/win-x64-cuda@3.22.4':
     optional: true
 
   '@node-llama-cpp/win-x64-vulkan@3.22.4':
@@ -6545,15 +6532,11 @@ snapshots:
       '@node-llama-cpp/linux-armv7l': 3.22.4
       '@node-llama-cpp/linux-riscv64': 3.22.4
       '@node-llama-cpp/linux-x64': 3.22.4
-      '@node-llama-cpp/linux-x64-cuda': 3.22.4
-      '@node-llama-cpp/linux-x64-cuda-ext': 3.22.4
       '@node-llama-cpp/linux-x64-vulkan': 3.22.4
       '@node-llama-cpp/mac-arm64-metal': 3.22.4
       '@node-llama-cpp/mac-x64': 3.22.4
       '@node-llama-cpp/win-arm64': 3.22.4
       '@node-llama-cpp/win-x64': 3.22.4
-      '@node-llama-cpp/win-x64-cuda': 3.22.4
-      '@node-llama-cpp/win-x64-cuda-ext': 3.22.4
       '@node-llama-cpp/win-x64-vulkan': 3.22.4
       typescript: 6.0.3
     transitivePeerDependencies:

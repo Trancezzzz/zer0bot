@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Settings2, XCircle } from 'lucide-react';
+import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Settings2, Wrench, XCircle } from 'lucide-react';
 import { LocalModels } from './LocalModels';
+import { ToolsSettings } from './Tools';
 import type { DesktopSettings, ModelGroup, ProviderSummary, ThemeSetting } from '@zer0bot/core';
 import { HotkeyRecorder } from './HotkeyRecorder';
 import { api } from './api';
@@ -8,11 +9,12 @@ import { Dialog, Field, inputClass } from './Dialog';
 
 type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; models: number } | { state: 'fail'; error: string };
 
-export type SettingsTab = 'general' | 'providers' | 'local';
+export type SettingsTab = 'general' | 'providers' | 'local' | 'tools';
 const TABS: { id: SettingsTab; label: string; Icon: typeof Settings2 }[] = [
   { id: 'general', label: 'General', Icon: Settings2 },
   { id: 'providers', label: 'Providers', Icon: Cloud },
   { id: 'local', label: 'Local models', Icon: Cpu },
+  { id: 'tools', label: 'Tools', Icon: Wrench },
 ];
 
 export function SettingsDialog({
@@ -69,6 +71,12 @@ export function SettingsDialog({
           </button>
         ))}
       </div>
+
+      {tab === 'tools' && (
+        <div role="tabpanel" id="panel-tools" aria-labelledby="tab-tools" className="z-fade-in">
+          <ToolsSettings />
+        </div>
+      )}
 
       {tab === 'local' && (
         <div role="tabpanel" id="panel-local" aria-labelledby="tab-local" className="z-fade-in">

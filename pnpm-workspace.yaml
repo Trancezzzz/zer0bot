@@ -7,3 +7,9 @@ allowBuilds:
   esbuild: true
   # Prebuilt binaries cover our targets; its postinstall only builds from source as a fallback.
   node-llama-cpp: false
+# CUDA builds are several hundred MB; Vulkan covers NVIDIA/AMD/Intel GPUs within the installer budget.
+ignoredOptionalDependencies:
+  - '@node-llama-cpp/win-x64-cuda'
+  - '@node-llama-cpp/win-x64-cuda-ext'
+  - '@node-llama-cpp/linux-x64-cuda'
+  - '@node-llama-cpp/linux-x64-cuda-ext'

@@ -185,6 +185,22 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     const mentioned = mock.requests.at(-1) as { messages: { role: string; content: unknown }[] };
     expect(String(mentioned.messages[0]!.content)).toContain('You are Coder');
     expect(JSON.stringify(mentioned.messages.at(-1))).toContain('review my loop');
+
+    // 13. Tools: the calculator runs without asking; the code runner asks first, then runs sandboxed.
+    await win.getByRole('button', { name: 'Tools' }).click();
+    await box.fill('please calculate 6 times 7');
+    await box.press('Enter');
+    await expect(win.getByText('The tool returned 42.')).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByText('Used').filter({ hasText: 'calculator' }).first()).toBeVisible();
+    await box.fill('please run code for 6 times 7');
+    await box.press('Enter');
+    await expect(win.getByRole('alertdialog', { name: /Allow Run JavaScript/ })).toBeVisible({ timeout: 30_000 });
+    await shot('18-tool-approval');
+    await win.getByRole('button', { name: 'Allow once' }).click();
+    await expect(win.getByText('The tool returned 42.').nth(1)).toBeVisible({ timeout: 30_000 });
+    await win.getByText('Used').filter({ hasText: 'code_runner' }).first().click();
+    await expect(win.locator('pre', { hasText: 'console.log(6 * 7)' })).toBeVisible();
+    await shot('19-tool-cards');
   } finally {
     await app.close();
     await mock.close();

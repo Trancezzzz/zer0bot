@@ -61,3 +61,13 @@ export async function runStream(
     batcher.flush(true);
   }
 }
+
+/** Lets longer operations (agent turns) be cancelled by the same Stop button. Returns an unregister function. */
+export function registerAbort(conversationId: string, ctrl: AbortController): () => void {
+  byConversation.set(conversationId, [...(byConversation.get(conversationId) ?? []), ctrl]);
+  return () => {
+    const rest = (byConversation.get(conversationId) ?? []).filter((c) => c !== ctrl);
+    if (rest.length) byConversation.set(conversationId, rest);
+    else byConversation.delete(conversationId);
+  };
+}

@@ -1,0 +1,30 @@
+import type { ToolDef } from '@zer0bot/core';
+
+/**
+ * none     – local and read-only (calculator, reading files you granted): runs without asking.
+ * external – sends data to a third-party service (web search, fetching a URL): asks first.
+ * execute  – runs code or changes something (code runner, MCP tools): asks first.
+ */
+export type ToolRisk = 'none' | 'external' | 'execute';
+
+export interface ToolContext {
+  signal: AbortSignal;
+  fetch?: typeof fetch;
+}
+
+export interface ToolResult {
+  content: string;
+  isError?: boolean;
+  /** Sources the tool consulted, shown as citation cards under the answer. */
+  citations?: { url: string; title?: string }[];
+}
+
+export interface Tool<A = Record<string, unknown>> extends ToolDef {
+  risk: ToolRisk;
+  /** Short human label for approval prompts and tool cards. */
+  title: string;
+  run(args: A, ctx: ToolContext): Promise<ToolResult>;
+}
+
+/** Tool names must satisfy every provider: letters, digits, _ and -, 1–64 chars. */
+export const safeToolName = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);

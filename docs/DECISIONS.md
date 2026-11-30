@@ -72,3 +72,15 @@
     chains (SigV4 / Google ADC), not just an API key.
 39. **`@Bot` mentions borrow the bot's instructions and default model for one message**; the
     conversation stays with the current bot.
+40. **CUDA binaries are excluded** (`ignoredOptionalDependencies`): several hundred MB and they blow
+    the 200 MB installer budget; Vulkan runs on NVIDIA/AMD/Intel GPUs.
+41. **Tool risk levels drive approvals.** `none` (local, read-only) runs freely; `external` (sends
+    data out) and `execute` (runs code / MCP) ask every time unless the user chose "Always allow".
+42. **Code runner = throwaway sandboxed Chromium renderer**, not Node's `vm` (which isn't a security
+    boundary): no Node, no preload, a session that cancels every request and denies every
+    permission, and a hard timeout that destroys the renderer.
+43. **read_url blocks private networks** (loopback, RFC 1918, link-local incl. cloud metadata,
+    CGNAT, ULA) and re-checks every redirect hop; robots.txt is honoured.
+44. **Agent steps are ordinary messages**: assistant(tool_call) → tool(tool_result) → assistant…
+    so branching, regenerate, export and history need nothing special. Models without native
+    tool calling get tools described in the prompt and `<tool_call>` blocks parsed from text.

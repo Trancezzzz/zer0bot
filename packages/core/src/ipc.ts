@@ -71,6 +71,18 @@ export const ipcContract = {
   'compare:pick': { input: z.object({ winner: modelRefSchema, contenders: z.array(modelRefSchema).max(4) }), output: z.void() },
   'compare:leaderboard': { input: z.void(), output: out<Record<string, { wins: number; rounds: number }>>() },
 
+  'tools:config': { input: z.void(), output: out<ToolsConfig>() },
+  'tools:setSearch': {
+    input: z.object({ kind: z.enum(['tavily', 'brave', 'searxng']).nullable(), apiKey: z.string().max(512).optional(), baseUrl: z.url().max(2048).optional() }),
+    output: z.void(),
+  },
+  'tools:addFolder': { input: z.void(), output: z.object({ added: z.string().nullable() }) },
+  'tools:removeFolder': { input: z.object({ path: z.string().max(4096) }), output: z.void() },
+  'tools:setTrusted': { input: z.object({ name: z.string().max(64), trusted: z.boolean() }), output: z.void() },
+  'tools:setStepLimit': { input: z.object({ limit: z.number().int().min(1).max(50) }), output: z.void() },
+  /** Answer to a tool approval prompt. */
+  'tool:respond': { input: z.object({ requestId: z.string().max(64), decision: z.enum(['allow', 'always', 'deny']) }), output: z.void() },
+
   'prompts:list': { input: z.void(), output: out<SavedPrompt[]>() },
   'prompts:create': { input: promptInputSchema, output: z.object({ id: z.string() }) },
   'prompts:update': { input: promptInputSchema.partial().extend({ id }), output: z.void() },
@@ -181,6 +193,9 @@ export const ipcContract = {
         attachments: z.array(attachmentInputSchema).max(10).optional(),
         /** @mention: answer this one message as another bot (its instructions and model). */
         asBot: id.optional(),
+        /** Composer toggles: all configured tools / just web search. */
+        tools: z.boolean().optional(),
+        search: z.boolean().optional(),
       })
       .refine((v) => v.text !== undefined || v.replyTo !== undefined, 'text or replyTo is required'),
     output: z.object({ streamId: z.string(), userMessageId: z.string(), assistantMessageId: z.string(), model: z.string() }),
@@ -207,11 +222,22 @@ export interface IpcEvents {
   'quick:shown': Record<string, never>;
   /** Local engine status: downloads progress, loaded model. */
   'engine:changed': LocalStatus;
+  /** A tool wants to run and needs the user's OK. */
+  'tool:approval': { requestId: string; conversationId: string; tool: string; title: string; risk: string; args: string };
+  'tool:approval-done': { requestId: string };
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done'];
+
+export interface ToolsConfig {
+  search: { kind: 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;
+  grantedFolders: string[];
+  trustedTools: string[];
+  stepLimit: number;
+  available: { name: string; title: string; risk: string }[];
+}
 
 export interface ProviderSummary {
   id: string;

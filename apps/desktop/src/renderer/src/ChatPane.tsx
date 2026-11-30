@@ -8,6 +8,7 @@ import { filesFrom, MessageAttachments, useAttachments } from './Attachments';
 import { CompareBar, CompareView, type CompareRun } from './Compare';
 import { Composer } from './Composer';
 import { PromptFill } from './PromptLibrary';
+import { ApprovalCard, Sources, stripToolBlocks, ToolCallCard, useApprovals } from './Tools';
 import { BotAvatar } from './BotAvatar';
 import { HistoryMenu } from './HistoryMenu';
 import { Markdown } from './Markdown';
@@ -67,6 +68,9 @@ export function ChatPane(props: {
   const [prefill, setPrefill] = useState(props.prefill);
   const [seenCompareSignal, setSeenCompareSignal] = useState(props.compareSignal);
   const [pickerSignal, setPickerSignal] = useState(0);
+  const [toolsOn, setToolsOn] = useState(false);
+  const [searchOn, setSearchOn] = useState(false);
+  const approvals = useApprovals(conversationId);
   if (props.compareSignal !== seenCompareSignal) {
     setSeenCompareSignal(props.compareSignal);
     setCompareOn((on) => !on);
@@ -116,6 +120,8 @@ export function ChatPane(props: {
         ...input,
         model: activeRef || undefined,
         reasoning: think || undefined,
+        tools: toolsOn || undefined,
+        search: searchOn || undefined,
         ...(withAttachments && attachments.items.length && { attachments: attachments.payload() }),
       });
       if (withAttachments) attachments.clear();
@@ -148,6 +154,7 @@ export function ChatPane(props: {
   // Stopping by conversation id also works for replies started before this pane mounted.
   const stop = () => conversationId && void api.invoke('chat:stop', { streamId: conversationId });
 
+  const turns = agentTurns(messages);
   const used = estimateTokens(bot.systemPrompt) + messages.reduce((n, m) => n + partsTokens(m.content), 0) + estimateTokens(live?.text ?? '');
 
   return (
@@ -221,6 +228,7 @@ export function ChatPane(props: {
         ) : (
           <ol className="mx-auto flex max-w-3xl flex-col gap-4 px-6 py-8" aria-live="polite">
             {messages.map((m, i) => {
+              if (m.role === 'tool') return null; // shown inside the tool cards of the reply that asked for it
               const prev = messages[i - 1];
               const isLive = live !== null && i === messages.length - 1 && m.role === 'assistant';
               return (
@@ -246,6 +254,9 @@ export function ChatPane(props: {
                       message={m}
                       live={isLive ? live : null}
                       disabled={busy}
+                      results={turns.results.get(m.id) ?? []}
+                      steps={turns.steps}
+                      citations={turns.citations.get(m.id) ?? []}
                       onRegenerate={() => m.parentId && void send({ replyTo: m.parentId })}
                       onSwitch={(id) => void switchTo(id)}
                     />
@@ -253,6 +264,11 @@ export function ChatPane(props: {
                 </li>
               );
             })}
+            {approvals.map((a) => (
+              <li key={a.requestId} className="flex flex-col">
+                <ApprovalCard a={a} />
+              </li>
+            ))}
           </ol>
         )}
       </div>
@@ -299,6 +315,10 @@ export function ChatPane(props: {
             picker={<ModelPicker models={models} value={activeRef} onChange={setModel} openSignal={props.modelPickerSignal + pickerSignal} />}
             canThink={active?.reasoning ?? false}
             think={think}
+            toolsOn={toolsOn}
+            searchOn={searchOn}
+            onToggleTools={() => setToolsOn((t) => !t)}
+            onToggleSearch={() => setSearchOn((t) => !t)}
             onEditLast={() => {
               const lastUser = [...messages].reverse().find((m) => m.role === 'user');
               if (lastUser && !busy) setEditingId(lastUser.id);
@@ -499,15 +519,70 @@ function UserMessage(props: {
   );
 }
 
-function AssistantMessage(props: { message: StoredMessage; live: LiveReply | null; disabled: boolean; onRegenerate: () => void; onSwitch: (id: string) => void }) {
+/**
+ * Agent bookkeeping for display: each assistant reply's tool results (from the 'tool' message
+ * under it), a running step number per tool call, and the sources gathered during a turn,
+ * attached to the turn's final answer.
+ */
+function agentTurns(messages: StoredMessage[]) {
+  const results = new Map<string, Extract<StoredPart, { type: 'tool_result' }>[]>();
+  const citations = new Map<string, { url: string; title?: string }[]>();
+  const steps = new Map<string, number>();
+  let gathered: { url: string; title?: string }[] = [];
+  let step = 0;
+  for (const m of messages) {
+    const cites = m.content.flatMap((p) => (p.type === 'citation' ? [{ url: p.url, title: p.title }] : []));
+    if (m.role === 'user') {
+      gathered = [];
+      step = 0;
+    } else if (m.role === 'tool') {
+      if (m.parentId) results.set(m.parentId, m.content.filter((p): p is Extract<StoredPart, { type: 'tool_result' }> => p.type === 'tool_result'));
+      gathered.push(...cites);
+    } else {
+      gathered.push(...cites);
+      for (const p of m.content) if (p.type === 'tool_call') steps.set(p.id, ++step);
+      if (!m.content.some((p) => p.type === 'tool_call') && !/<tool_call>/.test(textOf(m.content))) {
+        citations.set(m.id, gathered);
+        gathered = [];
+      }
+    }
+  }
+  return { results, citations, steps };
+}
+
+/** Tool calls in a reply: native tool_call parts, or <tool_call> blocks from text-based tool calling. */
+function callsOf(parts: StoredPart[]) {
+  const native = parts.flatMap((p) => (p.type === 'tool_call' ? [{ id: p.id, name: p.name, arguments: p.arguments }] : []));
+  if (native.length) return native;
+  return [...textOf(parts).matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/g)].flatMap((m, i) => {
+    try {
+      const j = JSON.parse(m[1]!) as { name?: string; arguments?: unknown };
+      return j.name ? [{ id: `text-${i}`, name: j.name, arguments: JSON.stringify(j.arguments ?? {}) }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function AssistantMessage(props: {
+  message: StoredMessage;
+  live: LiveReply | null;
+  disabled: boolean;
+  results: Extract<StoredPart, { type: 'tool_result' }>[];
+  steps: Map<string, number>;
+  citations: { url: string; title?: string }[];
+  onRegenerate: () => void;
+  onSwitch: (id: string) => void;
+}) {
   const { message, live } = props;
   const parts: StoredPart[] = live
     ? [...(live.reasoning ? [{ type: 'reasoning' as const, text: live.reasoning }] : []), ...(live.text ? [{ type: 'text' as const, text: live.text }] : []), ...live.extra]
     : message.content;
-  const text = textOf(parts);
+  const text = stripToolBlocks(textOf(parts));
+  const calls = props.live ? [] : callsOf(message.content);
   const reasoning = parts.map((p) => (p.type === 'reasoning' ? p.text : '')).join('');
   const notes = parts.filter((p): p is Extract<StoredPart, { type: 'notice' | 'error' }> => p.type === 'notice' || p.type === 'error');
-  const pending = live !== null && !text && !reasoning;
+  const pending = live !== null && !text && !reasoning && !calls.length;
   const u = message.usage;
 
   return (
@@ -536,6 +611,10 @@ function AssistantMessage(props: { message: StoredMessage; live: LiveReply | nul
           )}
         </div>
       )}
+      {calls.map((c, i) => (
+        <ToolCallCard key={c.id} call={c} step={props.steps.get(c.id)} result={props.results.find((r) => r.toolCallId === c.id) ?? (c.id.startsWith('text-') ? props.results[i] : undefined)} />
+      ))}
+      {!live && <Sources citations={props.citations} />}
       {notes.map((n, i) => (
         <p key={i} role={n.type === 'error' ? 'alert' : undefined} className={`flex items-start gap-1.5 px-2 text-xs ${n.type === 'error' ? 'text-red-400' : 'text-muted'}`}>
           {n.type === 'error' ? <TriangleAlert size={13} className="mt-px shrink-0" aria-hidden="true" /> : <Info size={13} className="mt-px shrink-0" aria-hidden="true" />}

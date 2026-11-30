@@ -1,0 +1,14 @@
+{
+  "name": "@zer0bot/tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": { "@zer0bot/core": "workspace:*" },
+  "devDependencies": { "@types/node": "^24.0.0", "msw": "^3.0.8", "vitest": "^5.1.2" }
+}

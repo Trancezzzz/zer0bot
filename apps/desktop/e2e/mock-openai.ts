@@ -47,7 +47,24 @@ export async function startMockOpenAI(): Promise<{ url: string; requests: unknow
       let body = '';
       req.on('data', (c: Buffer) => (body += c.toString()));
       req.on('end', () => {
-        requests.push(JSON.parse(body));
+        const parsed = JSON.parse(body) as { tools?: unknown[]; messages: { role: string; content: unknown }[] };
+        requests.push(parsed);
+        const lastMsg = parsed.messages.at(-1)!;
+        const chunkOf = (delta: object, finish: string | null = null) =>
+          `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'zer0-demo', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+        // Tool calling: ask for a tool on the first step, then answer from its result.
+        if (parsed.tools?.length && lastMsg.role === 'user') {
+          const wantsCode = JSON.stringify(lastMsg.content).includes('run code');
+          const call = wantsCode ? { name: 'code_runner', arguments: JSON.stringify({ code: 'console.log(6 * 7)' }) } : { name: 'calculator', arguments: JSON.stringify({ expression: '6*7' }) };
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          res.write(chunkOf({ tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: call }] }, 'tool_calls'));
+          return void res.end('data: [DONE]\n\n');
+        }
+        if (lastMsg.role === 'tool') {
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          res.write(chunkOf({ content: `The tool returned ${String(lastMsg.content).trim()}.` }, 'stop'));
+          return void res.end('data: [DONE]\n\n');
+        }
         const reply = REPLIES[n++ % REPLIES.length]!;
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
         const tokens = reply.match(/\s*\S+|\s+/g) ?? [];
