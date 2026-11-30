@@ -19,7 +19,9 @@ function csp(): Plugin {
 
 export default defineConfig({
   main: {
-    build: { externalizeDeps: { exclude: ['@zer0bot/core'] } },
+    // Bundle everything except native modules: faster startup, smaller package, and pnpm's
+    // nested node_modules can't be resolved from out/main at runtime anyway.
+    build: { externalizeDeps: false, rollupOptions: { external: ['better-sqlite3'] } },
   },
   preload: {
     // Sandboxed preloads can't require node_modules: bundle everything.

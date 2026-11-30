@@ -4,6 +4,8 @@ import { APP_NAME } from '@zer0bot/core';
 import { openDatabase } from './db';
 import { registerIpc } from './ipc';
 import { buildMenu } from './menu';
+import { runStream, stopStream } from './chat-stream';
+import { createProviderService } from './providers-service';
 import { createSecretStore } from './secrets';
 import { loadBounds, trackBounds } from './window-state';
 
@@ -91,11 +93,33 @@ void app.whenReady().then(() => {
     decrypt: (b) => safeStorage.decryptString(b),
   });
 
+  const providers = createProviderService(db, secrets);
+
   registerIpc({
     'app:info': () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }),
-    'secrets:set': ({ providerId, secret }) => ({ masked: secrets.set(providerId, secret) }),
+    'secrets:set': ({ providerId, secret }) => {
+      providers.invalidate(providerId);
+      return { masked: secrets.set(providerId, secret) };
+    },
     'secrets:status': ({ providerId }) => ({ masked: secrets.masked(providerId) }),
-    'secrets:delete': ({ providerId }) => secrets.delete(providerId),
+    'secrets:delete': ({ providerId }) => {
+      providers.invalidate(providerId);
+      secrets.delete(providerId);
+    },
+    'providers:list': () => providers.list(),
+    'providers:configure': (input) => providers.configure(input),
+    'providers:addCustom': (input) => providers.addCustom(input),
+    'providers:remove': ({ providerId }) => providers.remove(providerId),
+    'providers:models': ({ providerId }) => providers.models(providerId),
+    'providers:test': ({ providerId }) => providers.test(providerId),
+    'providers:openKeyPage': ({ providerId }) => {
+      const url = providers.list().find((p) => p.id === providerId)?.keyUrl;
+      if (url) void shell.openExternal(url);
+    },
+    'chat:stream': ({ streamId, providerId, request }, e) => {
+      void runStream(providers, streamId, [{ providerId, request }], e.sender);
+    },
+    'chat:stop': ({ streamId }) => stopStream(streamId),
   });
 
   buildMenu({ newWindow: createWindow });

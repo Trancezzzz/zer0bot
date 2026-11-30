@@ -23,3 +23,17 @@
 ### Not yet done (later phases)
 - Chat menu items are placeholders until Phase 3. shadcn/ui, Zustand, TanStack Query are added
   when the chat UI needs them (Phase 3). Playwright e2e lands with CI (Phase 9).
+
+## Phase 2: Provider core ✅ (2026-11-30)
+
+- `@zer0bot/core`: unified chat format (`UnifiedChatRequest`, `UnifiedChunk`, `ChatProvider`, `ModelInfo`).
+- `@zer0bot/providers`: Anthropic (official `@anthropic-ai/sdk`), OpenAI + generic OpenAI-compatible
+  (official `openai` SDK), Ollama (native NDJSON API incl. pull/delete), presets for LM Studio,
+  llama.cpp, vLLM, LocalAI, Jan; custom endpoints.
+- Bundled `registry.json` (context window, pricing, capabilities) merged with live `listModels`,
+  falling back to the registry when listing fails.
+- Reliability: retries with backoff on 429/5xx honouring `Retry-After`, header timeouts, AbortSignal
+  stop, fallback chains (`streamWithFallback`), Anthropic server-side refusal fallbacks.
+- Main process: provider service (keys from safeStorage, base URLs/headers from SQLite), IPC
+  streaming batched every 16 ms with delta merging.
+- Tests: MSW-mocked HTTP for every adapter, retry, SSE parsing, fallback; provider service; batcher.

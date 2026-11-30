@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "updated": "2026-11-30",
+  "models": [
+    { "providerId": "anthropic", "id": "claude-opus-5-5", "displayName": "Claude Opus 5.5", "contextWindow": 1000000, "maxOutput": 128000, "capabilities": { "vision": true, "tools": true, "reasoning": true, "local": false }, "pricing": { "input": 4, "output": 20 } },
+    { "providerId": "anthropic", "id": "claude-fable-5-2", "displayName": "Claude Fable 5.2", "contextWindow": 1000000, "maxOutput": 128000, "capabilities": { "vision": true, "tools": true, "reasoning": true, "local": false }, "pricing": { "input": 8, "output": 40 } },
+    { "providerId": "anthropic", "id": "claude-sonnet-5-5", "displayName": "Claude Sonnet 5.5", "contextWindow": 1000000, "maxOutput": 128000, "capabilities": { "vision": true, "tools": true, "reasoning": true, "local": false }, "pricing": { "input": 2, "output": 10 } },
+    { "providerId": "anthropic", "id": "claude-haiku-5-5", "displayName": "Claude Haiku 5.5", "contextWindow": 1000000, "maxOutput": 128000, "capabilities": { "vision": true, "tools": true, "reasoning": true, "local": false }, "pricing": { "input": 0.1, "output": 0.5 } },
+    { "providerId": "anthropic", "id": "claude-opus-5", "displayName": "Claude Opus 5", "contextWindow": 1000000, "maxOutput": 128000, "capabilities": { "vision": true, "tools": true, "reasoning": true, "local": false }, "pricing": { "input": 5, "output": 25 } },
+    { "providerId": "anthropic", "id": "claude-sonnet-5", "displayName": "Claude Sonnet 5", "contextWindow": 1000000, "maxOutput": 128000, "capabilities": { "vision": true, "tools": true, "reasoning": true, "local": false }, "pricing": { "input": 2, "output": 10 } },
+    { "providerId": "anthropic", "id": "claude-haiku-4-5", "displayName": "Claude Haiku 4.5", "contextWindow": 200000, "maxOutput": 64000, "capabilities": { "vision": true, "tools": true, "reasoning": false, "local": false }, "pricing": { "input": 1, "output": 5 } },
+    { "providerId": "openai", "id": "gpt-5", "displayName": "GPT-5", "contextWindow": 400000, "maxOutput": 128000, "capabilities": { "vision": true, "tools": true, "reasoning": true, "local": false }, "pricing": { "input": 1.25, "output": 10 } },
+    { "providerId": "openai", "id": "gpt-5-mini", "displayName": "GPT-5 mini", "contextWindow": 400000, "maxOutput": 128000, "capabilities": { "vision": true, "tools": true, "reasoning": true, "local": false }, "pricing": { "input": 0.25, "output": 2 } },
+    { "providerId": "openai", "id": "gpt-5-nano", "displayName": "GPT-5 nano", "contextWindow": 400000, "maxOutput": 128000, "capabilities": { "vision": true, "tools": true, "reasoning": true, "local": false }, "pricing": { "input": 0.05, "output": 0.4 } }
+  ]
+}

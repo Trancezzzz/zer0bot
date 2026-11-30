@@ -14,3 +14,15 @@
 7. **Light-theme accent is `#00849A`.** `#00E5FF` on white fails WCAG AA contrast for text.
 8. **Preload is bundled as CJS** (sandboxed preloads can't load ESM or node_modules). It bundles
    zod via `@zer0bot/core`; acceptable for now (~160 kB).
+9. **Official SDKs where they exist.** Anthropic via `@anthropic-ai/sdk`, OpenAI-compatible via
+   `openai`. Ollama has no official JS SDK requirement and a tiny NDJSON API, so it uses fetch.
+10. **SDK clients never read env vars.** Base URL / auth token / org are pinned explicitly, so a
+    user's shell `ANTHROPIC_*` / `OPENAI_*` variables can't redirect zer0bot's traffic.
+11. **Anthropic reasoning isn't replayed.** Unified reasoning parts carry no signature, so they're
+    dropped when sending history back. "Think" maps to adaptive thinking with summarized display.
+12. **Server-side refusal fallbacks (`fallbacks: "default"`) are on** for models that support them;
+    the switch is surfaced as a notice chunk.
+13. **Registry OpenAI prices are from 2025 docs** and should be re-checked; Anthropic entries are
+    from the 2026-11 model table.
+14. **Main process bundles all JS deps** (only `better-sqlite3` is external): faster startup and pnpm's
+    nested node_modules aren't resolvable from `out/main`.
