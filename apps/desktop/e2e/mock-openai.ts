@@ -40,7 +40,7 @@ export async function startMockOpenAI(): Promise<{ url: string; requests: unknow
   const server: Server = createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/v1/models') {
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ object: 'list', data: [{ id: 'zer0-demo', object: 'model', created: 0, owned_by: 'demo' }] }));
+      res.end(JSON.stringify({ object: 'list', data: [{ id: 'zer0-demo', object: 'model', created: 0, owned_by: 'demo' }, { id: 'zer0-demo-2', object: 'model', created: 0, owned_by: 'demo' }] }));
       return;
     }
     if (req.method === 'POST' && req.url === '/v1/chat/completions') {

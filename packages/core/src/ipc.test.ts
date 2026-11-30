@@ -17,3 +17,13 @@ describe('ipcContract', () => {
     expect(ipcContract['secrets:set'].input.safeParse({ providerId: 'openai', secret: 'x' }).success).toBe(true);
   });
 });
+
+import { fillPrompt, promptVariables } from './bots';
+
+describe('prompt variables', () => {
+  it('finds unique variables in order and fills them', () => {
+    const body = 'Summarise {{text}} for {{ audience }} in {{length}} points. Again: {{text}}';
+    expect(promptVariables(body)).toEqual(['text', 'audience', 'length']);
+    expect(fillPrompt(body, { text: 'X', audience: 'kids', length: '3' })).toBe('Summarise X for kids in 3 points. Again: X');
+  });
+});

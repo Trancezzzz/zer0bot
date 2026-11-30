@@ -1,8 +1,8 @@
 import { join } from 'node:path';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { app, BrowserWindow, dialog, nativeTheme, protocol, safeStorage, session, shell } from 'electron';
 import { eq } from 'drizzle-orm';
-import { APP_NAME, DEFAULT_DESKTOP_SETTINGS, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
+import { APP_NAME, botInputSchema, DEFAULT_DESKTOP_SETTINGS, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
 import { createAttachmentStore } from './attachments';
 import { createBotService } from './bot-service';
 import { runStream, stopStream } from './chat-stream';
@@ -17,6 +17,7 @@ import { BUILTIN_ID, createLocalEngine } from './local/engine';
 import { createProviderService } from './providers-service';
 import { ollama } from '@zer0bot/providers';
 import { OAUTH_PROVIDERS, runOAuth } from './oauth';
+import { createPromptService } from './prompt-service';
 import { createSecretStore } from './secrets';
 import {
   broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setMainFactory, showMain,
@@ -85,6 +86,8 @@ void app.whenReady().then(() => {
   engineRef = engine;
   const bots = createBotService(db, providers, attachments);
   bots.seed();
+  const promptLib = createPromptService(db);
+  promptLib.seed();
 
   const getSetting = (key: string): unknown => db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()?.value ?? null;
   const setSetting = (key: string, value: unknown) =>
@@ -143,6 +146,10 @@ void app.whenReady().then(() => {
     },
     'chat:stop': ({ streamId }) => stopStream(streamId),
 
+    'prompts:list': () => promptLib.list(),
+    'prompts:create': (p) => promptLib.create(p),
+    'prompts:update': (p) => promptLib.update(p),
+    'prompts:delete': ({ id }) => promptLib.delete(id),
     'bots:list': () => bots.list(),
     'bots:create': (input) => bots.create(input),
     'bots:update': (input) => bots.update(input),
@@ -151,9 +158,39 @@ void app.whenReady().then(() => {
       changed();
     },
     'bots:open': ({ id, fresh }) => bots.open(id, fresh),
+    'bots:export': async ({ id }, e) => {
+      const b = bots.list().find((x) => x.id === id);
+      if (!b) throw new Error('Bot not found');
+      const file = { zer0bot: 'bot', version: 1, name: b.name, avatar: b.avatar, color: b.color, systemPrompt: b.systemPrompt, defaultModel: b.defaultModel };
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { defaultPath: `${b.name.replace(/[^\w\- ]+/g, '').trim() || 'bot'}.zer0bot-bot.json`, filters: [{ name: 'zer0bot bot', extensions: ['json'] }] };
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (res.canceled || !res.filePath) return { saved: false };
+      await writeFile(res.filePath, JSON.stringify(file, null, 2), 'utf8');
+      return { saved: true };
+    },
+    'bots:import': async (_input, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { title: 'Import a bot', filters: [{ name: 'zer0bot bot', extensions: ['json'] }], properties: ['openFile' as const] };
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      if (res.canceled || !res.filePaths[0]) return null;
+      let raw: unknown;
+      try {
+        raw = JSON.parse(await readFile(res.filePaths[0], 'utf8'));
+      } catch {
+        throw new Error("That file isn't valid JSON.");
+      }
+      if ((raw as { zer0bot?: unknown })?.zer0bot !== 'bot') throw new Error("That isn't a zer0bot bot file.");
+      const parsed = botInputSchema.safeParse(raw);
+      if (!parsed.success) throw new Error('The bot file is missing fields or has invalid values.');
+      const created = bots.create({ ...parsed.data, pinned: false });
+      changed();
+      return created;
+    },
     'conversations:messages': ({ conversationId }) => bots.messages(conversationId),
     'conversations:clear': ({ conversationId }) => bots.clear(conversationId),
     'conversations:get': ({ conversationId }) => bots.conversation(conversationId),
+    'conversations:messagesById': ({ conversationId, ids }) => bots.messagesByIds(conversationId, ids),
     'conversations:list': ({ botId }) => bots.conversations(botId),
     'conversations:rename': ({ conversationId, title }) => bots.renameConversation(conversationId, title),
     'conversations:pin': ({ conversationId, pinned }) => bots.pinConversation(conversationId, pinned),
@@ -249,13 +286,29 @@ void app.whenReady().then(() => {
       const streamId = crypto.randomUUID();
       changed();
       void prep
-        .run((onChunk) => runStream(providers, streamId, [{ providerId: prep.providerId, request: prep.request }], e.sender, onChunk, input.conversationId))
+        .run((onChunk) =>
+          runStream(providers, streamId, [{ providerId: prep.providerId, request: prep.request }], e.sender, { onChunk, conversationId: input.conversationId, messageId: prep.assistantMessageId }),
+        )
         .then((r) => {
           if (prep.bot) desktop.notifyReplyDone({ botName: prep.bot.name, botId: prep.bot.id, conversationId: input.conversationId, text: r.text, error: r.error });
         })
         .finally(changed);
       return { streamId, userMessageId: prep.userMessageId, assistantMessageId: prep.assistantMessageId, model: prep.model };
     },
+    'chat:compare': async (input, e) => {
+      const prep = await bots.prepareCompare(input);
+      changed();
+      const replies = prep.runs.map((r) => {
+        const streamId = crypto.randomUUID();
+        void r
+          .run((onChunk) => runStream(providers, streamId, [{ providerId: r.providerId, request: r.request }], e.sender, { onChunk, conversationId: input.conversationId, messageId: r.assistantMessageId }))
+          .finally(changed);
+        return { assistantMessageId: r.assistantMessageId, model: r.model, streamId };
+      });
+      return { userMessageId: prep.userMessageId, replies };
+    },
+    'compare:pick': ({ winner, contenders }) => void bots.recordPick(winner, contenders),
+    'compare:leaderboard': () => bots.leaderboard(),
   });
 
   const startHidden = process.argv.includes('--hidden') || desktopSettings.get('startMinimized');

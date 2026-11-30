@@ -36,6 +36,8 @@ export function buildMenu(actions: { newWindow: () => void; quickAsk: () => void
         { label: 'New Bot…', accelerator: 'CmdOrCtrl+Shift+B', click: () => command('newBot') },
         { label: 'Search Bots', accelerator: 'CmdOrCtrl+K', click: () => command('search') },
         { label: 'Choose Model', accelerator: 'CmdOrCtrl+/', click: () => command('modelPicker') },
+        { label: 'Compare Models', accelerator: 'CmdOrCtrl+Shift+C', click: () => command('compare') },
+        { label: 'Prompt Library', accelerator: 'CmdOrCtrl+Shift+P', click: () => command('prompts') },
         { type: 'separator' },
         { label: 'Quick Ask', click: actions.quickAsk },
         { label: 'Ask About Clipboard', click: actions.clipboard },

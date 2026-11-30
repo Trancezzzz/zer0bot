@@ -144,3 +144,24 @@ export const STARTER_BOTS: (BotInput & { builtin: true })[] = [
     systemPrompt: 'You are Translator. Translate faithfully and naturally, keep formatting, and note idioms or ambiguity briefly. If no target language is given, translate to English.',
   },
 ];
+
+export const promptInputSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  body: z.string().min(1).max(50_000),
+  tags: z.array(z.string().trim().min(1).max(32)).max(12).optional(),
+  favorite: z.boolean().optional(),
+});
+export type PromptInput = z.infer<typeof promptInputSchema>;
+export interface SavedPrompt {
+  id: string;
+  name: string;
+  body: string;
+  tags: string[];
+  favorite: boolean;
+  updatedAt: number;
+}
+
+/** `{{variable}}` names in a saved prompt, in order of first appearance. */
+const VARIABLE = /\{\{\s*([\w -]{1,40}?)\s*\}\}/g;
+export const promptVariables = (body: string) => [...new Set([...body.matchAll(VARIABLE)].map((m) => m[1]!))];
+export const fillPrompt = (body: string, values: Record<string, string>) => body.replace(VARIABLE, (_, k: string) => values[k] ?? '');

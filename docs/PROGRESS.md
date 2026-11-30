@@ -119,3 +119,20 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
   clears it.
 - Verified for real on an RTX 4050 laptop (opt-in e2e `ZER0BOT_E2E_LOCAL=1`): downloaded Qwen 2.5
   0.5B in-app (≈380 MB, checksum verified), loaded it on the GPU, and got a correct local answer.
+
+## Phase 6: Power features ✅ (2026-11-30)
+
+- Providers: Gemini, xAI, Mistral, Groq, DeepSeek, Together, Fireworks, Cohere, Perplexity (with
+  citations), OpenRouter (official OAuth PKCE sign-in), Azure OpenAI (endpoint + deployments).
+  Per-provider base-URL override and manual model list.
+- Compare mode (Ctrl+Shift+C, header button, `/compare`): 2–4 models answer side by side as sibling
+  replies, streaming independently with latency/tokens/cost; "Continue with this answer" switches
+  the branch; blind mode hides names until you pick; personal leaderboard.
+- Prompt library (Ctrl+Shift+P, `/prompt`): starters, search, tags, favourites, editor, `{{variable}}`
+  fill-in form with live preview.
+- Composer: slash commands (`/model`, `/compare`, `/prompt`, `/bot`, `/new`, `/export`, `/think`) and
+  `@Bot` mentions that answer one message as another bot, with keyboard-navigable suggestions.
+- Export a chat as Markdown; export/import bots as `.zer0bot-bot.json` files.
+- Think toggle and uploads were delivered in Phases 3–4.
+- Not yet: AWS Bedrock and Google Vertex AI (need their cloud credential flows); web Search toggle
+  arrives with the tool layer in Phase 7.

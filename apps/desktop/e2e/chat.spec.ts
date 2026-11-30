@@ -51,7 +51,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     // 3. Add the scripted server as a custom endpoint
     await win.getByRole('button', { name: 'Connect a model' }).click();
     await win.getByLabel('Name', { exact: true }).fill('Demo server');
-    await win.getByLabel('Base URL').fill(mock.url);
+    await win.getByLabel('Base URL', { exact: true }).fill(mock.url);
     await win.getByLabel(/Runs on this computer/).check();
     await win.getByRole('button', { name: 'Add endpoint' }).click();
     await expect(win.getByText('Demo server', { exact: true })).toBeVisible();
@@ -145,6 +145,46 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByText('Hello from Quick Ask')).toBeVisible();
     await expect(win.getByRole('button', { name: 'Edit bot' }).or(win.getByTitle('Edit bot'))).toContainText('zer0bot');
     await shot('14-quick-to-main');
+
+    // 10. Compare: two models answer side by side; continue with one of them.
+    await win.getByRole('button', { name: /Compare models/ }).click();
+    const picks = win.getByRole('group', { name: 'Models to compare' });
+    await picks.getByRole('button', { name: 'zer0-demo', exact: true }).click();
+    await picks.getByRole('button', { name: 'zer0-demo-2' }).click();
+    await win.getByPlaceholder('Ask 2 models at once…').fill('Which approach is faster?');
+    await win.getByPlaceholder('Ask 2 models at once…').press('Enter');
+    const columns = win.getByRole('button', { name: 'Continue with this answer' });
+    await expect(columns).toHaveCount(2);
+    await expect(columns.nth(0)).toBeEnabled({ timeout: 30_000 });
+    await expect(columns.nth(1)).toBeEnabled({ timeout: 30_000 });
+    await shot('15-compare');
+    await columns.nth(1).click();
+    await expect(win.getByRole('group', { name: 'Versions' }).last().getByText('2/2')).toBeVisible();
+
+    // 11. Slash commands → saved prompt with {{variables}} → fill-in → composer.
+    const box = win.getByRole('combobox');
+    await box.fill('/');
+    await expect(win.getByRole('listbox', { name: 'Suggestions' })).toBeVisible();
+    await shot('16-slash-commands');
+    await box.fill('/prompt summ');
+    await box.press('Enter');
+    await win.getByLabel('length').fill('3');
+    await win.getByLabel('audience').fill('busy executives');
+    await win.getByLabel('text').fill('Quarterly numbers went up.');
+    await shot('17-prompt-fill');
+    await win.getByRole('button', { name: 'Insert into message' }).click();
+    await expect(box).toHaveValue(/Summarise the following in 3 bullet points for busy executives/);
+
+    // 12. @mention: this one message is answered by the Coder bot.
+    await box.fill('@Cod');
+    await win.getByRole('option', { name: /Coder/ }).click();
+    await box.pressSequentially('review my loop');
+    await expect(win.getByText('This message goes to')).toBeVisible();
+    await box.press('Enter');
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    const mentioned = mock.requests.at(-1) as { messages: { role: string; content: unknown }[] };
+    expect(String(mentioned.messages[0]!.content)).toContain('You are Coder');
+    expect(JSON.stringify(mentioned.messages.at(-1))).toContain('review my loop');
   } finally {
     await app.close();
     await mock.close();

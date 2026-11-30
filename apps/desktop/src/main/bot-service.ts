@@ -33,7 +33,14 @@ export const preview = (parts: StoredPart[]) =>
     .slice(0, 140);
 
 export function createBotService(db: Db, providers: ProviderService, attachments: AttachmentStore) {
-  const streaming = new Set<string>(); // conversation ids with a reply in flight
+  /** Replies in flight per conversation (Compare runs several at once). */
+  const streaming = new Map<string, number>();
+  const begin = (id: string) => streaming.set(id, (streaming.get(id) ?? 0) + 1);
+  const end = (id: string) => {
+    const n = (streaming.get(id) ?? 1) - 1;
+    if (n > 0) streaming.set(id, n);
+    else streaming.delete(id);
+  };
 
   const getSetting = <T>(key: string): T | null =>
     (db.select().from(settings).where(eq(settings.key, key)).get()?.value as T | undefined) ?? null;
@@ -82,6 +89,100 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       if (first) return toModelRef(p.id, first.id);
     }
     throw new Error('No model available. Add an API key or start a local model in Settings → Providers.');
+  }
+
+  function requireIdle(conversationId: string) {
+    const conv = db.select().from(conversations).where(eq(conversations.id, conversationId)).get();
+    if (!conv) throw new Error('Conversation not found');
+    if (streaming.has(conv.id)) throw new Error('A reply is already in progress for this chat.');
+    return conv;
+  }
+
+  const botFor = (conv: typeof conversations.$inferSelect) =>
+    conv.personaId ? db.select().from(personas).where(eq(personas.id, conv.personaId)).get() : undefined;
+
+  function checkVision(providerId: string, modelId: string, atts?: AttachmentInput[]) {
+    if (atts?.some((a) => a.type === 'image') && lookupModel(providerId, modelId)?.capabilities.vision === false) {
+      throw new Error(`${modelId} can't see images. Pick a model with the vision (eye) badge, or remove the image.`);
+    }
+  }
+
+  const toUnified = (rows: (typeof messages.$inferSelect)[]): UnifiedMessage[] =>
+    rows
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({ role: m.role as UnifiedMessage['role'], content: attachments.resolve(m.content as StoredPart[]) }))
+      .filter((m) => m.content.length > 0);
+
+  function insertUser(conv: typeof conversations.$inferSelect, parentId: string | null, text: string | undefined, atts: AttachmentInput[] | undefined, at: number) {
+    if (parentId && !db.select({ id: messages.id }).from(messages).where(and(eq(messages.id, parentId), eq(messages.conversationId, conv.id))).get()) {
+      throw new Error('Parent message not found');
+    }
+    return db.insert(messages).values({ conversationId: conv.id, parentId, role: 'user', content: userParts(text, atts), createdAt: new Date(at) }).returning().get();
+  }
+
+  const insertAssistant = (conversationId: string, parentId: string, providerId: string, modelId: string, at: number) =>
+    db.insert(messages).values({ conversationId, parentId, role: 'assistant', content: [], providerId, modelId, createdAt: new Date(at) }).returning().get();
+
+  function touchConversation(conv: typeof conversations.$inferSelect, leafId: string, providerIds: string[], text?: string, atts?: AttachmentInput[]) {
+    const local = providerIds.every((p) => providers.isLocal(p));
+    db.update(conversations)
+      .set({
+        activeLeafId: leafId,
+        updatedAt: new Date(),
+        // Privacy rule: a chat that has used a cloud model is no longer "local only".
+        localOnly: local && (conv.localOnly || !conv.activeLeafId),
+        ...(!conv.activeLeafId && { title: (text?.trim() || atts?.[0]?.name || 'New chat').replace(/\s+/g, ' ').slice(0, 80) }),
+      })
+      .where(eq(conversations.id, conv.id))
+      .run();
+  }
+
+  /** Streams one reply into its placeholder message and records usage when done. */
+  function makeRun(conversationId: string, assistantId: string, providerId: string, modelId: string) {
+    return async (stream: (onChunk: (c: UnifiedChunk) => void) => Promise<void>) => {
+      const started = Date.now();
+      let text = '';
+      let reasoning = '';
+      const extra: StoredPart[] = [];
+      let finish = null as string | null;
+      let tokens = null as { in: number; out: number } | null;
+      try {
+        await stream((c) => {
+          if (c.type === 'text') text += c.delta;
+          else if (c.type === 'reasoning') reasoning += c.delta;
+          else if (c.type === 'tool_call') extra.push({ type: 'tool_call', id: c.id, name: c.name, arguments: c.arguments });
+          else if (c.type === 'citation') extra.push({ type: 'citation', url: c.url, title: c.title });
+          else if (c.type === 'notice') extra.push({ type: 'notice', message: c.message });
+          else if (c.type === 'error') extra.push({ type: 'error', message: c.message });
+          else if (c.type === 'usage') tokens = { in: c.inputTokens, out: c.outputTokens };
+          else if (c.type === 'finish') finish = c.reason;
+        });
+      } finally {
+        const content: StoredPart[] = [
+          ...(reasoning ? [{ type: 'reasoning' as const, text: reasoning }] : []),
+          ...(text ? [{ type: 'text' as const, text }] : []),
+          ...extra,
+        ];
+        db.update(messages).set({ content, finishReason: finish }).where(eq(messages.id, assistantId)).run();
+        if (tokens) {
+          db.insert(usage)
+            .values({
+              messageId: assistantId,
+              conversationId,
+              providerId,
+              modelId,
+              inputTokens: tokens.in,
+              outputTokens: tokens.out,
+              costUsd: costUsd(lookupModel(providerId, modelId), tokens.in, tokens.out),
+              latencyMs: Date.now() - started,
+            })
+            .run();
+        }
+        db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conversationId)).run();
+        end(conversationId);
+      }
+      return { text, finish, error: extra.find((p) => p.type === 'error')?.message ?? null };
+    };
   }
 
   /** User message parts: images saved to disk as refs, documents as text, then the typed text. */
@@ -177,6 +278,28 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       });
     },
 
+    /** Specific messages (e.g. all Compare replies, not just the shown branch). */
+    messagesByIds(conversationId: string, ids: string[]): StoredMessage[] {
+      const wanted = new Set(ids);
+      return service.messagesAll(conversationId).filter((m) => wanted.has(m.id));
+    },
+
+    messagesAll(conversationId: string): StoredMessage[] {
+      const rows = db.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(asc(messages.createdAt)).all();
+      const usageBy = new Map(rows.length ? db.select().from(usage).where(inArray(usage.messageId, rows.map((m) => m.id))).all().map((u) => [u.messageId, u]) : []);
+      const siblings = new Map<string | null, string[]>();
+      for (const m of rows) siblings.set(m.parentId, [...(siblings.get(m.parentId) ?? []), m.id]);
+      return rows.map((m) => {
+        const u = usageBy.get(m.id);
+        return {
+          id: m.id, parentId: m.parentId, role: m.role === 'system' ? 'user' : m.role, content: m.content as StoredPart[],
+          providerId: m.providerId, modelId: m.modelId, finishReason: m.finishReason, createdAt: m.createdAt.getTime(),
+          siblingIds: siblings.get(m.parentId) ?? [m.id],
+          ...(u && { usage: { inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUsd: u.costUsd, latencyMs: u.latencyMs } }),
+        };
+      });
+    },
+
     switchBranch(conversationId: string, messageId: string) {
       const target = db.select().from(messages).where(and(eq(messages.id, messageId), eq(messages.conversationId, conversationId))).get();
       if (!target) throw new Error('Message not found');
@@ -262,24 +385,16 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       parentId?: string | null;
       replyTo?: string;
       attachments?: AttachmentInput[];
+      asBot?: string;
     }) {
-      const conv = db.select().from(conversations).where(eq(conversations.id, input.conversationId)).get();
-      if (!conv) throw new Error('Conversation not found');
-      if (streaming.has(conv.id)) throw new Error('A reply is already in progress for this chat.');
-      const bot = conv.personaId ? db.select().from(personas).where(eq(personas.id, conv.personaId)).get() : undefined;
-      const ref = await resolveModel(input.model, bot?.defaultModel ?? null);
+      const conv = requireIdle(input.conversationId);
+      // @mention: this one message is answered by another bot (its prompt and default model).
+      const mentioned = input.asBot ? db.select().from(personas).where(eq(personas.id, input.asBot)).get() : undefined;
+      if (input.asBot && !mentioned) throw new Error('Mentioned bot not found');
+      const bot = mentioned ?? botFor(conv);
+      const ref = await resolveModel(mentioned?.defaultModel ?? input.model, bot?.defaultModel ?? null);
       const { providerId, modelId } = parseModelRef(ref)!;
-
-      const images = input.attachments?.filter((a) => a.type === 'image') ?? [];
-      if (images.length && lookupModel(providerId, modelId)?.capabilities.vision === false) {
-        throw new Error(`${modelId} can't see images. Pick a model with the vision (eye) badge, or remove the image.`);
-      }
-
-      const toUnified = (rows: (typeof messages.$inferSelect)[]): UnifiedMessage[] =>
-        rows
-          .filter((m) => m.role !== 'system')
-          .map((m) => ({ role: m.role as UnifiedMessage['role'], content: attachments.resolve(m.content as StoredPart[]) }))
-          .filter((m) => m.content.length > 0);
+      checkVision(providerId, modelId, input.attachments);
 
       const now = Date.now();
       let userMsg: typeof messages.$inferSelect;
@@ -288,93 +403,68 @@ export function createBotService(db: Db, providers: ProviderService, attachments
         if (!existing || existing.role !== 'user') throw new Error('Can only regenerate a reply to a user message');
         userMsg = existing;
       } else {
-        const parentId = input.parentId !== undefined ? input.parentId : conv.activeLeafId;
-        if (parentId && !db.select({ id: messages.id }).from(messages).where(and(eq(messages.id, parentId), eq(messages.conversationId, conv.id))).get()) {
-          throw new Error('Parent message not found');
-        }
-        userMsg = db
-          .insert(messages)
-          .values({ conversationId: conv.id, parentId, role: 'user', content: userParts(input.text, input.attachments), createdAt: new Date(now) })
-          .returning()
-          .get();
+        userMsg = insertUser(conv, input.parentId !== undefined ? input.parentId : conv.activeLeafId, input.text, input.attachments, now);
       }
       const history = toUnified(branch(userMsg.id));
-      const assistant = db
-        .insert(messages)
-        .values({ conversationId: conv.id, parentId: userMsg.id, role: 'assistant', content: [], providerId, modelId, createdAt: new Date(now + 1) })
-        .returning()
-        .get();
-      const local = providers.isLocal(providerId);
-      db.update(conversations)
-        .set({
-          activeLeafId: assistant.id,
-          updatedAt: new Date(),
-          // Privacy rule: a chat that has used a cloud model is no longer "local only".
-          localOnly: local && (conv.localOnly || !conv.activeLeafId),
-          ...(!conv.activeLeafId && { title: (input.text?.trim() || input.attachments?.[0]?.name || 'New chat').replace(/\s+/g, ' ').slice(0, 80) }),
-        })
-        .where(eq(conversations.id, conv.id))
-        .run();
-      streaming.add(conv.id);
-
-      const request = { model: modelId, system: bot?.systemPrompt || undefined, messages: history, reasoning: input.reasoning };
-
-      const run = async (stream: (onChunk: (c: UnifiedChunk) => void) => Promise<void>) => {
-        const started = Date.now();
-        let text = '';
-        let reasoning = '';
-        const extra: StoredPart[] = [];
-        let finish = null as string | null;
-        let tokens: { in: number; out: number } | null = null;
-        try {
-          await stream((c) => {
-            if (c.type === 'text') text += c.delta;
-            else if (c.type === 'reasoning') reasoning += c.delta;
-            else if (c.type === 'tool_call') extra.push({ type: 'tool_call', id: c.id, name: c.name, arguments: c.arguments });
-            else if (c.type === 'citation') extra.push({ type: 'citation', url: c.url, title: c.title });
-            else if (c.type === 'notice') extra.push({ type: 'notice', message: c.message });
-            else if (c.type === 'error') extra.push({ type: 'error', message: c.message });
-            else if (c.type === 'usage') tokens = { in: c.inputTokens, out: c.outputTokens };
-            else if (c.type === 'finish') finish = c.reason;
-          });
-        } finally {
-          const content: StoredPart[] = [
-            ...(reasoning ? [{ type: 'reasoning' as const, text: reasoning }] : []),
-            ...(text ? [{ type: 'text' as const, text }] : []),
-            ...extra,
-          ];
-          db.update(messages).set({ content, finishReason: finish }).where(eq(messages.id, assistant.id)).run();
-          const t = tokens as { in: number; out: number } | null;
-          if (t) {
-            db.insert(usage)
-              .values({
-                messageId: assistant.id,
-                conversationId: conv.id,
-                providerId,
-                modelId,
-                inputTokens: t.in,
-                outputTokens: t.out,
-                costUsd: costUsd(lookupModel(providerId, modelId), t.in, t.out),
-                latencyMs: Date.now() - started,
-              })
-              .run();
-          }
-          db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conv.id)).run();
-          streaming.delete(conv.id);
-        }
-        return { text, finish, error: extra.find((p) => p.type === 'error')?.message ?? null };
-      };
+      const assistant = insertAssistant(conv.id, userMsg.id, providerId, modelId, now + 1);
+      touchConversation(conv, assistant.id, [providerId], input.text, input.attachments);
+      begin(conv.id);
 
       return {
         userMessageId: userMsg.id,
         assistantMessageId: assistant.id,
         model: ref,
         providerId,
-        request,
-        run,
+        request: { model: modelId, system: bot?.systemPrompt || undefined, messages: history, reasoning: input.reasoning },
+        run: makeRun(conv.id, assistant.id, providerId, modelId),
         bot: bot ? { id: bot.id, name: bot.name } : null,
       };
     },
+
+    /**
+     * Compare mode: one user message, then one reply per model as siblings, all streaming at
+     * once. "Continue with this answer" is just switching the branch to the chosen reply.
+     */
+    async prepareCompare(input: { conversationId: string; text?: string; models: string[]; reasoning?: boolean; attachments?: AttachmentInput[] }) {
+      const conv = requireIdle(input.conversationId);
+      const bot = botFor(conv);
+      const configured = new Set(providers.configured().map((p) => p.id));
+      const targets = input.models.map((ref) => {
+        const parsed = parseModelRef(ref);
+        if (!parsed || !configured.has(parsed.providerId)) throw new Error(ref + " isn't connected");
+        checkVision(parsed.providerId, parsed.modelId, input.attachments);
+        return { ref, ...parsed };
+      });
+      const now = Date.now();
+      const userMsg = insertUser(conv, conv.activeLeafId, input.text, input.attachments, now);
+      const history = toUnified(branch(userMsg.id));
+      const runs = targets.map((t, i) => {
+        const assistant = insertAssistant(conv.id, userMsg.id, t.providerId, t.modelId, now + 1 + i);
+        begin(conv.id);
+        return {
+          assistantMessageId: assistant.id,
+          model: t.ref,
+          providerId: t.providerId,
+          request: { model: t.modelId, system: bot?.systemPrompt || undefined, messages: history, reasoning: input.reasoning },
+          run: makeRun(conv.id, assistant.id, t.providerId, t.modelId),
+        };
+      });
+      touchConversation(conv, runs[0]!.assistantMessageId, targets.map((t) => t.providerId), input.text, input.attachments);
+      return { userMessageId: userMsg.id, runs, bot: bot ? { id: bot.id, name: bot.name } : null };
+    },
+
+    /** Personal leaderboard from blind compares. */
+    recordPick(winner: string, contenders: string[]) {
+      const board = getSetting<Record<string, { wins: number; rounds: number }>>('leaderboard') ?? {};
+      for (const ref of new Set([winner, ...contenders])) {
+        const e = (board[ref] ??= { wins: 0, rounds: 0 });
+        e.rounds += 1;
+        if (ref === winner) e.wins += 1;
+      }
+      db.insert(settings).values({ key: 'leaderboard', value: board }).onConflictDoUpdate({ target: settings.key, set: { value: board } }).run();
+      return board;
+    },
+    leaderboard: () => getSetting<Record<string, { wins: number; rounds: number }>>('leaderboard') ?? {},
   };
   return service;
 }

@@ -39,11 +39,12 @@ export interface LiveReply {
   extra: StoredPart[];
 }
 
-/** Messages for a conversation plus the in-flight reply, merged from 'chat:chunks'. */
+/** Messages for a conversation plus in-flight replies (keyed by message id), merged from 'chat:chunks'. */
 export function useConversation(conversationId: string | null) {
   const [messages, setMessages] = useState<StoredMessage[]>([]);
-  const [live, setLive] = useState<LiveReply | null>(null);
+  const [liveById, setLiveById] = useState<Record<string, LiveReply>>({});
   const [info, setInfo] = useState<ConversationSummary | null>(null);
+  const pending = useRef(new Set<string>());
 
   const reload = useCallback(async () => {
     if (!conversationId) return setMessages([]);
@@ -56,23 +57,36 @@ export function useConversation(conversationId: string | null) {
   }, [conversationId]);
 
   useEffect(() => {
-    setLive(null);
+    setLiveById({});
+    pending.current.clear();
     void reload();
   }, [reload]);
 
-  useEvent('chat:chunks', ({ conversationId: id, chunks, done }) => {
+  useEvent('chat:chunks', ({ conversationId: id, messageId, streamId, chunks, done }) => {
     if (id !== conversationId) return;
-    setLive((prev) => {
+    const key = messageId ?? streamId;
+    pending.current.add(key);
+    setLiveById((all) => {
+      const prev = all[key];
       const next: LiveReply = prev ? { ...prev, extra: [...prev.extra] } : { text: '', reasoning: '', extra: [] };
       for (const c of chunks) {
         if (c.type === 'text') next.text += c.delta;
         else if (c.type === 'reasoning') next.reasoning += c.delta;
         else if (c.type === 'notice' || c.type === 'error') next.extra.push({ type: c.type, message: c.message });
       }
-      return next;
+      return { ...all, [key]: next };
     });
-    if (done) void reload().then(() => setLive(null));
+    if (done) {
+      pending.current.delete(key);
+      // Keep showing live text until the saved version has been reloaded.
+      void reload().then(() =>
+        setLiveById((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== key))),
+      );
+    }
   });
 
-  return { messages, live, info, reload, setLive };
+  const last = messages.at(-1);
+  // The single-chat view shows the reply streaming into the newest message.
+  const live = (last && liveById[last.id]) ?? Object.values(liveById)[0] ?? null;
+  return { messages, live, liveById, info, reload };
 }

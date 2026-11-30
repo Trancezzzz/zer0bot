@@ -10,7 +10,7 @@ describe('OAuth PKCE', () => {
   });
 
   it('receives the code on the loopback callback and exchanges it', async () => {
-    let seen: { challenge: string; verifier?: string } = { challenge: '' };
+    const seen: { challenge: string; verifier?: string } = { challenge: '' };
     const provider: OAuthProvider = {
       id: 'test',
       authorizeUrl: (cb, challenge, state) => ((seen.challenge = challenge), `${cb}?code=abc&state=${state}`),

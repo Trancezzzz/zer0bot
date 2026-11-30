@@ -63,3 +63,12 @@
     image was attached so it can say it can't see it.
 34. **node-llama-cpp is external to the main bundle** (native binaries + dynamic loading).
 35. **The real-model e2e is opt-in** (~400 MB download); the default suite stays offline and fast.
+36. **Compare replies are sibling branches.** No separate data model: Compare inserts one user
+    message and N assistant siblings; "Continue with this answer" is a branch switch, so history,
+    regenerate and export all keep working.
+37. **OAuth via loopback, PKCE only, official flows only.** `OAuthProvider` is pluggable; OpenRouter
+    is the first. A random `state` is checked on the callback.
+38. **Bedrock and Vertex are deferred** rather than half-done: both need cloud-specific credential
+    chains (SigV4 / Google ADC), not just an API key.
+39. **`@Bot` mentions borrow the bot's instructions and default model for one message**; the
+    conversation stays with the current bot.

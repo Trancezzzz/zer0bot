@@ -1,10 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
-  ArrowUp, Brain, Check, ChevronLeft, ChevronRight, Copy, House, Info, Paperclip, PanelLeft, Pencil, RefreshCw, Square, SquarePen, TriangleAlert, Upload, X,
+  Brain, Check, ChevronLeft, ChevronRight, Columns2, Copy, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
 } from 'lucide-react';
-import { suggestionsFor, type BotSummary, type ModelGroup, type StoredMessage, type StoredPart } from '@zer0bot/core';
+import { promptVariables, suggestionsFor, type BotSummary, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
 import { api, useConversation, type LiveReply } from './api';
-import { AttachmentTray, filesFrom, MessageAttachments, useAttachments, type Attachments } from './Attachments';
+import { filesFrom, MessageAttachments, useAttachments } from './Attachments';
+import { CompareBar, CompareView, type CompareRun } from './Compare';
+import { Composer } from './Composer';
+import { PromptFill } from './PromptLibrary';
 import { BotAvatar } from './BotAvatar';
 import { HistoryMenu } from './HistoryMenu';
 import { Markdown } from './Markdown';
@@ -36,6 +39,10 @@ export function ChatPane(props: {
   sidebarOpen: boolean;
   modelPickerSignal: number;
   prefill: { text: string; n: number } | null;
+  bots: BotSummary[];
+  prompts: SavedPrompt[];
+  compareSignal: number;
+  onSelectBot: (id: string) => void;
   onToggleSidebar: () => void;
   onEditBot: () => void;
   onNewChat: () => void;
@@ -44,7 +51,7 @@ export function ChatPane(props: {
   onOpenSettings: () => void;
 }) {
   const { bot, conversationId, models } = props;
-  const { messages, live, info, reload } = useConversation(conversationId);
+  const { messages, live, liveById, info, reload } = useConversation(conversationId);
   const [error, setError] = useState<string | null>(null);
   const [model, setModel] = useState('');
   const [think, setThink] = useState(false);
@@ -52,6 +59,24 @@ export function ChatPane(props: {
   const [dragging, setDragging] = useState(false);
   const attachments = useAttachments();
   const scroller = useRef<HTMLDivElement>(null);
+  const [compareOn, setCompareOn] = useState(false);
+  const [compareSel, setCompareSel] = useState<string[]>([]);
+  const [blind, setBlind] = useState(false);
+  const [compareRun, setCompareRun] = useState<CompareRun | null>(null);
+  const [filling, setFilling] = useState<SavedPrompt | null>(null);
+  const [prefill, setPrefill] = useState(props.prefill);
+  const [seenCompareSignal, setSeenCompareSignal] = useState(props.compareSignal);
+  const [pickerSignal, setPickerSignal] = useState(0);
+  if (props.compareSignal !== seenCompareSignal) {
+    setSeenCompareSignal(props.compareSignal);
+    setCompareOn((on) => !on);
+  }
+  if (props.prefill && props.prefill.n !== prefill?.n && (prefill?.n ?? 0) < props.prefill.n) setPrefill(props.prefill);
+  const insert = (text: string) => setPrefill((p) => ({ text, n: Math.max(p?.n ?? 0, props.prefill?.n ?? 0) + 1 }));
+  const modelName = (ref: string) => {
+    const [pid, ...rest] = ref.split('/');
+    return models.find((g) => g.providerId === pid)?.models.find((m) => m.id === rest.join('/'))?.displayName ?? ref;
+  };
 
   const available = models.flatMap((g) => g.models.map((m) => ({ ref: `${g.providerId}/${m.id}`, m })));
   const fallbackRef = (bot.defaultModel && available.some((a) => a.ref === bot.defaultModel) ? bot.defaultModel : available[0]?.ref) ?? '';
@@ -64,9 +89,27 @@ export function ChatPane(props: {
     if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 240) el.scrollTop = el.scrollHeight;
   });
 
-  async function send(input: { text?: string; parentId?: string | null; replyTo?: string }, withAttachments = false) {
+  async function send(input: { text?: string; parentId?: string | null; replyTo?: string; asBot?: string }, withAttachments = false) {
     if (!conversationId) return;
     setError(null);
+    if (compareOn && withAttachments && !input.asBot) {
+      if (compareSel.length < 2) return setError('Pick at least two models to compare.');
+      try {
+        const res = await api.invoke('chat:compare', {
+          conversationId,
+          text: input.text,
+          models: compareSel,
+          reasoning: think || undefined,
+          ...(attachments.items.length && { attachments: attachments.payload() }),
+        });
+        attachments.clear();
+        setCompareRun({ conversationId, userMessageId: res.userMessageId, prompt: input.text ?? 'Attachment', blind, replies: res.replies });
+        await reload();
+      } catch (err) {
+        setError(cleanError(err));
+      }
+      return;
+    }
     try {
       await api.invoke('chat:send', {
         conversationId,
@@ -87,6 +130,20 @@ export function ChatPane(props: {
     await api.invoke('conversations:switchBranch', { conversationId, messageId });
     await reload();
   };
+
+  function exportChat() {
+    const md = [
+      `# ${info?.title ?? bot.name}`,
+      '',
+      ...messages.flatMap((m) => {
+        const who = m.role === 'user' ? 'You' : `${bot.name}${m.modelId ? ` (${m.modelId})` : ''}`;
+        const files = m.content.flatMap((p) => (p.type === 'file' || p.type === 'image_ref' ? [`> Attached: ${p.name}`] : []));
+        return [`**${who}:**`, '', ...files, textOf(m.content), ''];
+      }),
+    ].join('\n');
+    const name = (info?.title ?? bot.name).replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'chat';
+    void api.invoke('files:saveText', { defaultName: `${name}.md`, content: md });
+  }
 
   // Stopping by conversation id also works for replies started before this pane mounted.
   const stop = () => conversationId && void api.invoke('chat:stop', { streamId: conversationId });
@@ -137,6 +194,9 @@ export function ChatPane(props: {
           )}
         </button>
         <span className="flex-1" />
+        <HeaderButton label={compareOn ? 'Leave compare mode (Ctrl+Shift+C)' : 'Compare models (Ctrl+Shift+C)'} onClick={() => setCompareOn((on) => !on)} pressed={compareOn}>
+          <Columns2 size={16} />
+        </HeaderButton>
         <HistoryMenu botId={bot.id} currentId={conversationId} onOpen={props.onOpenConversation} onCurrentDeleted={props.onCurrentDeleted} />
         <HeaderButton label="New chat (Ctrl+N)" onClick={props.onNewChat}>
           <SquarePen size={16} />
@@ -144,7 +204,19 @@ export function ChatPane(props: {
       </header>
 
       <div ref={scroller} className="z-scroll relative min-h-0 flex-1 overflow-y-auto pt-12" aria-busy={busy}>
-        {messages.length === 0 && !live ? (
+        {compareRun ? (
+          <CompareView
+            run={compareRun}
+            liveById={liveById}
+            modelName={modelName}
+            onClose={() => setCompareRun(null)}
+            onContinue={(id) => {
+              setCompareRun(null);
+              setCompareOn(false);
+              void switchTo(id);
+            }}
+          />
+        ) : messages.length === 0 && !live ? (
           <EmptyState bot={bot} onPick={(text) => void send({ text })} disabled={!active} />
         ) : (
           <ol className="mx-auto flex max-w-3xl flex-col gap-4 px-6 py-8" aria-live="polite">
@@ -203,17 +275,30 @@ export function ChatPane(props: {
             </button>
           </div>
         ) : (
+          <>
+          {compareOn && <CompareBar models={models} selected={compareSel} onChange={setCompareSel} blind={blind} onBlind={setBlind} onClose={() => setCompareOn(false)} />}
           <Composer
             placeholder={`Message ${bot.name}`}
             busy={busy}
             attachments={attachments}
-            prefill={props.prefill}
-            onSend={(text) => void send({ text: text || undefined }, true)}
+            prefill={prefill}
+            bots={props.bots}
+            prompts={props.prompts}
+            compareCount={compareOn ? compareSel.length : 0}
+            actions={{
+              openModelPicker: () => setPickerSignal((n) => n + 1),
+              toggleCompare: () => setCompareOn((on) => !on),
+              newChat: props.onNewChat,
+              exportChat,
+              usePrompt: (p) => (promptVariables(p.body).length ? setFilling(p) : insert(p.body)),
+              switchBot: props.onSelectBot,
+              toggleThink: () => setThink((t) => !t),
+            }}
+            onSend={(text, opts) => void send({ text: text || undefined, asBot: opts.asBot }, true)}
             onStop={stop}
-            picker={<ModelPicker models={models} value={activeRef} onChange={setModel} openSignal={props.modelPickerSignal} />}
+            picker={<ModelPicker models={models} value={activeRef} onChange={setModel} openSignal={props.modelPickerSignal + pickerSignal} />}
             canThink={active?.reasoning ?? false}
             think={think}
-            onThink={() => setThink((t) => !t)}
             onEditLast={() => {
               const lastUser = [...messages].reverse().find((m) => m.role === 'user');
               if (lastUser && !busy) setEditingId(lastUser.id);
@@ -221,8 +306,20 @@ export function ChatPane(props: {
             used={used}
             contextWindow={active?.contextWindow}
           />
+          </>
         )}
       </div>
+
+      {filling && (
+        <PromptFill
+          prompt={filling}
+          onClose={() => setFilling(null)}
+          onUse={(text) => {
+            setFilling(null);
+            insert(text);
+          }}
+        />
+      )}
 
       {dragging && (
         <div className="z-fade-in pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-accent/60 bg-surface/80 backdrop-blur-md">
@@ -235,14 +332,15 @@ export function ChatPane(props: {
   );
 }
 
-function HeaderButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function HeaderButton({ label, onClick, children, pressed }: { label: string; onClick: () => void; children: React.ReactNode; pressed?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
+      aria-pressed={pressed}
       title={label}
-      className="no-drag inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-surface-2 hover:text-fg"
+      className={`no-drag inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface-2 hover:text-fg ${pressed ? 'bg-accent/15 text-accent' : 'text-muted'}`}
     >
       {children}
     </button>
@@ -463,165 +561,6 @@ function AssistantMessage(props: { message: StoredMessage; live: LiveReply | nul
           </span>
         </div>
       )}
-    </div>
-  );
-}
-
-function Composer(props: {
-  placeholder: string;
-  busy: boolean;
-  attachments: Attachments;
-  prefill: { text: string; n: number } | null;
-  onSend: (text: string) => void;
-  onStop: () => void;
-  picker: React.ReactNode;
-  canThink: boolean;
-  think: boolean;
-  onThink: () => void;
-  onEditLast: () => void;
-  used: number;
-  contextWindow?: number;
-}) {
-  const [text, setText] = useState('');
-  const [seenPrefill, setSeenPrefill] = useState(props.prefill?.n ?? 0);
-  const ta = useRef<HTMLTextAreaElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const { busy, onStop, attachments: a } = props;
-
-  // Deep links and "Open in full window" prefill the composer (never auto-send).
-  if (props.prefill && props.prefill.n !== seenPrefill) {
-    setSeenPrefill(props.prefill.n);
-    setText(props.prefill.text);
-  }
-
-  useLayoutEffect(() => {
-    const el = ta.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
-  }, [text]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && busy && onStop();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, onStop]);
-
-  const canSend = (text.trim() || a.items.length) && !a.busy && !busy;
-  const submit = () => {
-    if (!canSend) return;
-    props.onSend(text);
-    setText('');
-  };
-
-  const total = props.used + Math.ceil(text.length / 4);
-  const ratio = props.contextWindow ? total / props.contextWindow : 0;
-
-  return (
-    <div className="z-composer rounded-[26px] border border-border bg-surface-2/90 p-2 backdrop-blur-xl transition-all duration-200 focus-within:border-accent/40">
-      <AttachmentTray a={a} />
-      <label htmlFor="composer" className="sr-only">
-        {props.placeholder}
-      </label>
-      <textarea
-        id="composer"
-        ref={ta}
-        rows={1}
-        value={text}
-        autoFocus
-        onChange={(e) => setText(e.target.value)}
-        onPaste={(e) => {
-          const files = filesFrom(e.clipboardData);
-          if (files.length) {
-            e.preventDefault();
-            void a.add(files);
-          }
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            submit();
-          } else if (e.key === 'ArrowUp' && !text) {
-            e.preventDefault();
-            props.onEditLast();
-          }
-        }}
-        placeholder={props.placeholder}
-        className="block max-h-60 w-full resize-none bg-transparent px-3 py-2 text-[15px] outline-none placeholder:text-muted"
-      />
-      <div className="flex items-center gap-1 px-1">
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          hidden
-          aria-hidden="true"
-          tabIndex={-1}
-          onChange={(e) => {
-            void a.add(Array.from(e.target.files ?? []));
-            e.target.value = '';
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => fileInput.current?.click()}
-          aria-label="Attach files"
-          title="Attach files (or drop / paste them)"
-          className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-border hover:text-fg"
-        >
-          <Paperclip size={15} />
-        </button>
-        {props.picker}
-        {props.canThink && (
-          <button
-            type="button"
-            onClick={props.onThink}
-            aria-pressed={props.think}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-all duration-200 ${
-              props.think ? 'bg-accent/15 text-accent shadow-[0_0_0_1px_color-mix(in_oklab,var(--z-accent)_35%,transparent)]' : 'text-muted hover:bg-border hover:text-fg'
-            }`}
-          >
-            <Brain size={13} aria-hidden="true" /> Think
-          </button>
-        )}
-        <span className="flex-1" />
-        {props.contextWindow && (
-          <span
-            className={`mr-2 flex items-center gap-1.5 text-[11px] ${ratio >= 0.8 ? 'text-amber-400' : 'text-muted'}`}
-            title={`≈${total.toLocaleString()} of ${props.contextWindow.toLocaleString()} tokens${ratio >= 0.8 ? ' (nearly full: start a new chat soon)' : ''}`}
-          >
-            {ratio >= 0.8 && <TriangleAlert size={12} aria-hidden="true" />}
-            <span
-              role="meter"
-              aria-label="Context window used"
-              aria-valuemin={0}
-              aria-valuemax={props.contextWindow}
-              aria-valuenow={total}
-              className="block h-1 w-14 overflow-hidden rounded-full bg-border"
-            >
-              <span
-                className={`block h-full rounded-full transition-[width] duration-300 ${ratio >= 0.8 ? 'bg-amber-400' : 'bg-accent/70'}`}
-                style={{ width: `${Math.min(100, Math.max(2, ratio * 100))}%` }}
-              />
-            </span>
-          </span>
-        )}
-        {props.busy ? (
-          <button type="button" onClick={props.onStop} aria-label="Stop (Esc)" className="z-press flex h-9 w-9 items-center justify-center rounded-full bg-fg text-bg">
-            <Square size={12} fill="currentColor" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={submit}
-            disabled={!canSend}
-            aria-label="Send"
-            className="z-press flex h-9 w-9 items-center justify-center rounded-full bg-accent text-[#0A0A0B] shadow-[0_0_20px_-4px_var(--z-accent)] transition-all duration-200 disabled:bg-border disabled:text-muted disabled:shadow-none"
-          >
-            <ArrowUp size={18} strokeWidth={2.5} />
-          </button>
-        )}
-      </div>
     </div>
   );
 }

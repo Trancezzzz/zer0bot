@@ -5,10 +5,12 @@ import type { ProviderService } from './providers-service';
 import { StreamBatcher } from './stream-batcher';
 
 const active = new Map<string, AbortController>();
+const byConversation = new Map<string, AbortController[]>();
 
 /** Stops by stream id or by conversation id. */
 export function stopStream(id: string): void {
   active.get(id)?.abort();
+  for (const c of byConversation.get(id) ?? []) c.abort();
 }
 
 export interface StreamTarget {
@@ -25,14 +27,15 @@ export async function runStream(
   streamId: string,
   targets: StreamTarget[],
   sender: WebContents | null,
-  onChunk?: (c: UnifiedChunk) => void,
-  conversationId?: string,
+  opts: { onChunk?: (c: UnifiedChunk) => void; conversationId?: string; messageId?: string } = {},
 ): Promise<void> {
+  const { onChunk, conversationId, messageId } = opts;
   const ctrl = new AbortController();
   active.set(streamId, ctrl);
-  if (conversationId) active.set(conversationId, ctrl);
+  // Stop-by-conversation aborts every reply in it (Compare runs several).
+  if (conversationId) byConversation.set(conversationId, [...(byConversation.get(conversationId) ?? []), ctrl]);
   const batcher = new StreamBatcher((chunks, done) => {
-    if (sender && !sender.isDestroyed()) sender.send('chat:chunks', { streamId, conversationId, chunks, done });
+    if (sender && !sender.isDestroyed()) sender.send('chat:chunks', { streamId, conversationId, messageId, chunks, done });
   });
   try {
     const attempts: Attempt[] = targets.map((t) => {
@@ -50,7 +53,11 @@ export async function runStream(
     batcher.push({ type: 'finish', reason: 'error' });
   } finally {
     active.delete(streamId);
-    if (conversationId) active.delete(conversationId);
+    if (conversationId) {
+      const rest = (byConversation.get(conversationId) ?? []).filter((c) => c !== ctrl);
+      if (rest.length) byConversation.set(conversationId, rest);
+      else byConversation.delete(conversationId);
+    }
     batcher.flush(true);
   }
 }

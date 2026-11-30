@@ -34,7 +34,7 @@ function setup() {
 
 async function send(ctx: ReturnType<typeof setup>, conversationId: string, text?: string, extra: { parentId?: string | null; replyTo?: string } = {}) {
   const prep = await ctx.bots.prepareSend({ conversationId, text, ...extra });
-  await prep.run((onChunk) => runStream(ctx.providers, 's', [{ providerId: prep.providerId, request: prep.request }], null, onChunk));
+  await prep.run((onChunk) => runStream(ctx.providers, 's', [{ providerId: prep.providerId, request: prep.request }], null, { onChunk }));
   return prep;
 }
 
@@ -107,6 +107,24 @@ describe('bot service', () => {
     expect(msgs[3]!.siblingIds.indexOf(msgs[3]!.id)).toBe(1);
 
     expect(ctx.bots.conversations(bot.id)).toEqual([expect.objectContaining({ id: conversationId, title: 'q1', localOnly: true })]);
+  });
+
+  it('compares models as parallel sibling replies and keeps a leaderboard', async () => {
+    const ctx = setup();
+    const bot = ctx.bots.list()[0]!;
+    const { conversationId } = ctx.bots.open(bot.id);
+    const prep = await ctx.bots.prepareCompare({ conversationId, text: 'which is best?', models: ['ollama/tiny', 'ollama/tiny'] });
+    expect(ctx.bots.isStreaming(conversationId)).toBe(true);
+    await expect(ctx.bots.prepareSend({ conversationId, text: 'too soon' })).rejects.toThrow(/in progress/);
+    await Promise.all(prep.runs.map((r) => r.run((onChunk) => runStream(ctx.providers, r.assistantMessageId, [{ providerId: r.providerId, request: r.request }], null, { onChunk }))));
+    expect(ctx.bots.isStreaming(conversationId)).toBe(false);
+    const msgs = ctx.bots.messages(conversationId);
+    expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(msgs[1]!.siblingIds).toEqual(prep.runs.map((r) => r.assistantMessageId));
+    ctx.bots.switchBranch(conversationId, prep.runs[1]!.assistantMessageId);
+    expect(ctx.bots.messages(conversationId)[1]!.id).toBe(prep.runs[1]!.assistantMessageId);
+    await expect(ctx.bots.prepareCompare({ conversationId, text: 'x', models: ['ollama/tiny', 'nope/model'] })).rejects.toThrow(/isn't connected/);
+    expect(ctx.bots.recordPick('ollama/tiny', ['openai/gpt-5'])).toEqual({ 'ollama/tiny': { wins: 1, rounds: 1 }, 'openai/gpt-5': { wins: 0, rounds: 1 } });
   });
 
   it('strips markdown from sidebar previews', () => {

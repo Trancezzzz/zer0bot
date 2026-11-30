@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BOT_COLORS, type BotSummary, type ModelGroup } from '@zer0bot/core';
-import { Circle } from 'lucide-react';
+import { Circle, Download, Upload } from 'lucide-react';
 import { api } from './api';
 import { BOT_ICONS } from './botIcons';
 import { BotAvatar } from './BotAvatar';
@@ -135,6 +135,24 @@ export function BotEditor({
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
         <div className="flex items-center gap-2 pt-2">
+          {bot ? (
+            <button type="button" onClick={() => void api.invoke('bots:export', { id: bot.id })} className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg">
+              <Download size={14} aria-hidden="true" /> Export
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                void api.invoke('bots:import').then(
+                  (r) => r && onSaved(r.id),
+                  (err: unknown) => setError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err)),
+                )
+              }
+              className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+            >
+              <Upload size={14} aria-hidden="true" /> Import a bot file…
+            </button>
+          )}
           {bot && canDelete && (
             <button type="button" onClick={() => void remove()} className="rounded-full px-3 py-2 text-sm text-red-400 hover:bg-red-500/10">
               {confirmDelete ? 'Click again to delete bot and its chats' : 'Delete bot'}

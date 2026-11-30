@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { attachmentInputSchema, botInputSchema, modelRefSchema, type BotSummary, type ConversationSummary, type DesktopSettings, type ModelGroup, type StoredMessage } from './bots';
+import { attachmentInputSchema, botInputSchema, promptInputSchema, type SavedPrompt, modelRefSchema, type BotSummary, type ConversationSummary, type DesktopSettings, type ModelGroup, type StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -57,15 +57,39 @@ export const ipcContract = {
   /** `streamId` may also be a conversation id. */
   'chat:stop': { input: z.object({ streamId: z.string().max(64) }), output: z.void() },
 
+  /** Compare mode: one prompt → 2–4 models answering side by side (as sibling replies). */
+  'chat:compare': {
+    input: z.object({
+      conversationId: id,
+      text: z.string().min(1).max(200_000).optional(),
+      models: z.array(modelRefSchema).min(2).max(4),
+      reasoning: z.boolean().optional(),
+      attachments: z.array(attachmentInputSchema).max(10).optional(),
+    }),
+    output: z.object({ userMessageId: z.string(), replies: z.array(z.object({ assistantMessageId: z.string(), model: z.string(), streamId: z.string() })) }),
+  },
+  'compare:pick': { input: z.object({ winner: modelRefSchema, contenders: z.array(modelRefSchema).max(4) }), output: z.void() },
+  'compare:leaderboard': { input: z.void(), output: out<Record<string, { wins: number; rounds: number }>>() },
+
+  'prompts:list': { input: z.void(), output: out<SavedPrompt[]>() },
+  'prompts:create': { input: promptInputSchema, output: z.object({ id: z.string() }) },
+  'prompts:update': { input: promptInputSchema.partial().extend({ id }), output: z.void() },
+  'prompts:delete': { input: z.object({ id }), output: z.void() },
+
   'bots:list': { input: z.void(), output: out<BotSummary[]>() },
   'bots:create': { input: botInputSchema, output: z.object({ id: z.string() }) },
   'bots:update': { input: botInputSchema.partial().extend({ id }), output: z.void() },
   'bots:delete': { input: z.object({ id }), output: z.void() },
+  /** Saves a bot as a shareable .zer0bot-bot.json file (no chats, no keys). */
+  'bots:export': { input: z.object({ id }), output: z.object({ saved: z.boolean() }) },
+  /** Picks a bot file, validates it and adds the bot. */
+  'bots:import': { input: z.void(), output: z.object({ id: z.string() }).nullable() },
   /** Opens the bot's latest conversation, creating one if needed. */
   'bots:open': { input: z.object({ id, fresh: z.boolean().optional() }), output: z.object({ conversationId: z.string() }) },
 
   'conversations:messages': { input: z.object({ conversationId: id }), output: out<StoredMessage[]>() },
   'conversations:clear': { input: z.object({ conversationId: id }), output: z.void() },
+  'conversations:messagesById': { input: z.object({ conversationId: id, ids: z.array(id).max(8) }), output: out<StoredMessage[]>() },
   'conversations:get': { input: z.object({ conversationId: id }), output: out<ConversationSummary | null>() },
   'conversations:list': { input: z.object({ botId: id }), output: out<ConversationSummary[]>() },
   'conversations:rename': { input: z.object({ conversationId: id, title: z.string().trim().min(1).max(120) }), output: z.void() },
@@ -155,6 +179,8 @@ export const ipcContract = {
         /** Regenerate: reply again to this existing user message. */
         replyTo: id.optional(),
         attachments: z.array(attachmentInputSchema).max(10).optional(),
+        /** @mention: answer this one message as another bot (its instructions and model). */
+        asBot: id.optional(),
       })
       .refine((v) => v.text !== undefined || v.replyTo !== undefined, 'text or replyTo is required'),
     output: z.object({ streamId: z.string(), userMessageId: z.string(), assistantMessageId: z.string(), model: z.string() }),
@@ -170,7 +196,7 @@ export const IPC_CHANNELS = Object.keys(ipcContract) as IpcChannel[];
 
 /** Events pushed from main to renderer. */
 export interface IpcEvents {
-  'chat:chunks': { streamId: string; conversationId?: string; chunks: UnifiedChunk[]; done: boolean };
+  'chat:chunks': { streamId: string; conversationId?: string; messageId?: string; chunks: UnifiedChunk[]; done: boolean };
   /** Something changed in bots/conversations; refetch lists. */
   'data:changed': { scope: 'bots' | 'providers' };
   'menu:command': { command: MenuCommand };
@@ -183,7 +209,7 @@ export interface IpcEvents {
   'engine:changed': LocalStatus;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
-export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker';
+export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts';
 export type IpcEvent = keyof IpcEvents;
 export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress'];
 

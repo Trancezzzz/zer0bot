@@ -27,7 +27,7 @@ await win.getByRole('radio', { name: 'Dark' }).click();
 await win.getByRole('button', { name: 'Start chatting' }).click();
 await win.getByRole('button', { name: 'Connect a model' }).click();
 await win.getByLabel('Name', { exact: true }).fill('Demo server');
-await win.getByLabel('Base URL').fill(mock.url);
+await win.getByLabel('Base URL', { exact: true }).fill(mock.url);
 await win.getByLabel(/Runs on this computer/).check();
 await win.getByRole('button', { name: 'Add endpoint' }).click();
 await win.getByText('Demo server', { exact: true }).waitFor();

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import type { SavedPrompt } from '@zer0bot/core';
 import { api, useBots, useEvent, useModels } from './api';
 import { BotEditor } from './BotEditor';
 import { ChatPane } from './ChatPane';
 import { Onboarding } from './Onboarding';
+import { PromptLibrary } from './PromptLibrary';
 import { Ring } from './Ring';
 import { SettingsDialog, type SettingsTab } from './SettingsDialog';
 import { Sidebar } from './Sidebar';
@@ -26,9 +28,14 @@ export function App() {
   const [modelPickerSignal, setModelPickerSignal] = useState(0);
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null);
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
+  const [promptsOpen, setPromptsOpen] = useState(false);
+  const [compareSignal, setCompareSignal] = useState(0);
+  const reloadPrompts = () => void api.invoke('prompts:list').then(setPrompts);
 
   useEffect(() => {
     void api.invoke('settings:get', { key: 'onboarded' }).then((v) => setOnboarded(v === true));
+    reloadPrompts();
   }, []);
 
   const bot = bots.find((b) => b.id === sel.botId) ?? bots[0] ?? null;
@@ -56,6 +63,8 @@ export function App() {
     else if (command === 'toggleSidebar') setSidebarOpen((o) => !o);
     else if (command === 'settings') setSettingsOpen('general');
     else if (command === 'modelPicker') setModelPickerSignal((n) => n + 1);
+    else if (command === 'compare') setCompareSignal((n) => n + 1);
+    else if (command === 'prompts') setPromptsOpen(true);
     else if (command === 'search') {
       setSidebarOpen(true);
       setSearchSignal((n) => n + 1);
@@ -100,6 +109,10 @@ export function App() {
         sidebarOpen={sidebarOpen}
         modelPickerSignal={modelPickerSignal}
         prefill={prefill}
+        bots={bots}
+        prompts={prompts}
+        compareSignal={compareSignal}
+        onSelectBot={selectBot}
         onToggleSidebar={() => setSidebarOpen(true)}
         onOpenConversation={(id) => setSel({ botId: bot.id, conversationId: id })}
         onCurrentDeleted={() => setSel({ botId: bot.id, conversationId: null })}
@@ -117,6 +130,17 @@ export function App() {
             setEditing(null);
             reloadBots();
             if (id) selectBot(id);
+          }}
+        />
+      )}
+      {promptsOpen && (
+        <PromptLibrary
+          prompts={prompts}
+          onChanged={reloadPrompts}
+          onClose={() => setPromptsOpen(false)}
+          onUse={(text) => {
+            setPromptsOpen(false);
+            setPrefill((p) => ({ text, n: (p?.n ?? 0) + 1 }));
           }}
         />
       )}
