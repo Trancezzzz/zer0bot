@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { app, clipboard, desktopCapturer, globalShortcut, Menu, nativeImage, Notification, screen, Tray, type NativeImage } from 'electron';
 import { APP_NAME, DEFAULT_DESKTOP_SETTINGS, type DesktopSettings } from '@zer0bot/core';
 import type { BotService } from './bot-service';
+import type { LocalEngine } from './local/engine';
 import { findDeepLink, parseDeepLink, PROTOCOL } from './deeplink';
 import { captureWindow, isAppFocused, openCaptureOverlay, sendToMain, showMain, showQuick, toggleQuick } from './windows';
 
@@ -12,7 +13,7 @@ export interface SettingsStore {
   set<K extends keyof DesktopSettings>(key: K, value: DesktopSettings[K]): void;
 }
 
-export function createDesktop(settings: SettingsStore, bots: BotService) {
+export function createDesktop(settings: SettingsStore, bots: BotService, engine: LocalEngine) {
   let tray: Tray | null = null;
   let currentHotkey: string | null = null;
   let shot: { image: NativeImage; scale: number } | null = null;
@@ -108,6 +109,9 @@ export function createDesktop(settings: SettingsStore, bots: BotService) {
           submenu: recent.map((c) => ({ label: `${c.botName}: ${c.title}`.slice(0, 60), click: () => sendToMain('navigate', { conversationId: c.id, botId: undefined }) })),
         },
         { type: 'separator' },
+        ...(engine.status().loaded
+          ? [{ label: `Unload local model (${engine.installed().find((m) => m.id === engine.status().loaded)?.name ?? 'model'})`, click: () => void engine.unload() }]
+          : []),
         { label: `Show ${APP_NAME}`, click: showMain },
         { label: 'Launch at login', type: 'checkbox', checked: settings.get('launchAtLogin'), click: (i) => setLaunchAtLogin(i.checked) },
         { type: 'separator' },

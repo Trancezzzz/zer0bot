@@ -103,3 +103,19 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
 - Faster model fallback: providers probed in parallel, failures cached for 30 s, local servers fail
   fast. Provider changes now refresh every window.
 - e2e extended: attachments reach the model; Quick Ask streams and hands off to the main window.
+
+## Phase 5: Local models ✅ (2026-11-30)
+
+- Built-in engine (node-llama-cpp, prebuilt CPU/Vulkan/CUDA/Metal binaries; GPU auto-detected):
+  one model loaded at a time, streamed through the `builtin` provider ("On this computer").
+- Model manager (Settings → Local models, and the onboarding "On this computer" path):
+  hardware card (GPU, dedicated vs shared VRAM, RAM, CPU), 8 recommended GGUFs verified on Hugging
+  Face with "Fast on your GPU / Runs on CPU / Tight / Too big" fit badges, downloads with live
+  speed/ETA, pause/resume (HTTP Range), cancel, SHA-256 verification against Hugging Face, load,
+  unload, delete, import a `.gguf`, add any GGUF by repo/file.
+- Ollama inside zer0bot: list, pull with progress, delete.
+- Tray "Unload local model"; GPU memory freed on quit.
+- Local-only privacy rule: chats that only use local models carry a Local badge; using a cloud model
+  clears it.
+- Verified for real on an RTX 4050 laptop (opt-in e2e `ZER0BOT_E2E_LOCAL=1`): downloaded Qwen 2.5
+  0.5B in-app (≈380 MB, checksum verified), loaded it on the GPU, and got a correct local answer.

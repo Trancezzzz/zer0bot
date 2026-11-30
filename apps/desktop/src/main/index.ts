@@ -13,7 +13,9 @@ import { createDesktop, type SettingsStore } from './desktop';
 import { extractText } from './extract';
 import { registerIpc } from './ipc';
 import { buildMenu } from './menu';
+import { BUILTIN_ID, createLocalEngine } from './local/engine';
 import { createProviderService } from './providers-service';
+import { ollama } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import {
   broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setMainFactory, showMain,
@@ -27,6 +29,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'zfile', privileges: { standard:
 
 const isMac = process.platform === 'darwin';
 if (!app.requestSingleInstanceLock()) app.quit();
+let engineRef: { dispose(): Promise<void> } | null = null;
 
 /** Locks down every webContents: no navigation, no popups, no webviews. Links go to the OS browser. */
 app.on('web-contents-created', (_e, contents) => {
@@ -65,7 +68,20 @@ void app.whenReady().then(() => {
   const attachments = createAttachmentStore(join(userData, 'attachments'));
   session.defaultSession.protocol.handle('zfile', (req) => attachments.serve(req.url));
 
-  const providers = createProviderService(db, secrets);
+  // The built-in engine; its status (downloads, loaded model) is pushed to every window.
+  let installedKey = '';
+  const engine = createLocalEngine(join(userData, 'models'), (status) => {
+    broadcast('engine:changed', status);
+    const key = engine?.installed().map((m) => m.id).join(',') ?? '';
+    if (key !== installedKey) {
+      installedKey = key;
+      providers.invalidate(BUILTIN_ID);
+      broadcast('data:changed', { scope: 'providers' });
+    }
+    desktop?.refreshTray();
+  });
+  const providers = createProviderService(db, secrets, [engine.provider]);
+  engineRef = engine;
   const bots = createBotService(db, providers, attachments);
   bots.seed();
 
@@ -80,7 +96,7 @@ void app.whenReady().then(() => {
     Object.fromEntries(Object.keys(DEFAULT_DESKTOP_SETTINGS).map((k) => [k, desktopSettings.get(k as keyof DesktopSettings)])) as unknown as DesktopSettings;
   nativeTheme.themeSource = (getSetting('theme') as ThemeSetting | null) ?? 'system';
 
-  const desktop = createDesktop(desktopSettings, bots);
+  const desktop = createDesktop(desktopSettings, bots, engine);
   const changed = () => {
     broadcast('data:changed', { scope: 'bots' });
     desktop.refreshTray();
@@ -174,6 +190,40 @@ void app.whenReady().then(() => {
       setSetting(key, value);
     },
     'desktop:get': () => desktopAll(),
+
+    'engine:hardware': () => engine.hardware(),
+    'engine:catalog': () => engine.catalog(),
+    'engine:installed': () => engine.installed(),
+    'engine:status': () => engine.status(),
+    'engine:download': (input) => engine.download(input),
+    'engine:pause': ({ id }) => engine.pause(id),
+    'engine:resume': ({ id }) => engine.resume(id),
+    'engine:cancel': ({ id }) => engine.cancel(id),
+    'engine:delete': ({ modelId }) => engine.remove(modelId),
+    'engine:load': ({ modelId }) => engine.load(modelId),
+    'engine:unload': () => engine.unload(),
+    'engine:import': async (_input, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { title: 'Import a GGUF model', filters: [{ name: 'GGUF models', extensions: ['gguf'] }], properties: ['openFile' as const] };
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      return res.canceled || !res.filePaths[0] ? null : engine.importFile(res.filePaths[0]);
+    },
+    'ollama:pull': async ({ model }) => {
+      const creds = providers.get('ollama').creds;
+      try {
+        for await (const p of ollama.pull(model, creds)) broadcast('ollama:progress', { model, status: p.status, completed: p.completed, total: p.total });
+        broadcast('ollama:progress', { model, status: 'success', done: true });
+      } catch (err) {
+        broadcast('ollama:progress', { model, status: 'error', done: true, error: err instanceof Error ? err.message : String(err) });
+        throw err;
+      } finally {
+        providersChanged(providers.invalidate('ollama'));
+      }
+    },
+    'ollama:delete': async ({ model }) => {
+      await ollama.remove(model, providers.get('ollama').creds);
+      providersChanged(providers.invalidate('ollama'));
+    },
     'desktop:setHotkey': ({ accelerator }) => ({ ok: desktop.registerHotkey(accelerator) }),
 
     'quick:hide': () => hideQuick(),
@@ -221,6 +271,11 @@ void app.whenReady().then(() => {
     if (!mainWindows().length) newMain();
     else showMain();
   });
+});
+
+app.on('will-quit', () => {
+  // Free GPU memory promptly; the OS would reclaim it anyway.
+  void engineRef?.dispose();
 });
 
 app.on('window-all-closed', () => {

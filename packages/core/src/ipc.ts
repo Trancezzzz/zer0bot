@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { attachmentInputSchema, botInputSchema, modelRefSchema, type BotSummary, type ConversationSummary, type DesktopSettings, type ModelGroup, type StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
+import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
 const providerId = z.string().min(1).max(64);
 const id = z.string().min(1).max(64);
@@ -80,6 +81,32 @@ export const ipcContract = {
     output: z.object({ text: z.string(), truncated: z.boolean() }),
   },
   'desktop:get': { input: z.void(), output: out<DesktopSettings>() },
+
+  // Built-in local engine
+  'engine:hardware': { input: z.void(), output: out<Hardware>() },
+  'engine:catalog': { input: z.void(), output: out<(CatalogEntry & { fit: Fit; installed: boolean })[]>() },
+  'engine:installed': { input: z.void(), output: out<InstalledModel[]>() },
+  'engine:status': { input: z.void(), output: out<LocalStatus>() },
+  'engine:download': {
+    input: z.union([
+      z.object({ catalogId: z.string().max(64) }),
+      // Hugging Face "owner/repo" and a .gguf path inside it; no "..", no absolute paths.
+      z.object({
+        repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).max(200),
+        file: z.string().regex(/^(?!.*\.\.)[\w.-]+(\/[\w.-]+)*\.gguf$/i).max(300),
+      }),
+    ]),
+    output: z.object({ id: z.string() }),
+  },
+  'engine:pause': { input: z.object({ id }), output: z.void() },
+  'engine:resume': { input: z.object({ id }), output: z.void() },
+  'engine:cancel': { input: z.object({ id }), output: z.void() },
+  'engine:delete': { input: z.object({ modelId: id }), output: z.void() },
+  'engine:import': { input: z.void(), output: out<InstalledModel | null>() },
+  'engine:load': { input: z.object({ modelId: id }), output: z.void() },
+  'engine:unload': { input: z.void(), output: z.void() },
+  'ollama:pull': { input: z.object({ model: z.string().regex(/^[\w.:/-]+$/).max(200) }), output: z.void() },
+  'ollama:delete': { input: z.object({ model: z.string().max(200) }), output: z.void() },
   /** Validates and registers a global shortcut; returns false if the OS refused it. */
   'desktop:setHotkey': { input: z.object({ accelerator: z.string().min(1).max(64) }), output: z.object({ ok: z.boolean() }) },
   'app:openDataFolder': { input: z.void(), output: z.void() },
@@ -148,10 +175,13 @@ export interface IpcEvents {
   /** Prefill Quick Ask (clipboard text, or a screenshot). */
   'quick:prefill': { text?: string; image?: { name: string; mimeType: 'image/png'; data: string } };
   'quick:shown': Record<string, never>;
+  /** Local engine status: downloads progress, loaded model. */
+  'engine:changed': LocalStatus;
+  'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress'];
 
 export interface ProviderSummary {
   id: string;

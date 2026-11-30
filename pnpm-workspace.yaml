@@ -5,3 +5,5 @@ allowBuilds:
   electron: true
   better-sqlite3: true
   esbuild: true
+  # Prebuilt binaries cover our targets; its postinstall only builds from source as a fallback.
+  node-llama-cpp: false

@@ -35,7 +35,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await shot('01-welcome');
     await win.getByRole('button', { name: 'Get started' }).click();
     await expect(win.getByRole('heading', { name: 'How do you want to run AI?' })).toBeVisible();
-    await expect(win.getByText(/No local server running|Found:/)).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByText(/Download a model to run privately|running. You’re ready/)).toBeVisible({ timeout: 30_000 });
     await shot('02-how-to-run');
     await win.getByRole('button', { name: 'Continue' }).click();
     await win.getByRole('radio', { name: 'Dark' }).click();

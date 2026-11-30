@@ -21,7 +21,7 @@ export default defineConfig({
   main: {
     // Bundle everything except native modules: faster startup, smaller package, and pnpm's
     // nested node_modules can't be resolved from out/main at runtime anyway.
-    build: { externalizeDeps: false, rollupOptions: { external: ['better-sqlite3'] } },
+    build: { externalizeDeps: false, rollupOptions: { external: ['better-sqlite3', 'node-llama-cpp'] } },
   },
   preload: {
     // Sandboxed preloads can't require node_modules: bundle everything.

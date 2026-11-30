@@ -23,6 +23,7 @@
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
     "mammoth": "^1.13.0",
+    "node-llama-cpp": "^3.22.4",
     "unpdf": "^2.2.3",
     "zod": "^4.6.7"
   },

@@ -53,3 +53,13 @@
 28. **One renderer bundle, three windows** (main, `#quick`, `#capture`) to keep the build simple.
 29. **Quick Ask always uses the zer0bot persona** and opens a fresh chat each session.
 30. **No gradient text.** The "Thinking…" label pulses in a solid colour instead.
+31. **Own downloader instead of node-llama-cpp's**: we need pause/resume via HTTP Range and
+    SHA-256 verification; checksums come from Hugging Face's tree API at download time, so the
+    catalogue never hard-codes hashes that could drift.
+32. **Fit uses dedicated VRAM only.** Vulkan on Windows reports dedicated + shared memory as one
+    total (`unifiedSize` is the shared part); shared memory is far slower, so it's shown but not
+    counted.
+33. **Images aren't sent to built-in models** (current catalogue is text-only); the model is told an
+    image was attached so it can say it can't see it.
+34. **node-llama-cpp is external to the main bundle** (native binaries + dynamic loading).
+35. **The real-model e2e is opt-in** (~400 MB download); the default suite stays offline and fast.

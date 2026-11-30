@@ -4,11 +4,12 @@ import { TAGLINE, type ProviderSummary, type ThemeSetting } from '@zer0bot/core'
 import { api } from './api';
 import { HotkeyRecorder } from './HotkeyRecorder';
 import { Ring } from './Ring';
+import { LocalModels } from './LocalModels';
 import { ProviderCard } from './SettingsDialog';
 
 type Mode = 'local' | 'cloud' | 'both';
 const MODES: { id: Mode; title: string; body: string; Icon: typeof Laptop }[] = [
-  { id: 'local', title: 'On this computer', body: 'Private and offline. Uses Ollama, LM Studio or another local server.', Icon: Laptop },
+  { id: 'local', title: 'On this computer', body: 'Private and offline. Download a model, or use Ollama / LM Studio.', Icon: Laptop },
   { id: 'cloud', title: 'With cloud providers', body: 'Bring your own API keys for OpenAI, Anthropic and more.', Icon: Cloud },
   { id: 'both', title: 'Both', body: 'Local for private work, cloud when you want the biggest models.', Icon: Layers },
 ];
@@ -90,18 +91,22 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             </div>
 
             {showLocal && (
-              <section className="flex flex-col gap-2">
+              <section className="flex flex-col gap-3">
                 <h2 className="text-sm font-semibold">On this computer</h2>
                 {running === null ? (
-                  <p className="flex items-center gap-2 text-sm text-muted"><Loader2 size={14} className="animate-spin" /> Looking for local model servers…</p>
+                  <p className="flex items-center gap-2 text-sm text-muted"><Loader2 size={14} className="animate-spin" /> Checking this computer…</p>
                 ) : running.length ? (
-                  <p className="text-sm text-green-400">Found: {running.map((id) => providers.find((p) => p.id === id)?.displayName ?? id).join(', ')}. You’re ready to go.</p>
+                  <p className="text-sm text-accent">Found {running.map((id) => providers.find((p) => p.id === id)?.displayName ?? id).join(', ')} running. You’re ready to go, or download a model below.</p>
                 ) : (
-                  <p className="text-sm text-muted">
-                    No local server running. Start Ollama or LM Studio and press Test, or download a model to run inside zer0bot from Settings → Local models.
-                  </p>
+                  <p className="text-sm text-muted">Download a model to run privately inside zer0bot. It works offline once downloaded.</p>
                 )}
-                {providers.filter((p) => p.id === 'ollama' || p.id === 'lmstudio').map((p) => <ProviderCard key={p.id} provider={p} onChanged={refresh} />)}
+                <LocalModels compact />
+                <details className="rounded-2xl border border-border px-4 py-3">
+                  <summary className="cursor-pointer text-sm text-muted">Already use Ollama or LM Studio?</summary>
+                  <div className="mt-3 flex flex-col gap-2">
+                    {providers.filter((p) => p.id === 'ollama' || p.id === 'lmstudio').map((p) => <ProviderCard key={p.id} provider={p} onChanged={refresh} />)}
+                  </div>
+                </details>
               </section>
             )}
 

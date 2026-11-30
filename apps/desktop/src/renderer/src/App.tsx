@@ -4,7 +4,7 @@ import { BotEditor } from './BotEditor';
 import { ChatPane } from './ChatPane';
 import { Onboarding } from './Onboarding';
 import { Ring } from './Ring';
-import { SettingsDialog } from './SettingsDialog';
+import { SettingsDialog, type SettingsTab } from './SettingsDialog';
 import { Sidebar } from './Sidebar';
 
 const LAST_BOT = 'zer0bot.lastBot';
@@ -21,7 +21,7 @@ export function App() {
   const [sel, setSel] = useState<Selection>(() => ({ botId: localStorage.getItem(LAST_BOT), conversationId: null }));
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [editing, setEditing] = useState<'new' | string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
   const [searchSignal, setSearchSignal] = useState(0);
   const [modelPickerSignal, setModelPickerSignal] = useState(0);
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null);
@@ -54,7 +54,7 @@ export function App() {
     if (command === 'newChat') void newChat();
     else if (command === 'newBot') setEditing('new');
     else if (command === 'toggleSidebar') setSidebarOpen((o) => !o);
-    else if (command === 'settings') setSettingsOpen(true);
+    else if (command === 'settings') setSettingsOpen('general');
     else if (command === 'modelPicker') setModelPickerSignal((n) => n + 1);
     else if (command === 'search') {
       setSidebarOpen(true);
@@ -88,7 +88,7 @@ export function App() {
           selectedId={bot.id}
           onSelect={selectBot}
           onNewBot={() => setEditing('new')}
-          onSettings={() => setSettingsOpen(true)}
+          onSettings={() => setSettingsOpen('general')}
           searchSignal={searchSignal}
         />
       )}
@@ -105,7 +105,7 @@ export function App() {
         onCurrentDeleted={() => setSel({ botId: bot.id, conversationId: null })}
         onEditBot={() => setEditing(bot.id)}
         onNewChat={() => void newChat()}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => setSettingsOpen('providers')}
       />
       {editing && (
         <BotEditor
@@ -132,7 +132,8 @@ export function App() {
       {settingsOpen && (
         <SettingsDialog
           models={models}
-          onClose={() => setSettingsOpen(false)}
+          initialTab={settingsOpen}
+          onClose={() => setSettingsOpen(null)}
           onChanged={() => {
             reloadModels();
             reloadBots();

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, Loader2, XCircle } from 'lucide-react';
-import { FolderOpen } from 'lucide-react';
+import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, Settings2, XCircle } from 'lucide-react';
+import { LocalModels } from './LocalModels';
 import type { DesktopSettings, ModelGroup, ProviderSummary, ThemeSetting } from '@zer0bot/core';
 import { HotkeyRecorder } from './HotkeyRecorder';
 import { api } from './api';
@@ -8,7 +8,25 @@ import { Dialog, Field, inputClass } from './Dialog';
 
 type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; models: number } | { state: 'fail'; error: string };
 
-export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGroup[]; onClose: () => void; onChanged: () => void }) {
+export type SettingsTab = 'general' | 'providers' | 'local';
+const TABS: { id: SettingsTab; label: string; Icon: typeof Settings2 }[] = [
+  { id: 'general', label: 'General', Icon: Settings2 },
+  { id: 'providers', label: 'Providers', Icon: Cloud },
+  { id: 'local', label: 'Local models', Icon: Cpu },
+];
+
+export function SettingsDialog({
+  models,
+  onClose,
+  onChanged,
+  initialTab = 'general',
+}: {
+  models: ModelGroup[];
+  onClose: () => void;
+  onChanged: () => void;
+  initialTab?: SettingsTab;
+}) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [defaultModel, setDefaultModel] = useState('');
   const [theme, setTheme] = useState<ThemeSetting>('system');
@@ -28,12 +46,38 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
   };
 
   const cloud = providers.filter((p) => !p.local && !p.custom);
-  const local = providers.filter((p) => p.local && !p.custom);
+  const local = providers.filter((p) => p.local && !p.custom && p.id !== 'builtin');
   const custom = providers.filter((p) => p.custom);
 
   return (
     <Dialog title="Settings" onClose={onClose} wide>
-      <div className="flex flex-col gap-6">
+      <div role="tablist" aria-label="Settings sections" className="sticky -top-4 z-10 -mx-5 -mt-4 mb-5 flex gap-1 border-b border-border bg-surface/90 px-4 py-2 backdrop-blur-xl">
+        {TABS.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`panel-${id}`}
+            onClick={() => setTab(id)}
+            className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm transition-all duration-200 ${
+              tab === id ? 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--z-border)]' : 'text-muted hover:text-fg'
+            }`}
+          >
+            <Icon size={14} aria-hidden="true" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'local' && (
+        <div role="tabpanel" id="panel-local" aria-labelledby="tab-local" className="z-fade-in">
+          <LocalModels />
+        </div>
+      )}
+
+      {tab === 'general' && (
+      <div role="tabpanel" id="panel-general" aria-labelledby="tab-general" className="z-fade-in flex flex-col gap-6">
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Theme</h3>
           <div className="flex gap-2" role="radiogroup" aria-label="Theme">
@@ -111,7 +155,11 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
             ))}
           </select>
         </section>
+      </div>
+      )}
 
+      {tab === 'providers' && (
+      <div role="tabpanel" id="panel-providers" aria-labelledby="tab-providers" className="z-fade-in flex flex-col gap-6">
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Cloud providers</h3>
           <p className="text-xs text-muted">Keys are encrypted with your OS keychain and never leave this computer except to call that provider.</p>
@@ -119,8 +167,8 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
         </section>
 
         <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">On this computer</h3>
-          <p className="text-xs text-muted">Local servers keep every message on your machine. Start one, then press Test.</p>
+          <h3 className="text-sm font-semibold">Local servers</h3>
+          <p className="text-xs text-muted">Ollama, LM Studio and friends keep every message on your machine. Start one, then press Test. To run models inside zer0bot itself, use Local models.</p>
           {local.map((p) => <ProviderCard key={p.id} provider={p} onChanged={changed} />)}
         </section>
 
@@ -131,6 +179,7 @@ export function SettingsDialog({ models, onClose, onChanged }: { models: ModelGr
           <CustomEndpointForm onAdded={changed} />
         </section>
       </div>
+      )}
     </Dialog>
   );
 }
