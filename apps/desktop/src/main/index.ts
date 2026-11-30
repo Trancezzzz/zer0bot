@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { app, BrowserWindow, dialog, nativeTheme, protocol, safeStorage, session, shell } from 'electron';
 import { eq } from 'drizzle-orm';
 import { APP_NAME, appearanceSchema, botInputSchema, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
@@ -7,7 +8,7 @@ import { createAttachmentStore } from './attachments';
 import { createBotService } from './bot-service';
 import { runStream, stopStream } from './chat-stream';
 import { openDatabase } from './db';
-import { settings as settingsTable } from './db/schema';
+import { credentials as credentialsTable, settings as settingsTable } from './db/schema';
 import { findDeepLink } from './deeplink';
 import { createDesktop, type SettingsStore } from './desktop';
 import { extractText } from './extract';
@@ -31,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { toolInstructions, type Tool } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
+import { applyPendingRestore, chatFile, createBackup, decrypt, encrypt, insertChats, isEncrypted, packChat, parseImport, stageRestore } from './data-io';
 import {
   broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setAppearanceSource, setMainFactory, showMain,
 } from './windows';
@@ -67,6 +69,13 @@ app.on('open-url', (e, url) => {
   pendingLink = url;
 });
 
+// macOS: files opened before ready.
+const pendingFiles: string[] = [];
+app.on('open-file', (e, path) => {
+  e.preventDefault();
+  if (!app.isReady()) pendingFiles.push(path);
+});
+
 void app.whenReady().then(() => {
   nativeTheme.on('updated', () => {
     if (isMac) return;
@@ -76,6 +85,7 @@ void app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
 
   const userData = app.getPath('userData');
+  const restoredKeys = applyPendingRestore(userData);
   const db = openDatabase(join(userData, 'zer0bot.db'), join(app.getAppPath(), 'drizzle'));
   const secrets = createSecretStore(db, {
     // basic_text on Linux is plain obfuscation, so treat it as unavailable.
@@ -84,6 +94,13 @@ void app.whenReady().then(() => {
     encrypt: (s) => safeStorage.encryptString(s),
     decrypt: (b) => safeStorage.decryptString(b),
   });
+  for (const [pid, key] of Object.entries(restoredKeys ?? {})) {
+    try {
+      secrets.set(pid, key);
+    } catch {
+      /* no OS secret storage: the user re-enters keys */
+    }
+  }
   const attachments = createAttachmentStore(join(userData, 'attachments'));
   session.defaultSession.protocol.handle('zfile', (req) => attachments.serve(req.url));
   // Canvas previews: kept in memory, newest 20 only.
@@ -446,6 +463,64 @@ void app.whenReady().then(() => {
       changed();
       return created;
     },
+    'data:exportChat': async ({ conversationId, markdown }, e) => {
+      const chat = chatFile(db, conversationId);
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const name = chat.title.replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'chat';
+      const opts = {
+        defaultPath: `${name}.zer0bot`,
+        filters: [
+          { name: 'zer0bot chat (all branches + images)', extensions: ['zer0bot'] },
+          { name: 'Markdown', extensions: ['md'] },
+          { name: 'JSON', extensions: ['json'] },
+        ],
+      };
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (res.canceled || !res.filePath) return { saved: false };
+      const ext = res.filePath.toLowerCase().split('.').pop();
+      await writeFile(res.filePath, ext === 'md' ? markdown : ext === 'json' ? JSON.stringify(chat, null, 2) : packChat(chat, attachments.dir));
+      return { saved: true };
+    },
+    'data:importChats': async ({ botId }, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { title: 'Import chats', filters: [{ name: 'Chats', extensions: ['zer0bot', 'json'] }], properties: ['openFile' as const] };
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      if (res.canceled || !res.filePaths[0]) return null;
+      return { conversationIds: importFile(res.filePaths[0], botId) };
+    },
+    'data:backup': async ({ password }, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const opts = { defaultPath: `zer0bot-backup-${stamp}.zer0bot-backup`, filters: [{ name: 'zer0bot backup', extensions: ['zer0bot-backup'] }] };
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (res.canceled || !res.filePath) return { saved: false };
+      const keys = password
+        ? Object.fromEntries(db.select({ id: credentialsTable.providerId }).from(credentialsTable).all().flatMap((r) => {
+            const k = secrets.get(r.id);
+            return k ? [[r.id, k]] : [];
+          }))
+        : null;
+      const zip = await createBackup(db.sqlite, attachments.dir, app.getPath('temp'), keys);
+      await writeFile(res.filePath, password ? encrypt(zip, password) : zip);
+      return { saved: true };
+    },
+    'data:restore': async ({ password }, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { title: 'Restore a backup', filters: [{ name: 'zer0bot backup', extensions: ['zer0bot-backup'] }], properties: ['openFile' as const] };
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      if (res.canceled || !res.filePaths[0]) return { restarting: false };
+      let bytes: Uint8Array = await readFile(res.filePaths[0]);
+      if (isEncrypted(bytes)) {
+        if (!password) throw new Error('This backup is password-protected. Enter its password and try again.');
+        bytes = decrypt(Buffer.from(bytes), password);
+      }
+      stageRestore(bytes, userData);
+      setTimeout(() => {
+        app.relaunch();
+        app.exit(0);
+      }, 300);
+      return { restarting: true };
+    },
     'conversations:messages': ({ conversationId }) => bots.messages(conversationId),
     'conversations:clear': ({ conversationId }) => bots.clear(conversationId),
     'conversations:get': ({ conversationId }) => bots.conversation(conversationId),
@@ -610,6 +685,29 @@ void app.whenReady().then(() => {
     'compare:leaderboard': () => bots.leaderboard(),
   });
 
+  /** Imports a chat file into `botId` (or the first bot) and returns the new conversation ids. */
+  function importFile(path: string, botId?: string): string[] {
+    const target = botId ?? bots.list()[0]?.id;
+    if (!target) throw new Error('Create a bot first.');
+    const { chats, images } = parseImport(readFileSync(path));
+    const ids = insertChats(db, target, chats, images, attachments.dir);
+    changed();
+    return ids;
+  }
+  /** Double-clicked .zer0bot files (file association) open as a new chat. */
+  const openChatFile = (path: string | undefined) => {
+    if (!path) return false;
+    try {
+      const [conversationId] = importFile(path);
+      const bot = conversationId ? bots.botOf(conversationId) : null;
+      if (bot) sendToMain('navigate', { botId: bot.id, conversationId });
+    } catch (err) {
+      dialog.showErrorBox("Couldn't open chat", err instanceof Error ? err.message : String(err));
+    }
+    return true;
+  };
+  const chatFileArg = (argv: string[]) => argv.slice(1).find((a) => a.toLowerCase().endsWith('.zer0bot'));
+
   const startHidden = process.argv.includes('--hidden') || desktopSettings.get('startMinimized');
   const newMain = (show = true) => createMainWindow({ show, closeToTray: () => desktopSettings.get('closeToTray') });
   setMainFactory(() => newMain());
@@ -628,9 +726,15 @@ void app.whenReady().then(() => {
   quickWindow(); // pre-warm so the hotkey opens it instantly
   desktop.init();
   if (pendingLink) desktop.handleDeepLink(pendingLink);
+  for (const f of pendingFiles.splice(0)) openChatFile(f);
+  openChatFile(chatFileArg(process.argv));
+  app.on('open-file', (ev, path) => {
+    ev.preventDefault();
+    openChatFile(path);
+  });
   app.on('open-url', (_e, url) => desktop.handleDeepLink(url));
   app.on('second-instance', (_e, argv) => {
-    if (!desktop.handleDeepLink(findDeepLink(argv))) showMain();
+    if (!desktop.handleDeepLink(findDeepLink(argv)) && !openChatFile(chatFileArg(argv))) showMain();
   });
   app.on('activate', () => {
     if (!mainWindows().length) newMain();

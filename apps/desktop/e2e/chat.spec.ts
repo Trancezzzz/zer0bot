@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mainWindow } from './main-window';
@@ -324,6 +324,29 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByText(/replies this month/)).toBeVisible();
     await expect(win.getByRole('img', { name: /Monthly (spend|tokens)/ })).toBeVisible();
     await shot('28-usage');
+    await win.getByRole('button', { name: 'Close' }).click();
+
+    // 19. Export this chat as a .zer0bot archive, import it back, and save a backup.
+    const exportPath = join(userData, 'e2e-export.zer0bot');
+    const backupPath = join(userData, 'e2e.zer0bot-backup');
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = (async (...args: unknown[]) => {
+        const opts = args.at(-1) as { defaultPath?: string };
+        return { canceled: false, filePath: opts.defaultPath?.endsWith('.zer0bot-backup') ? p.backup : p.exp };
+      }) as typeof dialog.showSaveDialog;
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p.exp] })) as typeof dialog.showOpenDialog;
+    }, { exp: exportPath, backup: backupPath });
+    await box.fill('/export');
+    await box.press('Enter');
+    await expect.poll(() => existsSync(exportPath)).toBe(true);
+    await clickMenu('Settings…');
+    await win.getByRole('tab', { name: 'Data & backup' }).click();
+    await win.getByRole('button', { name: 'Import…' }).click();
+    await expect(win.getByText('Imported 1 chat.')).toBeVisible();
+    await win.getByRole('button', { name: 'Save backup…' }).click();
+    await expect(win.getByText('Backup saved (without API keys).')).toBeVisible();
+    expect(existsSync(backupPath)).toBe(true);
+    await shot('29-data');
     await win.getByRole('button', { name: 'Close' }).click();
   } finally {
     await app.close();

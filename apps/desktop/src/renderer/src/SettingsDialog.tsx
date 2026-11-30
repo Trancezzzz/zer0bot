@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn } from 'lucide-react';
+import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn, DatabaseBackup } from 'lucide-react';
+import { DataSettings } from './DataSettings';
 import { AppearanceSettings } from './AppearanceSettings';
 import { LocalModels } from './LocalModels';
 import { MemorySettings, UsageSettings } from './MemoryUsage';
 import { Skeleton } from './Ring';
 import { ToolsSettings } from './Tools';
-import type { DesktopSettings, ModelGroup, ProviderSummary } from '@zer0bot/core';
+import type { BotSummary, DesktopSettings, ModelGroup, ProviderSummary } from '@zer0bot/core';
 import { HotkeyRecorder } from './HotkeyRecorder';
 import { api } from './api';
 import { Dialog, Field, inputClass } from './Dialog';
 
 type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; models: number } | { state: 'fail'; error: string };
 
-export type SettingsTab = 'general' | 'appearance' | 'providers' | 'local' | 'tools' | 'memory' | 'usage';
+export type SettingsTab = 'general' | 'appearance' | 'providers' | 'local' | 'tools' | 'memory' | 'usage' | 'data';
 const TABS: { id: SettingsTab; label: string; Icon: typeof Settings2 }[] = [
   { id: 'general', label: 'General', Icon: Settings2 },
   { id: 'appearance', label: 'Appearance', Icon: Palette },
@@ -21,6 +22,7 @@ const TABS: { id: SettingsTab; label: string; Icon: typeof Settings2 }[] = [
   { id: 'tools', label: 'Tools', Icon: Wrench },
   { id: 'memory', label: 'Memory', Icon: Brain },
   { id: 'usage', label: 'Usage', Icon: ChartColumn },
+  { id: 'data', label: 'Data & backup', Icon: DatabaseBackup },
 ];
 
 export function SettingsDialog({
@@ -28,7 +30,9 @@ export function SettingsDialog({
   onClose,
   onChanged,
   initialTab = 'general',
+  bot = null,
 }: {
+  bot?: BotSummary | null;
   models: ModelGroup[];
   onClose: () => void;
   onChanged: () => void;
@@ -94,6 +98,12 @@ export function SettingsDialog({
       {tab === 'appearance' && (
         <div role="tabpanel" id="panel-appearance" aria-labelledby="tab-appearance" className="z-fade-in">
           <AppearanceSettings />
+        </div>
+      )}
+
+      {tab === 'data' && (
+        <div role="tabpanel" id="panel-data" aria-labelledby="tab-data" className="z-fade-in">
+          <DataSettings bot={bot} onImported={onChanged} />
         </div>
       )}
 

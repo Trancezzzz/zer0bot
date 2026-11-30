@@ -32,7 +32,7 @@ const COMMANDS: { name: string; hint: string; Icon: LucideIcon; needsThink?: boo
   { name: 'prompt', hint: 'Insert a saved prompt', Icon: BookOpen },
   { name: 'bot', hint: 'Switch to another bot', Icon: Bot },
   { name: 'new', hint: 'Start a new chat', Icon: SquarePen },
-  { name: 'export', hint: 'Save this chat as Markdown', Icon: FileDown },
+  { name: 'export', hint: 'Save this chat (.zer0bot, Markdown or JSON)', Icon: FileDown },
   { name: 'think', hint: 'Toggle Think for reasoning models', Icon: Brain, needsThink: true },
 ];
 

@@ -132,6 +132,14 @@ export const ipcContract = {
   'bots:export': { input: z.object({ id }), output: z.object({ saved: z.boolean() }) },
   /** Picks a bot file, validates it and adds the bot. */
   'bots:import': { input: z.void(), output: z.object({ id: z.string() }).nullable() },
+  /** Save dialog for a chat: .zer0bot archive (all branches + images), JSON, or the given Markdown. */
+  'data:exportChat': { input: z.object({ conversationId: id, markdown: z.string().max(20_000_000) }), output: z.object({ saved: z.boolean() }) },
+  /** Imports .zer0bot / zer0bot JSON / ChatGPT or Claude conversations.json into a bot. */
+  'data:importChats': { input: z.object({ botId: id }), output: z.object({ conversationIds: z.array(z.string()) }).nullable() },
+  /** Full backup. Keys are only included when a password encrypts the file. */
+  'data:backup': { input: z.object({ password: z.string().min(8).max(256).optional() }), output: z.object({ saved: z.boolean() }) },
+  /** Stages a backup and restarts the app to apply it. */
+  'data:restore': { input: z.object({ password: z.string().max(256).optional() }), output: z.object({ restarting: z.boolean() }) },
   /** Opens the bot's latest conversation, creating one if needed. */
   'bots:open': { input: z.object({ id, fresh: z.boolean().optional() }), output: z.object({ conversationId: z.string() }) },
 

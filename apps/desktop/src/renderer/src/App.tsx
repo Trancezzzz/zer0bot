@@ -166,6 +166,7 @@ export function App() {
         <SettingsDialog
           models={models}
           initialTab={settingsOpen}
+          bot={bot}
           onClose={() => setSettingsOpen(null)}
           onChanged={() => {
             reloadModels();

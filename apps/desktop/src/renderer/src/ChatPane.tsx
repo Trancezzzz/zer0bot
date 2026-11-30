@@ -211,7 +211,8 @@ export function ChatPane(props: {
       }),
     ].join('\n');
     const name = (info?.title ?? bot.name).replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'chat';
-    void api.invoke('files:saveText', { defaultName: `${name}.md`, content: md });
+    if (conversationId) void api.invoke('data:exportChat', { conversationId, markdown: md });
+    else void api.invoke('files:saveText', { defaultName: `${name}.md`, content: md });
   }
 
   // Stopping by conversation id also works for replies started before this pane mounted.
