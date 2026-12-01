@@ -6,6 +6,13 @@ import { t } from './i18n';
 
 const MAX_MS = 5 * 60_000;
 
+async function transcribe(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return (await api.invoke('voice:transcribe', { data: btoa(bin), mimeType: blob.type })).text.trim();
+}
+
 /** Click to record, click again to transcribe. Audio only; nothing is kept after transcription. */
 export function MicButton({ onText, onError }: { onText: (text: string) => void; onError: (msg: string) => void }) {
   const [state, setState] = useState<'idle' | 'recording' | 'working'>('idle');
@@ -37,11 +44,7 @@ export function MicButton({ onText, onError }: { onText: (text: string) => void;
       stream.getTracks().forEach((t) => t.stop());
       setState('working');
       try {
-        const blob = new Blob(chunks, { type: r.mimeType || 'audio/webm' });
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        let bin = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        const { text } = await api.invoke('voice:transcribe', { data: btoa(bin), mimeType: blob.type });
+        const text = await transcribe(new Blob(chunks, { type: r.mimeType || 'audio/webm' }));
         if (text) onText(text);
       } catch (err) {
         onError(cleanError(err));
@@ -138,3 +141,104 @@ export function MediaSettings() {
     </section>
   );
 }
+
+export type TalkPhase = 'off' | 'listening' | 'hearing' | 'thinking' | 'speaking';
+
+/**
+ * Hands-free conversation: listen until you stop talking, send it, read the reply aloud, listen
+ * again. Speech is detected from mic loudness, so no audio leaves the computer until a turn ends.
+ */
+export function useTalkMode(opts: { busy: boolean; lastReply: string; send: (text: string) => void; onError: (msg: string) => void }) {
+  const [phase, setPhase] = useState<TalkPhase>('off');
+  const o = useRef(opts);
+  o.current = opts;
+  const stopRef = useRef<() => void>(() => {});
+  const sentAt = useRef<string | null>(null);
+
+  const listen = async () => {
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch {
+      setPhase('off');
+      return o.current.onError('Microphone access was denied. Allow it in your system privacy settings.');
+    }
+    const audio = new AudioContext();
+    const analyser = audio.createAnalyser();
+    analyser.fftSize = 1024;
+    audio.createMediaStreamSource(stream).connect(analyser);
+    const rec = new MediaRecorder(stream);
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const buf = new Float32Array(analyser.fftSize);
+    let heard = 0;
+    let quietSince = 0;
+    let cancelled = false;
+    const started = Date.now();
+    const cleanup = () => {
+      clearInterval(timer);
+      stream.getTracks().forEach((t) => t.stop());
+      void audio.close();
+    };
+    const timer = setInterval(() => {
+      analyser.getFloatTimeDomainData(buf);
+      const rms = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length);
+      const now = Date.now();
+      if (rms > 0.02) {
+        if (!heard) setPhase('hearing');
+        heard ||= now;
+        quietSince = 0;
+      } else if (heard) quietSince ||= now;
+      // End of turn: 1.2 s of quiet after at least 0.4 s of speech, or 60 s of talking.
+      if ((heard && quietSince && now - quietSince > 1200 && quietSince - heard > 400) || (heard && now - heard > 60_000)) rec.stop();
+      else if (!heard && now - started > 120_000) rec.stop(); // nobody spoke: stop listening
+    }, 50);
+    rec.onstop = async () => {
+      cleanup();
+      if (cancelled) return;
+      if (!heard) return setPhase('off');
+      setPhase('thinking');
+      try {
+        const text = await transcribe(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+        if (!text) return void listen();
+        sentAt.current = o.current.lastReply;
+        o.current.send(text);
+      } catch (err) {
+        setPhase('off');
+        o.current.onError(cleanError(err));
+      }
+    };
+    stopRef.current = () => {
+      cancelled = true;
+      if (rec.state !== 'inactive') rec.stop();
+      else cleanup();
+    };
+    rec.start(250);
+    setPhase('listening');
+  };
+
+  // The reply finished: read it aloud, then listen again.
+  useEffect(() => {
+    if (phase !== 'thinking' || opts.busy || sentAt.current === null || opts.lastReply === sentAt.current) return;
+    sentAt.current = null;
+    const u = new SpeechSynthesisUtterance(speakable(opts.lastReply) || 'Done.');
+    u.lang = navigator.language;
+    u.onend = u.onerror = () => setPhase((p) => (p === 'speaking' ? (void listen(), 'listening') : p));
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+    setPhase('speaking');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- listen reads the latest options via a ref
+  }, [phase, opts.busy, opts.lastReply]);
+
+  useEffect(() => () => stopRef.current(), []);
+
+  const toggle = () => {
+    if (phase === 'off') return void listen();
+    stopRef.current();
+    speechSynthesis.cancel();
+    sentAt.current = null;
+    setPhase('off');
+  };
+  return { phase, toggle };
+}
+

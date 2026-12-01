@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, AtSign, BookOpen, Bot, Brain, Columns2, Cpu, FileDown, ImagePlus, NotebookPen, Paperclip, SquarePen, Square, Telescope, TriangleAlert, type LucideIcon,
+  ArrowUp, AtSign, AudioLines, BookOpen, Bot, Brain, Columns2, Cpu, FileDown, ImagePlus, NotebookPen, Paperclip, SquarePen, Square, Telescope, TriangleAlert, type LucideIcon,
 } from 'lucide-react';
 import type { BotSummary, SavedPrompt } from '@zer0bot/core';
 import { AttachmentTray, filesFrom, type Attachments } from './Attachments';
 import { BotAvatar } from './BotAvatar';
 import { fuzzyScore } from './ModelPicker';
-import { MicButton } from './Voice';
+import { MicButton, type TalkPhase } from './Voice';
 import { t } from './i18n';
 
 export interface ComposerActions {
@@ -63,6 +63,7 @@ export function Composer(props: {
   canThink: boolean;
   think: boolean;
   research: boolean;
+  talk: { phase: TalkPhase; toggle: () => void };
   /** null = memory is off in Settings (no toggle shown). */
   memoryOn: boolean | null;
   onToggleMemory: () => void;
@@ -286,6 +287,16 @@ export function Composer(props: {
             <Paperclip size={15} />
           </button>
           <MicButton onText={(t) => setText((x) => (x.trim() ? `${x.trimEnd()} ${t}` : t))} onError={props.onError} />
+          <button
+            type="button"
+            onClick={props.talk.toggle}
+            aria-pressed={props.talk.phase !== 'off'}
+            title="Talk hands-free: speak, hear the reply, keep talking"
+            className={`flex h-8 items-center gap-1.5 rounded-full px-2 text-xs transition-colors duration-150 ${props.talk.phase !== 'off' ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-border hover:text-fg'}`}
+          >
+            <AudioLines size={15} className={props.talk.phase === 'hearing' || props.talk.phase === 'speaking' ? 'animate-pulse' : ''} aria-hidden="true" />
+            <span role="status">{{ off: 'Talk', listening: 'Listening…', hearing: 'Hearing you…', thinking: 'Thinking…', speaking: 'Speaking…' }[props.talk.phase]}</span>
+          </button>
           {!props.compareCount && props.picker}
           {props.canThink && (
             <button

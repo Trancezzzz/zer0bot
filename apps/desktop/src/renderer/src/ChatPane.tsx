@@ -14,7 +14,7 @@ import { BotAvatar } from './BotAvatar';
 import { Markdown } from './Markdown';
 import { ModelPicker } from './ModelPicker';
 import { Ring, Skeleton } from './Ring';
-import { ReadAloudButton } from './Voice';
+import { ReadAloudButton, useTalkMode } from './Voice';
 import { ComputerButton, ComputerPanel } from './Sandbox';
 import { t } from './i18n';
 
@@ -237,6 +237,8 @@ export function ChatPane(props: {
   const stop = () => conversationId && void api.invoke('chat:stop', { streamId: conversationId });
 
   const turns = agentTurns(messages);
+  const lastReply = textOf([...messages].reverse().find((m) => m.role === 'assistant')?.content ?? []);
+  const talk = useTalkMode({ busy, lastReply, send: (text) => void send({ text }), onError: setError });
   const used = estimateTokens(bot.systemPrompt) + messages.reduce((n, m) => n + partsTokens(m.content), 0) + estimateTokens(live?.text ?? '');
 
   return (
@@ -450,6 +452,7 @@ export function ChatPane(props: {
             picker={<ModelPicker models={models} value={activeRef} onChange={setModel} openSignal={props.modelPickerSignal + pickerSignal} />}
             canThink={active?.reasoning ?? false}
             research={research}
+            talk={talk}
             think={think}
             memoryOn={memoryEnabled ? memoryOn : null}
             onToggleMemory={() => setMemoryOn((m) => !m)}
