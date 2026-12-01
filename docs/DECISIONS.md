@@ -104,3 +104,21 @@
 53. **Explicit `minify: true`**: electron-vite 6 / Vite 8 ship unminified bundles by default.
 54. **`@zer0bot/core` is side-effect-free and keeps zod in `schemas.ts`**, so the renderer can import
     constants without bundling the validator (main and preload still validate).
+
+## 2026-12-01 — Phase 8
+
+- **Backups drop key ciphertexts.** safeStorage ciphertext only decrypts on the machine that made
+  it, so it is useless (and a liability) in a backup. Keys travel only inside a password-encrypted
+  backup and are re-encrypted with safeStorage on restore.
+- **Restore = stage + restart.** Swapping the SQLite file under an open connection is unsafe, so
+  the backup is unpacked to `restore-pending/` and applied before the database opens on next launch.
+- **Imports get fresh ids** so importing the same archive twice never collides; branches keep their
+  shape via an id map.
+- **Local API model ids are `provider/model`**; a bare model id resolves to the first connected
+  provider that lists it. No CORS headers, so browsers can't use it; bearer token required.
+- **App lock is enforced in IPC**, not drawn over the UI: while locked only `lock:*` and
+  `appearance:get` are served. Windows Hello has no Electron API, so Windows/Linux use a password.
+- **Voice input is cloud-only for now** (OpenAI / Groq transcription via the official SDK);
+  read-aloud uses OS voices (`speechSynthesis`) so it works offline. Local Whisper/Piper deferred.
+- **Generated images are stored on the assistant message**; when the chat continues they are sent
+  to models as a `[generated image: …]` note because providers reject images in assistant turns.

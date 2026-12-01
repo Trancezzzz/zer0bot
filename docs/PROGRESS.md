@@ -162,3 +162,32 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
 - Performance: production bundles are now minified (renderer entry 2.14 MB → 511 KB); dialogs are
   lazy-loaded; KaTeX loads only when a reply contains math; zod no longer ships to the renderer;
   off-screen messages skip layout via `content-visibility`.
+
+## Phase 7c–d: MCP and Canvas ✅ (2026-11-30)
+
+- MCP client: add stdio or Streamable HTTP servers in Settings → Tools, live status and tool counts,
+  per-bot tool selection, approval prompts for every MCP tool unless trusted.
+- Canvas (Ctrl+.): side panel for documents and code with version history, diff view, "ask zer0bot
+  to edit this selection", save to disk, and a sandboxed live HTML/CSS/JS preview (`zpreview:`
+  protocol, strict CSP, no network, no Node).
+
+## Phase 8: Extras ✅ (2026-12-01)
+
+- Memory (opt-in, off by default): "remember that…" proposals you approve, a `remember` tool, a
+  Memory page to edit/delete/forget everything, per-chat toggle.
+- Usage page: monthly spend (or tokens) chart, breakdowns by provider, model and chat, budget warning.
+- Import / export / backup (Settings → Data & backup): `/export` saves a chat as a `.zer0bot`
+  archive (all branches + images), Markdown or JSON; import `.zer0bot`, zer0bot JSON, or ChatGPT /
+  Claude `conversations.json`; double-clicking a `.zer0bot` file opens it as a chat. Full backup of
+  the database + attachments; API keys are included only in password-encrypted backups
+  (scrypt + AES-256-GCM). Restore stages the backup and restarts.
+- Local API server (off by default): OpenAI-compatible `/v1/models` and `/v1/chat/completions`
+  (streaming, tools, images) on 127.0.0.1 only, bearer token, usage recorded.
+- App lock: password (scrypt, back-off after failed tries) and Touch ID on macOS; enforced in the
+  main process (all IPC refused while locked), Ctrl/⌘+Shift+L to lock.
+- Voice: push-to-talk mic in the composer (OpenAI or Groq transcription; audio-only mic permission
+  for our own pages), read-aloud with the OS voices on every reply.
+- Images: `/image <prompt>` via OpenAI (`gpt-image-1`) or a local Automatic1111 server (always local
+  for local-only chats); images show in the chat with Save.
+- Not yet: local Whisper / Piper (optional downloads), ComfyUI, per-chat image gallery view,
+  Windows Hello for app lock (Electron has no API for it).
