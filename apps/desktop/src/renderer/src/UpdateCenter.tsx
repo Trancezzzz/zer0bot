@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react';
+import { CheckCircle2, Download, Loader2, RefreshCw, TriangleAlert, X } from 'lucide-react';
+import type { UpdateState } from '@zer0bot/core';
+import { api, useEvent } from './api';
+import { Dialog } from './Dialog';
+
+const SNOOZED = 'zer0bot.updateSnoozed';
+
+/**
+ * Auto-update UI: a quiet progress toast while a new version downloads, then a dialog with the
+ * release notes asking to restart. "Later" keeps a small reminder, and the update installs on the
+ * next quit anyway. A manual check (Help menu / command palette) reports its result in the toast.
+ */
+export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
+  const [s, setS] = useState<UpdateState | null>(null);
+  const [manual, setManual] = useState(false);
+  const [snoozed, setSnoozed] = useState(() => sessionStorage.getItem(SNOOZED));
+
+  useEffect(() => void api.invoke('update:state').then(setS), []);
+  useEvent('update:state', setS);
+  const check = () => {
+    setManual(true);
+    void api.invoke('update:check');
+  };
+  useEvent('menu:command', ({ command }) => command === 'checkUpdates' && check());
+  useEffect(() => {
+    if (checkSignal) check();
+  }, [checkSignal]);
+  // A finished manual check fades out on its own.
+  useEffect(() => {
+    if (!manual || !s || !['none', 'error', 'unsupported'].includes(s.status)) return;
+    const t = setTimeout(() => setManual(false), 8000);
+    return () => clearTimeout(t);
+  }, [manual, s]);
+
+  if (!s) return null;
+
+  if (s.status === 'ready' && snoozed !== s.version) {
+    const later = () => {
+      sessionStorage.setItem(SNOOZED, s.version ?? '');
+      setSnoozed(s.version ?? '');
+    };
+    return (
+      <Dialog title={`zer0bot ${s.version} is ready`} onClose={later}>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-muted">
+            You’re on {s.current}. Restart to finish updating; your chats and settings stay as they are. It takes a few seconds.
+          </p>
+          {s.notes && (
+            <section aria-label="What’s new" className="z-scroll max-h-64 overflow-y-auto rounded-xl border border-border bg-surface-2/50 p-3">
+              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">What’s new</h3>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed">{s.notes}</p>
+            </section>
+          )}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={later} className="rounded-full px-4 py-2 text-sm text-muted hover:text-fg">
+              Later
+            </button>
+            <button type="button" autoFocus onClick={() => void api.invoke('update:install')} className="z-press flex items-center gap-2 rounded-full bg-fg px-4 py-2 text-sm font-semibold text-bg">
+              <RefreshCw size={14} aria-hidden="true" /> Restart and update
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
+
+  const toast = (icon: React.ReactNode, body: React.ReactNode, action?: React.ReactNode) => (
+    <div role="status" className="z-pop-in fixed bottom-4 right-4 z-40 flex max-w-sm items-center gap-3 rounded-2xl border border-border bg-surface-2 px-4 py-2.5 text-sm shadow-xl">
+      {icon}
+      <div className="min-w-0 flex-1">{body}</div>
+      {action}
+      <button type="button" onClick={() => setManual(false)} aria-label="Dismiss" className="flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full text-muted hover:text-fg">
+        <X size={13} />
+      </button>
+    </div>
+  );
+
+  if (s.status === 'ready')
+    return toast(
+      <RefreshCw size={14} className="text-accent" aria-hidden="true" />,
+      `zer0bot ${s.version} is ready.`,
+      <button type="button" onClick={() => void api.invoke('update:install')} className="z-press rounded-full bg-fg px-3 py-1 text-xs font-semibold text-bg">
+        Restart
+      </button>,
+    );
+  if (s.status === 'downloading')
+    return toast(
+      <Download size={14} className="text-accent" aria-hidden="true" />,
+      <>
+        Downloading zer0bot {s.version}… {s.percent ?? 0}%
+        <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
+          <span className="block h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${s.percent ?? 0}%` }} />
+        </span>
+      </>,
+    );
+  if (!manual) return null;
+  if (s.status === 'checking' || s.status === 'idle') return toast(<Loader2 size={14} className="animate-spin text-muted" aria-hidden="true" />, 'Checking for updates…');
+  if (s.status === 'none') return toast(<CheckCircle2 size={14} className="text-accent" aria-hidden="true" />, `You’re up to date (${s.current}).`);
+  if (s.status === 'unsupported') return toast(<CheckCircle2 size={14} className="text-muted" aria-hidden="true" />, `Updates install in packaged builds. This is a development build (${s.current}).`);
+  return toast(
+    <TriangleAlert size={14} className="text-amber-400" aria-hidden="true" />,
+    s.error ?? 'The update check failed.',
+    <button type="button" onClick={check} className="rounded-full border border-border px-3 py-1 text-xs hover:border-accent">
+      Retry
+    </button>,
+  );
+}

@@ -295,6 +295,18 @@ export interface ScheduledTask {
   createdAt: number;
 }
 
+/** Auto-update progress, shown as a progress toast and a "Restart to update" dialog. */
+export interface UpdateState {
+  status: 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error' | 'unsupported';
+  current: string;
+  version?: string;
+  /** Plain-text release notes. */
+  notes?: string | null;
+  percent?: number;
+  error?: string;
+  checkedAt?: number;
+}
+
 export interface AccountStatus {
   /** False when this build has no account server configured. */
   configured: boolean;

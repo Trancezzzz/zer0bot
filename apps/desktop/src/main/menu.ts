@@ -69,6 +69,7 @@ export function buildMenu(actions: {
         { label: 'Keyboard Shortcuts', accelerator: 'F1', click: () => command('shortcuts') },
         { label: 'Open Data Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { type: 'separator' },
+        { label: 'Check for Updates…', click: () => command('checkUpdates') },
         { label: 'About zer0bot', click: () => command('about') },
       ],
     },

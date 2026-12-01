@@ -20,6 +20,7 @@ import {
   CalendarClock, EyeOff, Settings, SquarePen, SunMoon, Upload, Wrench,
 } from 'lucide-react';
 import { t } from './i18n';
+import { UpdateCenter } from './UpdateCenter';
 
 const LAST_BOT = 'zer0bot.lastBot';
 
@@ -74,6 +75,7 @@ export function App() {
 
   const openChat = (botId: string, conversationId: string) => setSel({ botId, conversationId });
   /** Not saved, listed, synced or remembered; deleted when zer0bot restarts or quits. */
+  const [updateCheck, setUpdateCheck] = useState(0);
   const newPrivateChat = async () => {
     if (!bot) return;
     const r = await api.invoke('bots:open', { id: bot.id, private: true });
@@ -95,6 +97,7 @@ export function App() {
   const settingsTab = (tab: SettingsTab) => () => setSettingsOpen(tab);
   const commands: PaletteCommand[] = [
     { id: 'new-chat', label: 'New chat', shortcut: 'Ctrl+N', Icon: SquarePen, run: () => void newChat() },
+    { id: 'check-updates', label: 'Check for updates', keywords: 'upgrade version new release', Icon: RefreshCw, run: () => setUpdateCheck((n) => n + 1) },
     { id: 'new-private', label: 'New private chat', keywords: 'incognito temporary secret', Icon: EyeOff, run: () => void newPrivateChat() },
     { id: 'new-bot', label: 'New bot', keywords: 'create persona assistant', Icon: Bot, run: () => setEditing('new') },
     { id: 'new-project', label: 'New project', keywords: 'folder group', Icon: FolderPlus, run: () => setNewProject(true) },
@@ -185,7 +188,7 @@ export function App() {
         onOpenSettings={() => setSettingsOpen('providers')}
       />
       )}
-      <UpdateBanner />
+      <UpdateCenter checkSignal={updateCheck} />
       {paletteOpen && (
         <CommandPalette
           commands={commands}
@@ -281,27 +284,6 @@ function ShellSkeleton() {
 }
 
 /** "Restart to update" once a background update has downloaded. */
-function UpdateBanner() {
-  const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    void api.invoke('update:pending').then(setVersion);
-  }, []);
-  useEvent('update:ready', (p) => setVersion(p.version));
-  if (!version) return null;
-  return (
-    <div role="status" className="z-pop-in fixed bottom-4 right-4 z-40 flex items-center gap-3 rounded-2xl border border-border bg-surface-2 px-4 py-2.5 text-sm shadow-xl">
-      <RefreshCw size={14} className="text-accent" aria-hidden="true" />
-      {t('update.ready', { version })}
-      <button type="button" onClick={() => void api.invoke('update:install')} className="z-press rounded-full bg-fg px-3 py-1 text-xs font-semibold text-bg">
-        {t('update.restart')}
-      </button>
-      <button type="button" onClick={() => setVersion(null)} className="text-xs text-muted hover:text-fg">
-        {t('update.later')}
-      </button>
-    </div>
-  );
-}
-
 /** No bots yet (fresh install, or the last one was deleted). */
 function FirstBot({ onCreate, onImported }: { onCreate: () => void; onImported: (id: string) => void }) {
   const [error, setError] = useState<string | null>(null);

@@ -169,11 +169,7 @@ void app.whenReady().then(() => {
   const apiStatus = () => ({ enabled: getSetting('localApiEnabled') === true, port: (getSetting('localApiPort') as number | null) ?? 4891, token: apiToken(), running: localApi.status().running, error: localApi.status().error });
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
   disposers.push(() => void localApi.stop());
-  let pendingUpdate: string | null = null;
-  const updater = startUpdater((version) => {
-    pendingUpdate = version;
-    broadcast('update:ready', { version });
-  });
+  const updater = startUpdater((s) => broadcast('update:state', s));
   // Activity streams to every window so the Computer panel can show commands as they run.
   const sandboxes = createSandboxes(join(userData, 'sandboxes'), (botId, entry) => broadcast('sandbox:activity', { botId, entry }));
   disposers.push(() => void sandboxes.stopAll());
@@ -728,7 +724,8 @@ void app.whenReady().then(() => {
       return { saved: true };
     },
     'update:install': () => updater.install(),
-    'update:pending': () => pendingUpdate,
+    'update:state': () => updater.state(),
+    'update:check': () => updater.check(),
     'account:status': () => account.status(),
     'account:signInEmail': ({ email }) => account.signInWithEmail(email),
     'account:signInProvider': ({ provider }) => account.signInWithProvider(provider),

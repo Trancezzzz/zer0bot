@@ -1,19 +1,62 @@
 import { app } from 'electron';
 import electronUpdater from 'electron-updater';
+import type { UpdateState } from '@zer0bot/core';
+
+/** GitHub release notes arrive as HTML (or per-version entries); keep readable plain text. */
+export function plainNotes(notes: unknown): string | null {
+  const raw = Array.isArray(notes) ? notes.map((n: { note?: string | null }) => n.note ?? '').join('\n\n') : typeof notes === 'string' ? notes : '';
+  const text = raw
+    .replace(/<\/(p|li|h\d)>|<br\s*\/?>/gi, '\n')
+    .replace(/<li>/gi, '• ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text ? text.slice(0, 4000) : null;
+}
 
 /**
  * Background updates from GitHub Releases (packaged builds only). electron-updater checks the
- * download's SHA-512 and, on Windows/macOS, the code signature before installing.
+ * download's SHA-512 and, on Windows/macOS, the code signature before installing. Every state
+ * change goes to the UI, which offers "Restart now" once the download is ready.
  */
-export function startUpdater(onReady: (version: string) => void): { install: () => void } {
+export function startUpdater(onState: (s: UpdateState) => void): { state: () => UpdateState; check: () => void; install: () => void } {
+  let state: UpdateState = { status: 'idle', current: app.getVersion() };
+  const set = (patch: Partial<UpdateState>) => {
+    state = { ...state, ...patch, current: app.getVersion() };
+    onState(state);
+  };
+  if (!app.isPackaged || process.env['ZER0BOT_E2E']) {
+    state = { status: 'unsupported', current: app.getVersion() };
+    return { state: () => state, check: () => onState(state), install: () => {} };
+  }
   const { autoUpdater } = electronUpdater;
-  if (!app.isPackaged || process.env['ZER0BOT_E2E']) return { install: () => {} };
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on('update-downloaded', (info) => onReady(info.version));
-  autoUpdater.on('error', (err) => console.warn('[update]', err.message));
-  const check = () => void autoUpdater.checkForUpdates().catch(() => {});
+  autoUpdater.autoInstallOnAppQuit = true; // "Later" still updates on the next quit
+  autoUpdater.on('checking-for-update', () => state.status !== 'ready' && set({ status: 'checking', error: undefined }));
+  autoUpdater.on('update-not-available', () => set({ status: 'none', checkedAt: Date.now() }));
+  autoUpdater.on('update-available', (i) => set({ status: 'downloading', version: i.version, notes: plainNotes(i.releaseNotes), percent: 0, checkedAt: Date.now() }));
+  autoUpdater.on('download-progress', (p) => set({ status: 'downloading', percent: Math.round(p.percent) }));
+  autoUpdater.on('update-downloaded', (i) => set({ status: 'ready', version: i.version, notes: plainNotes(i.releaseNotes) ?? state.notes, percent: 100 }));
+  autoUpdater.on('error', (err) => {
+    console.warn('[update]', err.message);
+    if (state.status !== 'ready') set({ status: 'error', error: shortError(err.message) });
+  });
+  const check = () => {
+    if (state.status === 'ready' || state.status === 'downloading') return onState(state);
+    void autoUpdater.checkForUpdates().catch(() => {});
+  };
   setTimeout(check, 10_000);
-  setInterval(check, 6 * 60 * 60_000).unref();
-  return { install: () => autoUpdater.quitAndInstall() };
+  setInterval(check, 4 * 60 * 60_000).unref();
+  return { state: () => state, check, install: () => autoUpdater.quitAndInstall(false, true) };
+}
+
+/** Network errors are long and technical; the UI shows a short version. */
+function shortError(message: string): string {
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|net::ERR_/i.test(message)) return 'Couldn’t reach GitHub. Check your connection and try again.';
+  return message.split('\n')[0]!.slice(0, 200);
 }
