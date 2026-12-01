@@ -259,7 +259,8 @@ export const ipcContract = {
   /** Speech → text through a connected provider. */
   'voice:transcribe': { input: z.object({ data: z.string().max(35_000_000), mimeType: z.string().max(64) }), output: z.object({ text: z.string() }) },
   /** Generates an image and adds it to the chat as a prompt → image exchange. */
-  'images:generate': { input: z.object({ conversationId: id, prompt: z.string().trim().min(1).max(4000) }), output: z.void() },
+  /** With editOf: changes that earlier image (an attachment id) instead of starting from scratch. */
+  'images:generate': { input: z.object({ conversationId: id, prompt: z.string().trim().min(1).max(4000), editOf: z.string().uuid().optional() }), output: z.void() },
   /** Native save dialog for a stored image. */
   'files:saveImage': { input: z.object({ attachmentId: z.string().uuid(), mimeType: z.string().max(32), name: z.string().max(200) }), output: z.object({ saved: z.boolean() }) },
   /** Restarts into a downloaded update. */

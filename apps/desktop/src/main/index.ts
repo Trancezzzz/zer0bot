@@ -331,6 +331,15 @@ void app.whenReady().then(() => {
     return result;
   };
 
+  /** A stored image attachment's bytes, for editing it. */
+  async function readAttachmentImage(attachmentId: string): Promise<{ bytes: Buffer; mimeType: string }> {
+    for (const [ext, mimeType] of [['png', 'image/png'], ['jpg', 'image/jpeg'], ['webp', 'image/webp']] as const) {
+      const bytes = await readFile(join(attachments.dir, `${attachmentId}.${ext}`)).catch(() => null);
+      if (bytes) return { bytes, mimeType };
+    }
+    throw new Error('That image is no longer available.');
+  }
+
   // Kept as a value so background work (scheduled tasks) can reuse the same send path.
   const handlers: Parameters<typeof registerIpc>[0] = {
     'app:info': () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }),
@@ -699,10 +708,13 @@ void app.whenReady().then(() => {
     },
 
     'voice:transcribe': async ({ data, mimeType }) => ({ text: await media.transcribe(Buffer.from(data, 'base64'), mimeType) }),
-    'images:generate': async ({ conversationId, prompt }) => {
-      const img = await media.generateImage(prompt, bots.isLocalOnly(conversationId));
+    'images:generate': async ({ conversationId, prompt, editOf }) => {
+      const source = editOf ? await readAttachmentImage(editOf) : null;
+      const img = source
+        ? await media.editImage(prompt, source.bytes, source.mimeType, bots.isLocalOnly(conversationId))
+        : await media.generateImage(prompt, bots.isLocalOnly(conversationId));
       const part = attachments.saveImage(`${prompt.slice(0, 40).replace(/[^\w\- ]+/g, '').trim() || 'image'}.png`, img.mimeType, img.base64);
-      bots.appendExchange(conversationId, `/image ${prompt}`, [part], img.providerId, img.model);
+      bots.appendExchange(conversationId, `${editOf ? '/image (edit)' : '/image'} ${prompt}`, [part], img.providerId, img.model);
       changed();
     },
     'files:saveImage': async ({ attachmentId, mimeType, name }, e) => {

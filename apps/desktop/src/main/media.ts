@@ -61,5 +61,37 @@ export function createMedia(providers: ProviderService, a1111Url: () => string) 
       if (!j.images?.[0]) throw new Error('Automatic1111 returned no image.');
       return { base64: j.images[0], mimeType: 'image/png', model: 'stable-diffusion', providerId: 'automatic1111' };
     },
+
+    /** Image + instruction → edited image. Same provider rules as generateImage. */
+    async editImage(prompt: string, image: Buffer, mimeType: string, localOnly: boolean): Promise<{ base64: string; mimeType: string; model: string; providerId: string }> {
+      const key = localOnly ? null : keyOf(providers, 'openai');
+      if (key) {
+        const client = new OpenAI({ apiKey: key, maxRetries: 2, timeout: 180_000 });
+        const r = await client.images.edit({ model: 'gpt-image-1', prompt, image: await toFile(image, `image.${mimeType.split('/')[1] ?? 'png'}`, { type: mimeType }) });
+        const b64 = r.data?.[0]?.b64_json;
+        if (!b64) throw new Error('The image service returned no image.');
+        return { base64: b64, mimeType: 'image/png', model: 'gpt-image-1', providerId: 'openai' };
+      }
+      const base = a1111Url().replace(/\/+$/, '');
+      let res: Response;
+      try {
+        res = await fetch(`${base}/sdapi/v1/img2img`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ prompt, init_images: [image.toString('base64')], denoising_strength: 0.55, steps: 25 }),
+          signal: AbortSignal.timeout(300_000),
+        });
+      } catch {
+        throw new Error(
+          localOnly
+            ? `This chat is local-only. Start Automatic1111 with --api at ${base} to edit images.`
+            : `Connect OpenAI (Settings → Providers) or run Automatic1111 with --api at ${base} to edit images.`,
+        );
+      }
+      if (!res.ok) throw new Error(`Automatic1111 returned ${res.status}.`);
+      const j = (await res.json()) as { images?: string[] };
+      if (!j.images?.[0]) throw new Error('Automatic1111 returned no image.');
+      return { base64: j.images[0], mimeType: 'image/png', model: 'stable-diffusion', providerId: 'automatic1111' };
+    },
   };
 }

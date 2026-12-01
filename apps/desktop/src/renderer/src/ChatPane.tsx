@@ -65,6 +65,8 @@ export function ChatPane(props: {
   const [model, setModel] = useState('');
   const [think, setThink] = useState(false);
   const [research, setResearch] = useState(false);
+  /** An image the next /image message changes instead of starting over. */
+  const [editImage, setEditImage] = useState<{ attachmentId: string; name: string } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const attachments = useAttachments();
@@ -168,7 +170,8 @@ export function ChatPane(props: {
     if (img && !input.asBot && !input.parentId) {
       setImaging(img[1]!.trim());
       try {
-        await api.invoke('images:generate', { conversationId, prompt: img[1]!.trim() });
+        await api.invoke('images:generate', { conversationId, prompt: img[1]!.trim(), ...(editImage && { editOf: editImage.attachmentId }) });
+        setEditImage(null);
         await reload();
       } catch (err) {
         setError(cleanError(err));
@@ -368,6 +371,10 @@ export function ChatPane(props: {
                       citations={turns.citations.get(m.id) ?? []}
                       onRegenerate={() => m.parentId && void send({ replyTo: m.parentId })}
                       onOpenCanvas={(text) => openInCanvas(text, 'markdown')}
+                      onEditImage={(p) => {
+                        setEditImage(p);
+                        insert('/image ');
+                      }}
                       onSwitch={(id) => void switchTo(id)}
                     />
                   )}
@@ -428,6 +435,14 @@ export function ChatPane(props: {
           </div>
         ) : (
           <>
+          {editImage && (
+            <p role="status" className="mx-auto mb-2 flex w-fit items-center gap-2 rounded-full border border-border bg-surface-2 px-3 py-1 text-xs">
+              <Pencil size={12} className="text-accent" aria-hidden="true" /> Editing “{editImage.name}”: type <code>/image</code> and the change you want
+              <button type="button" onClick={() => setEditImage(null)} aria-label="Stop editing this image" className="flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full text-muted hover:text-fg">
+                <X size={12} />
+              </button>
+            </p>
+          )}
           {compareOn && <CompareBar models={models} selected={compareSel} onChange={setCompareSel} blind={blind} onBlind={setBlind} onClose={() => setCompareOn(false)} />}
           <Composer
             placeholder={t('composer.placeholder', { bot: bot.name })}
@@ -728,6 +743,7 @@ function AssistantMessage(props: {
   citations: { url: string; title?: string }[];
   onRegenerate: () => void;
   onOpenCanvas: (text: string) => void;
+  onEditImage: (image: { attachmentId: string; name: string }) => void;
   onSwitch: (id: string) => void;
 }) {
   const { message, live } = props;
@@ -779,6 +795,15 @@ function AssistantMessage(props: {
                 className="absolute right-2 top-2 rounded-full bg-bg/80 p-1.5 text-fg opacity-0 backdrop-blur transition-opacity duration-150 focus-visible:opacity-100 group-hover/img:opacity-100"
               >
                 <Download size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => props.onEditImage({ attachmentId: p.attachmentId, name: p.name })}
+                aria-label="Edit image"
+                title="Edit this image: describe the change"
+                className="absolute right-10 top-2 rounded-full bg-bg/80 p-1.5 text-fg opacity-0 backdrop-blur transition-opacity duration-150 focus-visible:opacity-100 group-hover/img:opacity-100"
+              >
+                <Pencil size={14} />
               </button>
             </figure>
           ) : null,
