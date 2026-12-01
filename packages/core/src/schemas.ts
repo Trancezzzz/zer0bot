@@ -18,6 +18,7 @@ export const botInputSchema = z.object({
   starters: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
   temperature: z.number().min(0).max(2).nullable().optional(),
   maxTokens: z.number().int().min(16).max(200_000).nullable().optional(),
+  sandbox: z.object({ enabled: z.boolean(), fullAccess: z.boolean() }).optional(),
 });
 export type BotInput = z.infer<typeof botInputSchema>;
 

@@ -6,6 +6,7 @@ import { BOT_ICONS } from './botIcons';
 import { BotAvatar } from './BotAvatar';
 import { KnowledgePanel } from './Knowledge';
 import { ToolAllowlist } from './ToolAllowlist';
+import { SandboxPanel } from './Sandbox';
 import { Dialog, Field, inputClass } from './Dialog';
 
 /** Create (bot = null) or edit a bot. */
@@ -27,6 +28,7 @@ export function BotEditor({
   const [starters, setStarters] = useState<string[]>(bot?.starters ?? []);
   const [temperature, setTemperature] = useState<number | null>(bot?.temperature ?? null);
   const [maxTokens, setMaxTokens] = useState<number | null>(bot?.maxTokens ?? null);
+  const [sandbox, setSandbox] = useState(bot?.sandbox ?? { enabled: false, fullAccess: false });
   const [defaultModel, setDefaultModel] = useState(bot?.defaultModel ?? '');
   const [pinned, setPinned] = useState(bot?.pinned ?? false);
   const [enabledTools, setEnabledTools] = useState<string[] | null>(bot?.enabledTools ?? null);
@@ -46,6 +48,7 @@ export function BotEditor({
       starters: starters.map((s) => s.trim()).filter(Boolean),
       temperature,
       maxTokens,
+      sandbox,
     };
     try {
       if (bot) {
@@ -198,6 +201,8 @@ export function BotEditor({
         </fieldset>
 
         <ToolAllowlist value={enabledTools} onChange={setEnabledTools} />
+
+        <SandboxPanel botId={bot?.id ?? null} value={sandbox} onChange={setSandbox} />
 
         {bot ? (
           <KnowledgePanel botId={bot.id} />

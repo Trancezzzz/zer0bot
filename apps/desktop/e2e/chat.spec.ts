@@ -10,6 +10,8 @@ const appDir = join(import.meta.dirname, '..');
 const shotsDir = join(appDir, '../../docs/screenshots');
 
 test('onboarding → custom endpoint → streaming chat → branching', async () => {
+  // The opt-in sandbox step creates a real Linux distro/container, which takes a while the first time.
+  if (process.env['ZER0BOT_SANDBOX_TEST']) test.setTimeout(600_000);
   const mock = await startMockOpenAI();
   const userData = mkdtempSync(join(tmpdir(), 'zer0bot-e2e-'));
   mkdirSync(shotsDir, { recursive: true });
@@ -219,16 +221,18 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
 
     // 13. Tools: the calculator runs without asking; the code runner asks first, then runs sandboxed.
     await win.getByRole('button', { name: 'Tools' }).click();
+    // Scope to the conversation: an unpinned bot's sidebar row previews the same reply text.
+    const chatPane = win.locator('section[aria-label^="Chat with"]');
     await box.fill('please calculate 6 times 7');
     await box.press('Enter');
-    await expect(win.getByText('The tool returned 42.')).toBeVisible({ timeout: 30_000 });
+    await expect(chatPane.getByText('The tool returned 42.')).toBeVisible({ timeout: 30_000 });
     await expect(win.getByText('Used').filter({ hasText: 'calculator' }).first()).toBeVisible();
     await box.fill('please run code for 6 times 7');
     await box.press('Enter');
     await expect(win.getByRole('alertdialog', { name: /Allow Run JavaScript/ })).toBeVisible({ timeout: 30_000 });
     await shot('18-tool-approval');
     await win.getByRole('button', { name: 'Allow once' }).click();
-    await expect(win.getByText('The tool returned 42.').nth(1)).toBeVisible({ timeout: 30_000 });
+    await expect(chatPane.getByText('The tool returned 42.').nth(1)).toBeVisible({ timeout: 30_000 });
     await win.getByText('Used').filter({ hasText: 'code_runner' }).first().click();
     await expect(win.locator('pre', { hasText: 'console.log(6 * 7)' })).toBeVisible();
     await shot('19-tool-cards');
@@ -296,7 +300,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await box.press('Enter');
     await expect(win.getByRole('alertdialog', { name: /Allow add \(Adder\)/ })).toBeVisible({ timeout: 30_000 });
     await win.getByRole('button', { name: 'Allow once' }).click();
-    await expect(win.getByText('The tool returned 42.').last()).toBeVisible({ timeout: 30_000 });
+    await expect(chatPane.getByText('The tool returned 42.').last()).toBeVisible({ timeout: 30_000 });
 
     // 17. Canvas: open generated HTML, live preview runs JS but has no network, edit a selection, see history + diff.
     await win.getByRole('button', { name: 'Tools' }).click(); // plain chat again
@@ -437,9 +441,40 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     }
     await win.getByRole('button', { name: 'Close' }).click();
     expect(problems).toBe(0);
+
+    // 24. (Opt-in: creates a real WSL distro / container.) The bot's own Linux sandbox: switch it on
+    // with full access, run a command from the console, then let the model use it as a tool.
+    if (process.env['ZER0BOT_SANDBOX_TEST']) {
+      await win.getByTitle('Edit bot').click();
+      await win.getByText('Give this bot its own Linux computer').click();
+      await win.getByText('Full access: run commands without asking').click();
+      await win.getByRole('button', { name: 'Create now' }).click();
+      await expect(win.getByText('Ready', { exact: true })).toBeVisible({ timeout: 300_000 });
+      await win.getByLabel('Sandbox command').fill('echo hi from $(whoami)');
+      await win.getByRole('button', { name: 'Run command' }).click();
+      await expect(win.getByLabel('Sandbox output')).toContainText('hi from root', { timeout: 60_000 });
+      await shot('33-sandbox');
+      await win.getByRole('button', { name: 'Save', exact: true }).click();
+      await win.getByRole('button', { name: 'Tools' }).click();
+      await box.fill('what Linux are you on? check in your sandbox');
+      await box.press('Enter');
+      await expect(chatPane.getByText(/The tool returned exit code 0[\s\S]*Alpine Linux[\s\S]*root/)).toBeVisible({ timeout: 120_000 });
+      await shot('34-sandbox-tool');
+      await win.getByRole('button', { name: 'Tools' }).click();
+    }
   } finally {
+    // Delete this run's sandbox even if a step failed (only this bot's, never other sandboxes).
+    if (process.env['ZER0BOT_SANDBOX_TEST']) {
+      const botId = await win.evaluate(() => localStorage.getItem('zer0bot.lastBot')).catch(() => null);
+      if (botId) await win.evaluate((id) => (window as unknown as { zer0bot: { invoke: (c: string, i: unknown) => Promise<unknown> } }).zer0bot.invoke('sandbox:remove', { botId: id }), botId).catch((e: unknown) => console.log('sandbox cleanup failed', e));
+    }
     await app.close();
     await mock.close();
-    rmSync(userData, { recursive: true, force: true });
+    // Never let cleanup hide a test failure (WSL can hold a deleted sandbox's disk image briefly).
+    try {
+      rmSync(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    } catch (e) {
+      console.log('temp cleanup failed', e);
+    }
   }
 });

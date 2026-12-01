@@ -236,8 +236,14 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
   (ECB rates via Frankfurter). SearXNG documented as the free full-web option.
 - `read_url`: main-content detection, code blocks and tables kept, correct charsets, description
   fallback for JavaScript-heavy pages, clear messages for PDFs/binaries, 10-minute cache.
-- Not yet verified: the shell broke mid-change (Git Bash missing), so typecheck, unit and e2e runs
-  for this batch are pending.
+- Per-bot Linux sandboxes (bot editor → Linux sandbox): each bot can get its own Alpine Linux
+  computer: a WSL 2 distro on Windows (Windows drives and programs switched off inside), or a
+  Docker/Podman container elsewhere. Root, internet, `apk add` anything, persistent /workspace.
+  Tools `sandbox_run`, `sandbox_write_file`, `sandbox_read_file`; "Full access" runs them without
+  asking. Console in the editor to run commands yourself; created on first use, deleted with the bot.
+  Verified on Windows with a real WSL distro (unit test + opt-in e2e: `ZER0BOT_SANDBOX_TEST=1`).
+- An error boundary now replaces a blank window with "Something went wrong / Reload" if a
+  component crashes.
 
 ### Still to do
 

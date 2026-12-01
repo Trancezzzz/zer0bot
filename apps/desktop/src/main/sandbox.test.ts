@@ -1,0 +1,53 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createSandboxes, sandboxTools } from './sandbox';
+
+const ctx = { signal: new AbortController().signal };
+
+describe('sandbox tools', () => {
+  it('asks first unless the bot has full access, and quotes paths safely', async () => {
+    const seen: { command: string; input?: string }[] = [];
+    const exec = async (_bot: string, command: string, o: { input?: string } = {}) => {
+      seen.push({ command, input: o.input });
+      return { code: 0, stdout: command.startsWith('mkdir') ? '5\n' : 'hello\n', stderr: '', timedOut: false };
+    };
+    const [run, write, read] = sandboxTools('b1', false, exec);
+    expect(run!.risk).toBe('execute');
+    expect(read!.risk).toBe('none');
+    expect(sandboxTools('b1', true, exec)[0]!.risk).toBe('none');
+    expect((await run!.run({ command: 'echo hello' }, ctx)).content).toBe('exit code 0\n\nstdout:\nhello');
+    expect(await write!.run({ path: "it's.txt", content: 'hi!!!' }, ctx)).toEqual({ content: "Wrote 5 bytes to it's.txt" });
+    expect(seen[1]).toEqual({ command: `mkdir -p "$(dirname 'it'\\''s.txt')" && cat > 'it'\\''s.txt' && wc -c < 'it'\\''s.txt'`, input: 'hi!!!' });
+  });
+
+  it('reports failures and timeouts as tool errors', async () => {
+    const [run] = sandboxTools('b1', true, async () => ({ code: null, stdout: '', stderr: 'boom', timedOut: true }));
+    expect(await run!.run({ command: 'sleep 999', timeout_seconds: 1 }, ctx)).toMatchObject({ isError: true, content: expect.stringContaining('Timed out after 1s') });
+  });
+});
+
+// Real sandbox on this machine (WSL 2 on Windows, Docker/Podman elsewhere). Opt-in: it downloads
+// Alpine Linux and creates/deletes a distro or container.
+describe.runIf(process.env['ZER0BOT_SANDBOX_TEST'])('real sandbox', () => {
+  it('gives the bot root, a persistent workspace and the internet, but not this computer', async () => {
+    const sb = createSandboxes(mkdtempSync(join(tmpdir(), 'zer0bot-sbx-')));
+    const bot = `test${Date.now().toString(36)}`;
+    try {
+      expect((await sb.status(bot)).backend).not.toBeNull();
+      const who = await sb.exec(bot, 'whoami && pwd && cat /etc/os-release | head -1');
+      expect(who.stdout).toMatch(/^root\n\/workspace\nNAME="Alpine Linux"/);
+      await sb.exec(bot, 'echo persisted > note.txt');
+      expect((await sb.exec(bot, 'cat /workspace/note.txt')).stdout).toBe('persisted\n');
+      // No Windows drives or Windows programs inside.
+      expect((await sb.exec(bot, 'ls /mnt/c 2>&1; command -v cmd.exe || echo no-interop')).stdout).toMatch(/No such file|no-interop/);
+      const apk = await sb.exec(bot, 'apk add --no-progress -q jq && echo \'{"a":1}\' | jq .a', { timeoutMs: 180_000 });
+      expect(apk.stdout.trim()).toBe('1');
+      expect((await sb.status(bot)).exists).toBe(true);
+    } finally {
+      await sb.remove(bot);
+    }
+    expect((await sb.status(bot)).exists).toBe(false);
+  }, 600_000);
+});

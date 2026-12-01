@@ -34,6 +34,7 @@ import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
 import { createAppLock } from './app-lock';
+import { createSandboxes } from './sandbox';
 import { createMedia } from './media';
 import { startUpdater } from './updater';
 import { redact, startLogging } from './logs';
@@ -143,6 +144,7 @@ void app.whenReady().then(() => {
   bots.tidy();
   const canvas = createCanvasService(db);
   const memory = createMemory(db);
+  const sandboxOf = (botId: string | undefined) => (botId ? bots.list().find((b) => b.id === botId)?.sandbox : undefined);
   const memoryOn = (perChat: boolean | undefined) => getSetting('memoryEnabled') === true && perChat !== false;
   const promptLib = createPromptService(db);
   promptLib.seed();
@@ -164,6 +166,7 @@ void app.whenReady().then(() => {
     pendingUpdate = version;
     broadcast('update:ready', { version });
   });
+  const sandboxes = createSandboxes(join(userData, 'sandboxes'));
   const media = createMedia(providers, () => (getSetting('a1111Url') as string | null) ?? 'http://127.0.0.1:7860');
   const lock = createAppLock({ get: () => getSetting('appLock'), set: (v) => setSetting('appLock', v) });
   const reloadAll = () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.reload());
@@ -486,6 +489,7 @@ void app.whenReady().then(() => {
     },
     'bots:delete': ({ id }) => {
       knowledge.removeBot(id);
+      void sandboxes.remove(id).catch((err: unknown) => console.warn('[sandbox] remove failed', err));
       bots.delete(id);
       changed();
     },
@@ -624,6 +628,13 @@ void app.whenReady().then(() => {
     },
     'update:install': () => updater.install(),
     'update:pending': () => pendingUpdate,
+    'sandbox:status': ({ botId }) => sandboxes.status(botId),
+    'sandbox:create': async ({ botId }) => void (await sandboxes.ensure(botId)),
+    'sandbox:remove': ({ botId }) => sandboxes.remove(botId),
+    'sandbox:exec': async ({ botId, command }) => {
+      const r = await sandboxes.exec(botId, command, { timeoutMs: 300_000 });
+      return { code: r.code, output: `${r.stdout}${r.stderr}`.slice(-30_000) + (r.timedOut ? '\n[timed out]' : '') };
+    },
     'lock:status': () => ({ enabled: lock.enabled(), locked: lock.isLocked(), biometric: lock.enabled() && process.platform === 'darwin' && systemPreferences.canPromptTouchID() }),
     'lock:unlock': async ({ password, biometric }) => {
       if (!lock.isLocked()) return { ok: true };
@@ -730,13 +741,14 @@ void app.whenReady().then(() => {
       const kTool = [
         ...(input.tools && knowledgeBot && knowledge.hasKnowledge(knowledgeBot) ? [knowledgeTool(knowledge, knowledgeBot)] : []),
         ...(input.tools && memoryOn(input.memory) ? [memory.tool() as Tool] : []),
+        ...(input.tools && sandboxOf(knowledgeBot)?.enabled ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess) : []),
       ];
       const memoryBlock = memoryOn(input.memory) ? memory.block() : null;
       const proposal = memoryOn(input.memory) ? memory.proposalFrom(input.text) : null;
       if (proposal) e.sender.send('memory:proposal', { conversationId: input.conversationId, content: proposal });
       const allowed = bots.list().find((b) => b.id === knowledgeBot)?.enabledTools ?? null;
       const tools = (await toolHost.select({ tools: input.tools, search: input.search, extra: kTool })).filter(
-        (t) => !allowed || allowed.includes(t.name) || t.name === 'knowledge_search' || t.name === 'remember',
+        (t) => !allowed || allowed.includes(t.name) || t.name === 'knowledge_search' || t.name === 'remember' || t.name.startsWith('sandbox_'),
       );
       if (tools.length) {
         // Decide native vs text-based tool calling from the model that will answer.

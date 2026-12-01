@@ -61,7 +61,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
     }
   }
 
-  type BotParams = { starters?: string[]; temperature?: number | null; maxTokens?: number | null };
+  type BotParams = { starters?: string[]; temperature?: number | null; maxTokens?: number | null; sandbox?: { enabled: boolean; fullAccess: boolean } };
   const paramsOf = (p: { params: Record<string, unknown> | null }) => (p.params ?? {}) as BotParams;
   /** Bot-level sampling settings for a request (only the ones the user set). */
   const sampling = (p: { params: Record<string, unknown> | null } | undefined) => {
@@ -69,12 +69,13 @@ export function createBotService(db: Db, providers: ProviderService, attachments
     return { ...(typeof temperature === 'number' && { temperature }), ...(typeof maxTokens === 'number' && { maxTokens }) };
   };
   /** Splits BotInput into columns and the params JSON (merged with what's stored). */
-  function toRow<T extends Partial<BotInput>>(input: T, stored: Record<string, unknown> | null = null): Omit<T, 'starters' | 'temperature' | 'maxTokens'> & { params: Record<string, unknown> } {
-    const { starters, temperature, maxTokens, ...cols } = input;
+  function toRow<T extends Partial<BotInput>>(input: T, stored: Record<string, unknown> | null = null): Omit<T, 'starters' | 'temperature' | 'maxTokens' | 'sandbox'> & { params: Record<string, unknown> } {
+    const { starters, temperature, maxTokens, sandbox, ...cols } = input;
     const params: BotParams = { ...(stored as BotParams | null) };
     if (starters !== undefined) params.starters = starters;
     if (temperature !== undefined) params.temperature = temperature;
     if (maxTokens !== undefined) params.maxTokens = maxTokens;
+    if (sandbox !== undefined) params.sandbox = sandbox;
     return { ...cols, params: params as Record<string, unknown> };
   }
 
@@ -251,6 +252,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
             starters: paramsOf(p).starters ?? [],
             temperature: paramsOf(p).temperature ?? null,
             maxTokens: paramsOf(p).maxTokens ?? null,
+            sandbox: paramsOf(p).sandbox ?? { enabled: false, fullAccess: false },
             conversationId: conv?.id ?? null,
             lastMessage: last ? preview(last.content as StoredPart[]) || null : null,
             lastAt: (last?.createdAt ?? conv?.updatedAt)?.getTime() ?? null,

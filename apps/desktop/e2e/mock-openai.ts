@@ -62,7 +62,7 @@ export async function startMockOpenAI(): Promise<{ url: string; requests: unknow
         if (parsed.tools?.length && lastMsg.role === 'user') {
           const said = JSON.stringify(lastMsg.content);
           const wantsCode = said.includes('run code');
-          const call = said.includes('use mcp') ? { name: 'mcp_adder_add', arguments: JSON.stringify({ a: 2, b: 40 }) } : wantsCode ? { name: 'code_runner', arguments: JSON.stringify({ code: 'console.log(6 * 7)' }) } : { name: 'calculator', arguments: JSON.stringify({ expression: '6*7' }) };
+          const call = said.includes('in your sandbox') ? { name: 'sandbox_run', arguments: JSON.stringify({ command: 'cat /etc/os-release | head -1 && whoami' }) } : said.includes('use mcp') ?{ name: 'mcp_adder_add', arguments: JSON.stringify({ a: 2, b: 40 }) } : wantsCode ? { name: 'code_runner', arguments: JSON.stringify({ code: 'console.log(6 * 7)' }) } : { name: 'calculator', arguments: JSON.stringify({ expression: '6*7' }) };
           res.writeHead(200, { 'content-type': 'text/event-stream' });
           res.write(chunkOf({ tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: call }] }, 'tool_calls'));
           return void res.end('data: [DONE]\n\n');

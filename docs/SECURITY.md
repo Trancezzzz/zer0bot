@@ -69,6 +69,23 @@ on macOS. While locked, the main process refuses every IPC call except the lock 
 lock can't be bypassed from the renderer. Forgotten passwords can't be recovered (remove the
 `appLock` setting by deleting the data folder or restoring a backup).
 
+## Per-bot Linux sandboxes
+
+Opt-in per bot. Each bot gets its own Alpine Linux environment: a WSL 2 distro on Windows (its own
+virtual disk under the app-data folder) or a Docker/Podman container with its own named volume.
+Inside, the bot is root with network access; that is the point ("full access" in the UI means
+commands run without an approval prompt, and only ever inside the box). Isolation from this
+computer:
+
+- WSL: `/etc/wsl.conf` disables drive automounting and Windows interop before the distro is used,
+  so `/mnt/c` doesn't exist and Windows programs can't be launched. Containers mount nothing from
+  the host.
+- The image is Alpine's official minirootfs, verified against the SHA-256 in Alpine's release feed.
+- Limit: like any VM or container, the sandbox can open network connections, including to
+  services listening on this PC or your LAN. Don't enable full access for a bot you point at
+  untrusted content if that matters to you.
+- Deleting a bot deletes its sandbox (`wsl --unregister` / `docker rm` + volume).
+
 ## Tools, agents and MCP
 
 - Tools have a risk level. Anything that sends data out, writes, or runs code asks "Allow once /

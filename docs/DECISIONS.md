@@ -163,3 +163,10 @@
   forces valid JSON for a real tool, which fixes small models echoing the tool catalog. Its
   grammar makes every property required, so optional properties may be null and nulls are
   dropped before the tool runs.
+- **Sandboxes: WSL 2 on Windows, Docker/Podman elsewhere, Alpine Linux everywhere.** WSL needs
+  no extra install on most Windows 11 PCs and gives each bot a real, separate distro; the image is
+  Alpine's official minirootfs (≈3.7 MB, SHA-256 from Alpine's release feed). Inside, `automount`
+  and `interop` are off so the bot can't reach Windows files or launch Windows programs. "Full
+  access" means full access inside the box (root, network, packages), never to the host. Known
+  limit: WSL 2 and container networking can reach services on this PC's network (as any program
+  inside a VM can); documented in SECURITY.md.

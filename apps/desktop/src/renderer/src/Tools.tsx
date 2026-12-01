@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  BookMarked, Calculator, CalendarClock, ChevronRight, CloudSun, Code2, Coins, FileText, FolderOpen, FolderPlus, Globe, Link2, Loader2, ShieldAlert, ShieldCheck, Trash2, Wrench, type LucideIcon,
+  BookMarked, FilePen, Terminal, Calculator, CalendarClock, ChevronRight, CloudSun, Code2, Coins, FileText, FolderOpen, FolderPlus, Globe, Link2, Loader2, ShieldAlert, ShieldCheck, Trash2, Wrench, type LucideIcon,
 } from 'lucide-react';
 import type { IpcEvents, StoredPart, ToolsConfig } from '@zer0bot/core';
 import { api, useEvent } from './api';
@@ -21,6 +21,9 @@ const ICONS: Record<string, LucideIcon> = {
   currency_convert: Coins,
   code_runner: Code2,
   local_files: FolderOpen,
+  sandbox_run: Terminal,
+  sandbox_write_file: FilePen,
+  sandbox_read_file: FileText,
 };
 /** Icon for a tool (MCP and unknown tools get a wrench). */
 function ToolIcon({ name, size }: { name: string; size: number }) {
@@ -30,7 +33,7 @@ function ToolIcon({ name, size }: { name: string; size: number }) {
 
 /** Hides text-based <tool_call> blocks (models without native tool calling). */
 /** Our own tool names; only these count as an echoed tool catalog, so normal lists are never touched. */
-const TOOL = '(?:calculator|date_time|read_url|web_search|weather|currency_convert|code_runner|local_files|knowledge_search|remember|mcp_[a-z0-9_]+)';
+const TOOL = '(?:sandbox_run|sandbox_write_file|sandbox_read_file|calculator|date_time|read_url|web_search|weather|currency_convert|code_runner|local_files|knowledge_search|remember|mcp_[a-z0-9_]+)';
 const ECHOED_SIGNATURE = new RegExp(`^\\s*-\\s*${TOOL}\\([^)\\n]*\\):.*$`, 'gim');
 const ECHOED_LEGACY = new RegExp(`^\\s*-?\\s*${TOOL}:.*\\n\\s*parameters \\(JSON Schema\\):.*$`, 'gim');
 

@@ -25,6 +25,8 @@ export interface BotSummary {
   temperature: number | null;
   /** Max reply length in tokens; null = the model's default. */
   maxTokens: number | null;
+  /** The bot's own Linux sandbox; fullAccess = its commands run without asking. */
+  sandbox: { enabled: boolean; fullAccess: boolean };
   /** Most recent conversation with this bot. */
   conversationId: string | null;
   lastMessage: string | null;

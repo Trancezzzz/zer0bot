@@ -226,6 +226,14 @@ export const ipcContract = {
   'lock:unlock': { input: z.object({ password: z.string().max(256).optional(), biometric: z.boolean().optional() }), output: out<{ ok: boolean; error?: string }>() },
   'lock:set': { input: z.object({ password: z.string().min(4).max(256).nullable(), current: z.string().max(256).optional() }), output: out<{ ok: boolean; error?: string }>() },
   'lock:lockNow': { input: z.void(), output: z.void() },
+  /** Per-bot Linux sandbox (WSL 2 distro or Docker/Podman container). */
+  'sandbox:status': { input: z.object({ botId: id }), output: out<{ backend: 'wsl' | 'docker' | 'podman' | null; reason: string | null; exists: boolean }>() },
+  /** Creates the sandbox now (otherwise it's created on first use). */
+  'sandbox:create': { input: z.object({ botId: id }), output: z.void() },
+  /** Deletes the sandbox and everything in it. */
+  'sandbox:remove': { input: z.object({ botId: id }), output: z.void() },
+  /** A command typed by the user in the bot editor's sandbox console. */
+  'sandbox:exec': { input: z.object({ botId: id, command: z.string().min(1).max(10_000) }), output: z.object({ code: z.number().nullable(), output: z.string() }) },
   /** Local OpenAI-compatible server (127.0.0.1 only). */
   'localApi:get': { input: z.void(), output: out<LocalApiStatus>() },
   'localApi:set': { input: z.object({ enabled: z.boolean(), port: z.number().int().min(1024).max(65535) }), output: out<LocalApiStatus>() },

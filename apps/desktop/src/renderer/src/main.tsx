@@ -5,6 +5,7 @@ import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 import { useAppearance } from './appearance';
 import { LockGate } from './LockScreen';
+import { ErrorBoundary } from './ErrorBoundary';
 
 // One renderer bundle, three windows: main app, Quick Ask (#quick) and the capture overlay (#capture).
 const view = location.hash.slice(1);
@@ -29,11 +30,13 @@ function Root() {
     return () => clearTimeout(t);
   }, []);
   return (
-    <LockGate>
-      <Suspense fallback={null}>
-        <View />
-      </Suspense>
-    </LockGate>
+    <ErrorBoundary>
+      <LockGate>
+        <Suspense fallback={null}>
+          <View />
+        </Suspense>
+      </LockGate>
+    </ErrorBoundary>
   );
 }
 
