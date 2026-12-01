@@ -34,6 +34,8 @@ import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
 import { createAppLock } from './app-lock';
+import { createMedia } from './media';
+import { copyFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { applyPendingRestore, chatFile, createBackup, decrypt, encrypt, insertChats, isEncrypted, packChat, parseImport, stageRestore } from './data-io';
 import {
@@ -84,8 +86,12 @@ void app.whenReady().then(() => {
     if (isMac) return;
     for (const w of mainWindows()) w.setTitleBarOverlay({ color: '#00000000', symbolColor: palette().symbols });
   });
-  // Deny camera/mic/etc. until a feature explicitly asks for them.
-  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  // Only the microphone (audio only, for voice input) from our own pages; everything else is denied.
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
+    const own = wc.getURL().startsWith('file://') || (!!process.env['ELECTRON_RENDERER_URL'] && wc.getURL().startsWith(process.env['ELECTRON_RENDERER_URL']));
+    const audioOnly = 'mediaTypes' in details && !!details.mediaTypes?.length && details.mediaTypes.every((t) => t === 'audio');
+    cb(perm === 'media' && own && audioOnly);
+  });
 
   const userData = app.getPath('userData');
   const restoredKeys = applyPendingRestore(userData);
@@ -149,6 +155,7 @@ void app.whenReady().then(() => {
   const apiStatus = () => ({ enabled: getSetting('localApiEnabled') === true, port: (getSetting('localApiPort') as number | null) ?? 4891, token: apiToken(), running: localApi.status().running, error: localApi.status().error });
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
   disposers.push(() => void localApi.stop());
+  const media = createMedia(providers, () => (getSetting('a1111Url') as string | null) ?? 'http://127.0.0.1:7860');
   const lock = createAppLock({ get: () => getSetting('appLock'), set: (v) => setSetting('appLock', v) });
   const reloadAll = () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.reload());
   const lockNow = () => {
@@ -568,6 +575,23 @@ void app.whenReady().then(() => {
       return { running: results.filter((id): id is string => id !== null) };
     },
 
+    'voice:transcribe': async ({ data, mimeType }) => ({ text: await media.transcribe(Buffer.from(data, 'base64'), mimeType) }),
+    'images:generate': async ({ conversationId, prompt }) => {
+      const img = await media.generateImage(prompt, bots.isLocalOnly(conversationId));
+      const part = attachments.saveImage(`${prompt.slice(0, 40).replace(/[^\w\- ]+/g, '').trim() || 'image'}.png`, img.mimeType, img.base64);
+      bots.appendExchange(conversationId, `/image ${prompt}`, [part], img.providerId, img.model);
+      changed();
+    },
+    'files:saveImage': async ({ attachmentId, mimeType, name }, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' } as Record<string, string>)[mimeType];
+      if (!ext) throw new Error('Unsupported image type');
+      const opts = { defaultPath: name.replace(/[\\/:*?"<>|]/g, '_') || `image.${ext}`, filters: [{ name: 'Image', extensions: [ext] }] };
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (res.canceled || !res.filePath) return { saved: false };
+      await copyFile(join(attachments.dir, `${attachmentId}.${ext}`), res.filePath);
+      return { saved: true };
+    },
     'lock:status': () => ({ enabled: lock.enabled(), locked: lock.isLocked(), biometric: lock.enabled() && process.platform === 'darwin' && systemPreferences.canPromptTouchID() }),
     'lock:unlock': async ({ password, biometric }) => {
       if (!lock.isLocked()) return { ok: true };

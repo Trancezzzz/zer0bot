@@ -38,6 +38,12 @@ export async function startMockOpenAI(): Promise<{ url: string; requests: unknow
   const requests: unknown[] = [];
   let n = 0;
   const server: Server = createServer((req, res) => {
+    // Automatic1111-style image generation.
+    if (req.method === 'POST' && req.url === '/sdapi/v1/txt2img') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ images: ['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='] }));
+      return;
+    }
     if (req.method === 'GET' && req.url === '/v1/models') {
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ object: 'list', data: [{ id: 'zer0-demo', object: 'model', created: 0, owned_by: 'demo' }, { id: 'zer0-demo-2', object: 'model', created: 0, owned_by: 'demo' }] }));

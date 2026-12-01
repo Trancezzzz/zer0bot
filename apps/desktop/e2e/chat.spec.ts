@@ -385,9 +385,19 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByLabel('Current lock password').fill('hunter22');
     await win.getByRole('button', { name: 'Turn off' }).click();
     await expect(win.getByText('App lock turned off.')).toBeVisible();
-    await win.getByText('Run the local API server').click();
-    await expect(win.getByText('Off', { exact: true })).toBeVisible();
+
+    // 22. /image with a local Automatic1111-style server; the result can be saved and replies read aloud.
+    await win.getByLabel('Automatic1111 address').fill(mock.url.replace(/\/v1$/, ''));
+    await win.getByLabel('Automatic1111 address').blur();
+    await expect(win.getByText('Saved.', { exact: true })).toBeVisible();
     await win.getByRole('button', { name: 'Close' }).click();
+    await box.fill('/image a tiny red dot');
+    await box.press('Enter');
+    await expect(win.getByRole('img', { name: /a tiny red dot/ })).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByRole('button', { name: 'Save image' })).toHaveCount(1);
+    await expect(win.getByRole('button', { name: 'Read aloud' }).first()).toBeAttached();
+    await expect(win.getByRole('button', { name: 'Voice input' })).toBeVisible();
+    await shot('32-image');
   } finally {
     await app.close();
     await mock.close();

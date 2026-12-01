@@ -3,6 +3,7 @@ import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Pal
 import { DataSettings } from './DataSettings';
 import { LocalApiSettings } from './LocalApiSettings';
 import { LockSettings } from './LockScreen';
+import { MediaSettings } from './Voice';
 import { AppearanceSettings } from './AppearanceSettings';
 import { LocalModels } from './LocalModels';
 import { MemorySettings, UsageSettings } from './MemoryUsage';
@@ -169,6 +170,8 @@ export function SettingsDialog({
             </button>
           </section>
         )}
+
+        <MediaSettings />
 
         <LockSettings />
 

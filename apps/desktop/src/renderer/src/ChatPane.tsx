@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
+  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
 } from 'lucide-react';
 import { promptVariables, suggestionsFor, type BotSummary, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
 import { api, useConversation, useEvent, type LiveReply } from './api';
@@ -15,6 +15,10 @@ import { HistoryMenu } from './HistoryMenu';
 import { Markdown } from './Markdown';
 import { ModelPicker } from './ModelPicker';
 import { Ring, Skeleton } from './Ring';
+import { ReadAloudButton } from './Voice';
+
+const IMG_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+const attachmentSrc = (p: { attachmentId: string; mimeType: string }) => `zfile://${p.attachmentId}.${IMG_EXT[p.mimeType] ?? 'png'}`;
 
 const isMac = navigator.userAgent.includes('Mac');
 const GAP_MS = 60 * 60_000;
@@ -57,6 +61,7 @@ export function ChatPane(props: {
   const { bot, conversationId, models } = props;
   const { messages, live, liveById, info, reload, loading } = useConversation(conversationId);
   const [error, setError] = useState<string | null>(null);
+  const [imaging, setImaging] = useState<string | null>(null);
   const [model, setModel] = useState('');
   const [think, setThink] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -158,6 +163,19 @@ export function ChatPane(props: {
   async function send(input: { text?: string; parentId?: string | null; replyTo?: string; asBot?: string }, withAttachments = false) {
     if (!conversationId) return;
     setError(null);
+    const img = /^\/image\s+([\s\S]+)/.exec(input.text ?? '');
+    if (img && !input.asBot && !input.parentId) {
+      setImaging(img[1]!.trim());
+      try {
+        await api.invoke('images:generate', { conversationId, prompt: img[1]!.trim() });
+        await reload();
+      } catch (err) {
+        setError(cleanError(err));
+      } finally {
+        setImaging(null);
+      }
+      return;
+    }
     if (compareOn && withAttachments && !input.asBot) {
       if (compareSel.length < 2) return setError('Pick at least two models to compare.');
       try {
@@ -336,6 +354,14 @@ export function ChatPane(props: {
                 </li>
               );
             })}
+            {imaging && (
+              <li className="flex flex-col">
+                <div role="status" className="z-assistant-bubble flex items-center gap-2 self-start rounded-3xl rounded-bl-lg px-4 py-3 text-sm text-muted">
+                  <Ring size={18} variant="orbit" label="Generating image" />
+                  <span className="z-shimmer">Generating image…</span>
+                </div>
+              </li>
+            )}
             {proposal && (
               <li className="flex flex-col">
                 <div role="alertdialog" aria-label="Save to memory?" className="z-pop-in flex max-w-[85%] items-center gap-2 self-start rounded-2xl border border-accent/40 bg-accent/5 px-3 py-2 text-sm">
@@ -411,6 +437,7 @@ export function ChatPane(props: {
             memoryOn={memoryEnabled ? memoryOn : null}
             onToggleMemory={() => setMemoryOn((m) => !m)}
             onToggleSearch={() => setSearchOn((t) => !t)}
+            onError={setError}
             onEditLast={() => {
               const lastUser = [...messages].reverse().find((m) => m.role === 'user');
               if (lastUser && !busy) setEditingId(lastUser.id);
@@ -710,6 +737,23 @@ function AssistantMessage(props: {
           )}
         </div>
       )}
+      {!live &&
+        message.content.map((p) =>
+          p.type === 'image_ref' ? (
+            <figure key={p.attachmentId} className="group/img relative">
+              <img src={attachmentSrc(p)} alt={p.name} className="max-h-96 max-w-full rounded-2xl border border-border bg-surface-2" />
+              <button
+                type="button"
+                onClick={() => void api.invoke('files:saveImage', { attachmentId: p.attachmentId, mimeType: p.mimeType, name: p.name })}
+                aria-label="Save image"
+                title="Save image"
+                className="absolute right-2 top-2 rounded-full bg-bg/80 p-1.5 text-fg opacity-0 backdrop-blur transition-opacity duration-150 focus-visible:opacity-100 group-hover/img:opacity-100"
+              >
+                <Download size={14} />
+              </button>
+            </figure>
+          ) : null,
+        )}
       {calls.map((c, i) => (
         <ToolCallCard key={c.id} call={c} step={props.steps.get(c.id)} result={props.results.find((r) => r.toolCallId === c.id) ?? (c.id.startsWith('text-') ? props.results[i] : undefined)} />
       ))}
@@ -725,6 +769,7 @@ function AssistantMessage(props: {
           <BranchNav message={message} onSwitch={props.onSwitch} disabled={props.disabled} />
           <span className="flex items-center gap-1 opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100">
             {text && <CopyButton text={text} />}
+            {text && <ReadAloudButton text={text} className="rounded-md p-1 transition-colors duration-150 hover:bg-surface-2 hover:text-fg" />}
             <ActionButton label="Regenerate" onClick={props.onRegenerate} disabled={props.disabled}>
               <RefreshCw size={13} />
             </ActionButton>

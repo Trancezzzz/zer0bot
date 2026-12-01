@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, AtSign, BookOpen, Bot, Brain, Columns2, Cpu, FileDown, Globe, NotebookPen, Paperclip, SquarePen, Square, TriangleAlert, Wrench, type LucideIcon,
+  ArrowUp, AtSign, BookOpen, Bot, Brain, Columns2, Cpu, FileDown, Globe, ImagePlus, NotebookPen, Paperclip, SquarePen, Square, TriangleAlert, Wrench, type LucideIcon,
 } from 'lucide-react';
 import type { BotSummary, SavedPrompt } from '@zer0bot/core';
 import { AttachmentTray, filesFrom, type Attachments } from './Attachments';
 import { BotAvatar } from './BotAvatar';
 import { fuzzyScore } from './ModelPicker';
+import { MicButton } from './Voice';
 
 export interface ComposerActions {
   openModelPicker: () => void;
@@ -32,6 +33,7 @@ const COMMANDS: { name: string; hint: string; Icon: LucideIcon; needsThink?: boo
   { name: 'prompt', hint: 'Insert a saved prompt', Icon: BookOpen },
   { name: 'bot', hint: 'Switch to another bot', Icon: Bot },
   { name: 'new', hint: 'Start a new chat', Icon: SquarePen },
+  { name: 'image', hint: 'Generate an image', Icon: ImagePlus },
   { name: 'export', hint: 'Save this chat (.zer0bot, Markdown or JSON)', Icon: FileDown },
   { name: 'think', hint: 'Toggle Think for reasoning models', Icon: Brain, needsThink: true },
 ];
@@ -65,6 +67,7 @@ export function Composer(props: {
   memoryOn: boolean | null;
   onToggleMemory: () => void;
   onEditLast: () => void;
+  onError: (msg: string) => void;
   used: number;
   contextWindow?: number;
   compareCount?: number;
@@ -129,7 +132,7 @@ export function Composer(props: {
         hint: c.hint,
         Icon: c.Icon,
         apply: () => {
-          if (c.name === 'prompt' || c.name === 'bot') return setText(`/${c.name} `);
+          if (c.name === 'prompt' || c.name === 'bot' || c.name === 'image') return setText(`/${c.name} `);
           setText('');
           if (c.name === 'model') actions.openModelPicker();
           else if (c.name === 'compare') actions.toggleCompare();
@@ -279,6 +282,7 @@ export function Composer(props: {
           >
             <Paperclip size={15} />
           </button>
+          <MicButton onText={(t) => setText((x) => (x.trim() ? `${x.trimEnd()} ${t}` : t))} onError={props.onError} />
           {!props.compareCount && props.picker}
           {props.canThink && (
             <button

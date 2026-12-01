@@ -209,6 +209,12 @@ export const ipcContract = {
     output: z.void(),
   },
 
+  /** Speech → text through a connected provider. */
+  'voice:transcribe': { input: z.object({ data: z.string().max(35_000_000), mimeType: z.string().max(64) }), output: z.object({ text: z.string() }) },
+  /** Generates an image and adds it to the chat as a prompt → image exchange. */
+  'images:generate': { input: z.object({ conversationId: id, prompt: z.string().trim().min(1).max(4000) }), output: z.void() },
+  /** Native save dialog for a stored image. */
+  'files:saveImage': { input: z.object({ attachmentId: z.string().uuid(), mimeType: z.string().max(32), name: z.string().max(200) }), output: z.object({ saved: z.boolean() }) },
   /** App lock. Only these (and appearance:get) work while locked. */
   'lock:status': { input: z.void(), output: out<{ enabled: boolean; locked: boolean; biometric: boolean }>() },
   'lock:unlock': { input: z.object({ password: z.string().max(256).optional(), biometric: z.boolean().optional() }), output: out<{ ok: boolean; error?: string }>() },
@@ -225,6 +231,7 @@ export const ipcContract = {
       z.object({ key: z.literal('defaultModel'), value: modelRefSchema.nullable() }),
       z.object({ key: z.literal('theme'), value: z.enum(['system', 'dark', 'light']) }),
       z.object({ key: z.literal('onboarded'), value: z.boolean() }),
+      z.object({ key: z.literal('a1111Url'), value: z.string().url().max(200).regex(/^https?:\/\//) }),
       z.object({ key: z.literal('quickAskHotkey'), value: z.string().min(1).max(64) }),
       z.object({ key: z.literal('launchAtLogin'), value: z.boolean() }),
       z.object({ key: z.literal('startMinimized'), value: z.boolean() }),

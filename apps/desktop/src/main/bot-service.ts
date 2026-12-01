@@ -112,7 +112,13 @@ export function createBotService(db: Db, providers: ProviderService, attachments
   const toUnified = (rows: (typeof messages.$inferSelect)[]): UnifiedMessage[] =>
     rows
       .filter((m) => m.role !== 'system')
-      .map((m) => ({ role: m.role as UnifiedMessage['role'], content: attachments.resolve(m.content as StoredPart[]) }))
+      .map((m) => ({
+        role: m.role as UnifiedMessage['role'],
+        // Generated images live on assistant messages, which providers reject: describe them instead.
+        content: attachments.resolve(
+          m.role === 'assistant' ? (m.content as StoredPart[]).map((p): StoredPart => (p.type === 'image_ref' ? { type: 'text', text: `[generated image: ${p.name}]` } : p)) : (m.content as StoredPart[]),
+        ),
+      }))
       .filter((m) => m.content.length > 0);
 
   function insertUser(conv: typeof conversations.$inferSelect, parentId: string | null, text: string | undefined, atts: AttachmentInput[] | undefined, at: number) {
@@ -381,6 +387,17 @@ export function createBotService(db: Db, providers: ProviderService, attachments
      * - edit (`parentId`): new user message as a sibling of the edited one
      * - regenerate (`replyTo`): new assistant message as a sibling of the previous reply
      */
+    /** Adds a finished user → assistant exchange (e.g. an image generation) at the end of the active branch. */
+    appendExchange(conversationId: string, userText: string, reply: StoredPart[], providerId: string, modelId: string): void {
+      const conv = db.select().from(conversations).where(eq(conversations.id, conversationId)).get();
+      if (!conv) throw new Error('Conversation not found');
+      const now = Date.now();
+      const user = insertUser(conv, conv.activeLeafId, userText, undefined, now);
+      const reply_ = db.insert(messages).values({ conversationId, parentId: user.id, role: 'assistant', content: reply, providerId, modelId, createdAt: new Date(now + 1) }).returning().get();
+      touchConversation(conv, reply_.id, providerId === 'automatic1111' ? [] : [providerId], userText); // A1111 is local: keeps local-only chats local
+    },
+    isLocalOnly: (conversationId: string) => db.select({ l: conversations.localOnly }).from(conversations).where(eq(conversations.id, conversationId)).get()?.l ?? false,
+
     async prepareSend(input: {
       conversationId: string;
       text?: string;
