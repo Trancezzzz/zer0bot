@@ -294,3 +294,8 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
 - Fixed a latent migration hazard: SQLite ignores `PRAGMA foreign_keys=OFF` inside drizzle's
   migration transaction, so table rebuilds would cascade-delete child rows. FKs are now switched off
   around the migrator; a test proves existing indexed files survive.
+
+## v0.1.4 (2026-12-01)
+
+- Ships project shared files. Accounts & sync stay hidden (`ACCOUNTS_LIVE = false` in
+  `account-config.ts`) until the server's Google/GitHub sign-in and redirect URL are configured.

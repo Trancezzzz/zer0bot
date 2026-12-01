@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { createAccount } from './account';
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './account-config';
+import { PROJECT_PUBLISHABLE_KEY as SUPABASE_PUBLISHABLE_KEY, PROJECT_URL as SUPABASE_URL } from './account-config';
 import { createAttachmentStore } from './attachments';
 import { createBotService } from './bot-service';
 import { openDatabase } from './db';

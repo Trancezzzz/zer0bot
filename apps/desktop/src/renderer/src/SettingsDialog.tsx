@@ -53,7 +53,10 @@ export function SettingsDialog({
     load();
     void api.invoke('settings:get', { key: 'defaultModel' }).then((v) => setDefaultModel(typeof v === 'string' ? v : ''));
     void api.invoke('desktop:get').then(setDesktop);
+    void api.invoke('account:status').then((a) => setAccounts(a.configured));
   }, []);
+  const [accounts, setAccounts] = useState(false);
+  const tabs = TABS.filter((t) => t.id !== 'account' || accounts); // hidden in builds without an account server
 
   const changed = () => {
     load();
@@ -75,13 +78,13 @@ export function SettingsDialog({
         onKeyDown={(e) => {
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
           e.preventDefault();
-          const i = TABS.findIndex((t) => t.id === tab);
-          const next = TABS[(i + (e.key === 'ArrowDown' ? 1 : TABS.length - 1)) % TABS.length]!.id;
+          const i = tabs.findIndex((t) => t.id === tab);
+          const next = tabs[(i + (e.key === 'ArrowDown' ? 1 : tabs.length - 1)) % tabs.length]!.id;
           setTab(next);
           document.getElementById(`tab-${next}`)?.focus();
         }}
       >
-        {TABS.map(({ id, label, Icon }) => (
+        {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}
             type="button"
