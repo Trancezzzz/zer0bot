@@ -22,6 +22,7 @@ import type { Db } from './db';
 import { conversations, messages, personas, projects, settings, usage } from './db/schema';
 import type { AttachmentStore } from './attachments';
 import type { ProviderService } from './providers-service';
+import { trimLoop } from './loop';
 
 /** One-line plain-text preview for the sidebar, with markdown syntax stripped. */
 export const preview = (parts: StoredPart[]) =>
@@ -216,7 +217,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       } finally {
         const content: StoredPart[] = [
           ...(reasoning ? [{ type: 'reasoning' as const, text: reasoning }] : []),
-          ...(text ? [{ type: 'text' as const, text }] : []),
+          ...(text ? [{ type: 'text' as const, text: trimLoop(text) }] : []),
           ...extra,
         ];
         db.update(messages).set({ content, finishReason: finish }).where(eq(messages.id, assistantId)).run();

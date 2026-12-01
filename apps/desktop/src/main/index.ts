@@ -164,7 +164,8 @@ void app.whenReady().then(() => {
     if (typeof t !== 'string' || t.length < 20) setSetting('localApiToken', (t = `zb-${randomBytes(24).toString('base64url')}`));
     return t;
   };
-  const localApi = createLocalApi({ providers, db, token: apiToken });
+  // Locking zer0bot pauses its API too (lock is created below; this only runs per request).
+  const localApi = createLocalApi({ providers, db, token: apiToken, locked: () => lock.isLocked() });
   const apiStatus = () => ({ enabled: getSetting('localApiEnabled') === true, port: (getSetting('localApiPort') as number | null) ?? 4891, token: apiToken(), running: localApi.status().running, error: localApi.status().error });
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
   disposers.push(() => void localApi.stop());

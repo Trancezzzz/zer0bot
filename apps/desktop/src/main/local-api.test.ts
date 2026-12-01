@@ -22,7 +22,8 @@ const fake: ChatProvider = {
   },
 };
 const providers = createProviderService(db, createSecretStore(db, { isAvailable: () => true, encrypt: (s) => Buffer.from(s), decrypt: (b) => b.toString() }), [fake]);
-const api = createLocalApi({ providers, db, token: () => 'zb-test-token-123456789' });
+let locked = false;
+const api = createLocalApi({ providers, db, token: () => 'zb-test-token-123456789', locked: () => locked });
 const PORT = 48_917;
 const url = `http://127.0.0.1:${PORT}`;
 const auth = { authorization: 'Bearer zb-test-token-123456789', 'content-type': 'application/json' };
@@ -36,6 +37,13 @@ describe('local API server', () => {
     expect((await fetch(`${url}/v1/models`, { headers: { authorization: 'Bearer nope' } })).status).toBe(401);
     const r = (await (await fetch(`${url}/v1/models`, { headers: auth })).json()) as { data: { id: string }[] };
     expect(r.data.map((m) => m.id)).toContain('ollama/llama3');
+  });
+
+  it('pauses while zer0bot is locked', async () => {
+    locked = true;
+    expect((await fetch(`${url}/v1/models`, { headers: auth })).status).toBe(423);
+    locked = false;
+    expect((await fetch(`${url}/v1/models`, { headers: auth })).status).toBe(200);
   });
 
   it('answers chat completions, non-streaming and streaming, and records usage', async () => {

@@ -3,6 +3,7 @@ import type { UnifiedChatRequest, UnifiedChunk } from '@zer0bot/core';
 import { streamWithFallback, type Attempt } from '@zer0bot/providers';
 import type { ProviderService } from './providers-service';
 import { StreamBatcher } from './stream-batcher';
+import { isLooping } from './loop';
 
 const active = new Map<string, AbortController>();
 const byConversation = new Map<string, AbortController[]>();
@@ -42,9 +43,22 @@ export async function runStream(
       const { provider, creds } = providers.get(t.providerId);
       return { provider, creds, req: t.request };
     });
+    let text = '';
     for await (const chunk of streamWithFallback(attempts, ctrl.signal)) {
       onChunk?.(chunk);
       batcher.push(chunk);
+      if (chunk.type !== 'text') continue;
+      text += chunk.delta;
+      // Any model can fall into a loop: stop it, keep one copy (the saved text is trimmed), say why.
+      if (chunk.delta.includes('\n') && isLooping(text)) {
+        const notice: UnifiedChunk = { type: 'notice', message: 'Stopped: the model started repeating itself. A larger model usually avoids this.' };
+        const finish: UnifiedChunk = { type: 'finish', reason: 'stop' };
+        for (const c of [notice, finish]) {
+          onChunk?.(c);
+          batcher.push(c);
+        }
+        break;
+      }
     }
   } catch (err) {
     const chunk: UnifiedChunk = { type: 'error', message: err instanceof Error ? err.message : String(err) };

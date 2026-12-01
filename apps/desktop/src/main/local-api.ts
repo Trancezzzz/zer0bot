@@ -94,7 +94,7 @@ const finishOf = (r: FinishReason) => (r === 'tool_calls' ? 'tool_calls' : r ===
  * Model ids are `<provider>/<model>`. Every request needs `Authorization: Bearer <token>`;
  * CORS is never answered, so web pages can't call it.
  */
-export function createLocalApi(deps: { providers: ProviderService; db: Db; token: () => string }) {
+export function createLocalApi(deps: { providers: ProviderService; db: Db; token: () => string; locked?: () => boolean }) {
   let server: Server | null = null;
   let state: { running: boolean; port: number | null; error: string | null } = { running: false, port: null, error: null };
 
@@ -128,6 +128,7 @@ export function createLocalApi(deps: { providers: ProviderService; db: Db; token
     const want = Buffer.from(deps.token());
     const got = Buffer.from(auth);
     if (got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(401, 'Missing or wrong access token', 'invalid_api_key');
+    if (deps.locked?.()) throw new HttpError(423, 'zer0bot is locked. Unlock the app to use its API.', 'locked');
     const path = (req.url ?? '/').split('?')[0];
 
     if (req.method === 'GET' && path === '/v1/models') return json(res, 200, { object: 'list', data: await modelList() });

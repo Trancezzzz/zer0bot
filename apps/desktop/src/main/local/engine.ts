@@ -187,11 +187,6 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
     },
 
     async *streamChat(req, _creds, signal): AsyncGenerator<UnifiedChunk> {
-      // Small models can fall into a loop; stop them ourselves (the caller's signal still works).
-      const stop = new AbortController();
-      const onAbort = () => stop.abort();
-      signal.addEventListener('abort', onAbort, { once: true });
-      let looped = false;
       try {
         if (loaded?.id !== req.model) await load(req.model);
         const ctx = loaded!.context;
@@ -199,7 +194,6 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
         const sequence = ctx.getSequence();
         const chat = new LlamaChat({ contextSequence: sequence, autoDisposeSequence: true });
         const history = toHistory(req);
-        let text = '';
         const queue: UnifiedChunk[] = [];
         let wake: (() => void) | null = null;
         let finished = false;
@@ -209,11 +203,11 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
         };
         const done = chat
           .generateResponse(history, {
-            signal: stop.signal,
+            signal,
             stopOnAbortSignal: true,
             maxTokens: req.maxTokens,
             temperature: req.temperature,
-            // Discourage repeating recent tokens: the first defence against loops.
+            // Discourage repeating recent tokens; chat-stream.ts stops any loop that still happens.
             repeatPenalty: { lastTokens: 128, penalty: 1.12, frequencyPenalty: 0.1, presencePenalty: 0.05 },
             ...(req.tools?.length && {
               functions: Object.fromEntries(req.tools.map((t) => [t.name, { description: t.description, params: toGbnfSchema(t.parameters) }])),
@@ -221,15 +215,7 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
             onResponseChunk: (chunk) => {
               if (!chunk.text) return;
               if (chunk.type === 'segment' && chunk.segmentType === 'thought') push({ type: 'reasoning', delta: chunk.text });
-              else if (chunk.type !== 'segment' && !looped) {
-                push({ type: 'text', delta: chunk.text });
-                text += chunk.text;
-                if (chunk.text.includes('\n') && isLooping(text)) {
-                  looped = true;
-                  push({ type: 'text', delta: '\n\n_(Stopped: the model started repeating itself. A larger model avoids this.)_' });
-                  stop.abort();
-                }
-              }
+              else if (chunk.type !== 'segment') push({ type: 'text', delta: chunk.text });
             },
           })
           .finally(() => {
@@ -253,14 +239,11 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
         yield { type: 'usage', inputTokens: meter.usedInputTokens, outputTokens: meter.usedOutputTokens };
         chat.dispose();
         const reason = res.metadata.stopReason;
-        yield { type: 'finish', reason: calls.length ? 'tool_calls' : looped ? 'stop' : reason === 'abort' ? 'aborted' : reason === 'maxTokens' ? 'length' : 'stop' };
+        yield { type: 'finish', reason: calls.length ? 'tool_calls' : reason === 'abort' ? 'aborted' : reason === 'maxTokens' ? 'length' : 'stop' };
       } catch (err) {
         if (signal.aborted) return yield { type: 'finish', reason: 'aborted' };
-        if (looped) return yield { type: 'finish', reason: 'stop' };
         yield { type: 'error', message: err instanceof Error ? err.message : String(err) };
         yield { type: 'finish', reason: 'error' };
-      } finally {
-        signal.removeEventListener('abort', onAbort);
       }
     },
   };
@@ -390,16 +373,3 @@ export function toGbnfSchema(schema: unknown, optional = false): GbnfJsonSchema 
 /** Drops null-valued keys (the grammar's stand-in for "not given"). */
 export const dropNulls = (v: unknown): unknown =>
   v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, dropNulls(x)])) : v;
-
-/** True when the text ends in the same non-empty line 4+ times in a row, or a block of lines repeated 3+ times. */
-export function isLooping(text: string): boolean {
-  // Complete lines only: the last one may still be streaming.
-  const lines = text.slice(-4000, text.lastIndexOf('\n') + 1 || undefined).split('\n').map((l) => l.trim()).filter(Boolean);
-  for (let size = 1; size <= 4; size++) {
-    const times = size === 1 ? 4 : 3;
-    if (lines.length < size * times) continue;
-    const tail = lines.slice(-size * times);
-    if (tail.every((l, i) => l === tail[i % size]) && tail.join('').length >= 12) return true;
-  }
-  return false;
-}
