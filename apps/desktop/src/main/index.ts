@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { app, BrowserWindow, dialog, nativeTheme, protocol, safeStorage, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, type IpcMainInvokeEvent, dialog, nativeTheme, protocol, safeStorage, session, shell, systemPreferences } from 'electron';
 import { eq } from 'drizzle-orm';
 import { APP_NAME, appearanceSchema, botInputSchema, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
 import { createAttachmentStore } from './attachments';
@@ -22,7 +22,7 @@ import { createPromptService } from './prompt-service';
 import { createCanvasService } from './canvas-service';
 import { createMemory, usageSummary } from './memory-usage';
 import { createMcp } from './mcp';
-import type { McpServerConfig } from '@zer0bot/core';
+import type { McpServerConfig, ScheduledTask } from '@zer0bot/core';
 import { respondToApproval, runAgentTurn } from './agent';
 import { codeRunner } from './code-runner';
 import { AUTO_TRUSTED_TOOLS, createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSettings } from './tool-host';
@@ -48,6 +48,7 @@ import { applyPendingRestore, chatFile, createBackup, decrypt, encrypt, insertCh
 import {
   broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setAppearanceSource, setMainFactory, showMain,
 } from './windows';
+import { dueTasks } from './tasks';
 
 app.setName(APP_NAME);
 // Isolated profile for e2e tests and demos, so they never touch the user's real data.
@@ -329,7 +330,8 @@ void app.whenReady().then(() => {
     return result;
   };
 
-  registerIpc({
+  // Kept as a value so background work (scheduled tasks) can reuse the same send path.
+  const handlers: Parameters<typeof registerIpc>[0] = {
     'app:info': () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }),
     'app:openDataFolder': () => void shell.openPath(userData),
     'app:diagnostics': () =>
@@ -539,6 +541,7 @@ void app.whenReady().then(() => {
     },
     'bots:delete': ({ id }) => {
       knowledge.removeBot(id);
+      saveTasks(taskList().filter((t) => t.botId !== id));
       void sandboxes.remove(id).catch((err: unknown) => console.warn('[sandbox] remove failed', err));
       bots.delete(id);
       changed();
@@ -646,6 +649,20 @@ void app.whenReady().then(() => {
     },
     'conversations:search': ({ query, limit }) => bots.search(query, limit),
     'projects:list': () => bots.projects(),
+    'tasks:list': () => taskList(),
+    'tasks:save': (input) => {
+      const id = input.id ?? crypto.randomUUID();
+      const old = taskList().find((t) => t.id === id);
+      const task: ScheduledTask = { ...input, id, lastRun: old?.lastRun ?? null, createdAt: old?.createdAt ?? Date.now() };
+      saveTasks(old ? taskList().map((t) => (t.id === id ? task : t)) : [...taskList(), task]);
+      return { id };
+    },
+    'tasks:delete': ({ id }) => void saveTasks(taskList().filter((t) => t.id !== id)),
+    'tasks:runNow': async ({ id }) => {
+      const task = taskList().find((t) => t.id === id);
+      if (!task) throw new Error('Task not found');
+      return { conversationId: await runTask(task) };
+    },
     'projects:save': (input) => {
       const r = bots.saveProject(input);
       changed();
@@ -915,7 +932,25 @@ void app.whenReady().then(() => {
     },
     'compare:pick': ({ winner, contenders }) => void bots.recordPick(winner, contenders),
     'compare:leaderboard': () => bots.leaderboard(),
-  }, (c) => !lock.isLocked() || c.startsWith('lock:') || c === 'appearance:get');
+  };
+  registerIpc(handlers, (c) => !lock.isLocked() || c.startsWith('lock:') || c === 'appearance:get');
+
+  // Scheduled tasks: checked every minute; each run is a new chat in the task's bot, then a notification.
+  const taskList = () => (getSetting('scheduledTasks') as ScheduledTask[] | null) ?? [];
+  const saveTasks = (list: ScheduledTask[]) => setSetting('scheduledTasks', list);
+  async function runTask(task: ScheduledTask): Promise<string> {
+    const win = mainWindows()[0];
+    if (!win) throw new Error('zer0bot’s window isn’t open'); // retried next minute; the slot stays due
+    const { conversationId } = bots.open(task.botId, true);
+    bots.renameConversation(conversationId, task.name);
+    saveTasks(taskList().map((t) => (t.id === task.id ? { ...t, lastRun: Date.now() } : t)));
+    await handlers['chat:send']({ conversationId, text: task.prompt, research: task.research || undefined }, { sender: win.webContents } as IpcMainInvokeEvent);
+    return conversationId;
+  }
+  const taskTimer = setInterval(() => {
+    for (const t of dueTasks(taskList(), new Date())) void runTask(t).catch((err: unknown) => console.warn('[tasks]', t.name, err));
+  }, 60_000);
+  disposers.push(() => clearInterval(taskTimer));
 
   /** Imports a chat file into `botId` (or the first bot) and returns the new conversation ids. */
   function importFile(path: string, botId?: string): string[] {

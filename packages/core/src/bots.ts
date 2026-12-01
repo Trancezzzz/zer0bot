@@ -262,6 +262,24 @@ export interface CanvasVersion {
 }
 
 /** zer0bot account + encrypted sync, as shown in Settings → Account. */
+/** A prompt zer0bot runs on its own on a schedule; each run lands in a new chat and notifies you. */
+export interface ScheduledTask {
+  id: string;
+  name: string;
+  prompt: string;
+  botId: string;
+  every: 'hour' | 'day' | 'weekday' | 'week';
+  /** "HH:MM" local time (for hourly, only the minutes count). */
+  time: string;
+  /** Weekly: 0 = Sunday … 6 = Saturday. */
+  day: number | null;
+  enabled: boolean;
+  /** Run in deep research mode. */
+  research: boolean;
+  lastRun: number | null;
+  createdAt: number;
+}
+
 export interface AccountStatus {
   /** False when this build has no account server configured. */
   configured: boolean;

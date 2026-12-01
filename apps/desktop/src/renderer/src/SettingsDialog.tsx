@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn, DatabaseBackup, UserRound } from 'lucide-react';
+import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn, DatabaseBackup, UserRound, CalendarClock } from 'lucide-react';
 import { AccountSettings } from './AccountSettings';
+import { TasksSettings } from './TasksSettings';
 import { DataSettings } from './DataSettings';
 import { LocalApiSettings } from './LocalApiSettings';
 import { LockSettings } from './LockScreen';
@@ -17,7 +18,7 @@ import { Dialog, Field, inputClass, Toggle } from './Dialog';
 
 type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; models: number } | { state: 'fail'; error: string };
 
-export type SettingsTab = 'general' | 'appearance' | 'providers' | 'local' | 'tools' | 'memory' | 'usage' | 'data' | 'account';
+export type SettingsTab = 'general' | 'appearance' | 'providers' | 'local' | 'tools' | 'memory' | 'usage' | 'data' | 'account' | 'tasks';
 const TABS: { id: SettingsTab; label: string; Icon: typeof Settings2 }[] = [
   { id: 'general', label: 'General', Icon: Settings2 },
   { id: 'account', label: 'Account & sync', Icon: UserRound },
@@ -25,6 +26,7 @@ const TABS: { id: SettingsTab; label: string; Icon: typeof Settings2 }[] = [
   { id: 'providers', label: 'Providers', Icon: Cloud },
   { id: 'local', label: 'Local models', Icon: Cpu },
   { id: 'tools', label: 'Tools', Icon: Wrench },
+  { id: 'tasks', label: 'Scheduled tasks', Icon: CalendarClock },
   { id: 'memory', label: 'Memory', Icon: Brain },
   { id: 'usage', label: 'Usage', Icon: ChartColumn },
   { id: 'data', label: 'Data & backup', Icon: DatabaseBackup },
@@ -106,6 +108,12 @@ export function SettingsDialog({
       {tab === 'appearance' && (
         <div role="tabpanel" id="panel-appearance" aria-labelledby="tab-appearance" className="z-fade-in">
           <AppearanceSettings />
+        </div>
+      )}
+
+      {tab === 'tasks' && (
+        <div role="tabpanel" id="panel-tasks" aria-labelledby="tab-tasks" className="z-fade-in">
+          <TasksSettings />
         </div>
       )}
 

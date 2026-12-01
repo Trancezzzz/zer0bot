@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appearanceSchema, attachmentInputSchema, botInputSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
-import type { AccountStatus, ChatHit, ProjectSummary, SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
+import type { AccountStatus, ChatHit, ScheduledTask, ProjectSummary, SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -168,6 +168,24 @@ export const ipcContract = {
   /** Chats across all bots by title or message text; an empty query returns the most recent. */
   'conversations:search': { input: z.object({ query: z.string().max(200), limit: z.number().int().min(1).max(50).optional() }), output: out<ChatHit[]>() },
   'projects:list': { input: z.void(), output: out<ProjectSummary[]>() },
+  'tasks:list': { input: z.void(), output: out<ScheduledTask[]>() },
+  'tasks:save': {
+    input: z.object({
+      id: id.optional(),
+      name: z.string().trim().min(1).max(80),
+      prompt: z.string().trim().min(1).max(20_000),
+      botId: id,
+      every: z.enum(['hour', 'day', 'weekday', 'week']),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      day: z.number().int().min(0).max(6).nullable(),
+      enabled: z.boolean(),
+      research: z.boolean(),
+    }),
+    output: z.object({ id: z.string() }),
+  },
+  'tasks:delete': { input: z.object({ id }), output: z.void() },
+  /** Runs a task right away; returns the chat it ran in. */
+  'tasks:runNow': { input: z.object({ id }), output: z.object({ conversationId: z.string() }) },
   'projects:save': {
     input: z.object({ id: id.optional(), name: z.string().trim().min(1).max(60), instructions: z.string().max(20_000), defaultModel: modelRefSchema.nullable() }),
     output: z.object({ id: z.string() }),

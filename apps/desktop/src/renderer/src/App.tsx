@@ -17,7 +17,7 @@ const AboutDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m
 import { Sidebar } from './Sidebar';
 import {
   Bot, BookOpen, Brain, ChartColumn, Cloud, Columns2, Cpu, DatabaseBackup, FolderPlus, HardDrive, Info, Keyboard, Lock, Palette, PanelLeft, PanelRight, Pencil, Plus, RefreshCw,
-  EyeOff, Settings, SquarePen, SunMoon, Upload, Wrench,
+  CalendarClock, EyeOff, Settings, SquarePen, SunMoon, Upload, Wrench,
 } from 'lucide-react';
 import { t } from './i18n';
 
@@ -109,6 +109,7 @@ export function App() {
     { id: 'local', label: 'Settings: Local models', keywords: 'download offline gguf ollama', Icon: HardDrive, run: settingsTab('local') },
     { id: 'appearance', label: 'Settings: Appearance', keywords: 'theme colours font size', Icon: Palette, run: settingsTab('appearance') },
     { id: 'tools', label: 'Settings: Tools', keywords: 'search mcp folders approvals', Icon: Wrench, run: settingsTab('tools') },
+    { id: 'tasks', label: 'Scheduled tasks', keywords: 'schedule cron daily recurring automation', Icon: CalendarClock, run: settingsTab('tasks') },
     { id: 'memory', label: 'Settings: Memory', Icon: Brain, run: settingsTab('memory') },
     { id: 'usage', label: 'Settings: Usage', keywords: 'cost tokens budget spend', Icon: ChartColumn, run: settingsTab('usage') },
     { id: 'data', label: 'Settings: Data & backup', keywords: 'export import restore', Icon: DatabaseBackup, run: settingsTab('data') },
