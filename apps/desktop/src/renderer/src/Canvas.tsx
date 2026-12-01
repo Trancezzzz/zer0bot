@@ -1,6 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Code2, Download, Eye, FileDiff, History, Loader2, RotateCcw, Sparkles, X } from 'lucide-react';
-import type { CanvasDoc, CanvasVersion } from '@zer0bot/core';
+import { Check, Code2, Download, Eye, FileDiff, History, Loader2, Play, RotateCcw, Sparkles, X } from 'lucide-react';
+import { canvasRunner, type CanvasDoc, type CanvasVersion } from '@zer0bot/core';
 import { api } from './api';
 import { diffLines } from './diff';
 import { Markdown } from './Markdown';
@@ -33,7 +33,7 @@ export async function createCanvasDoc(conversationId: string, content: string, l
   return doc.id;
 }
 
-type Tab = 'edit' | 'preview' | 'diff' | 'history';
+type Tab = 'edit' | 'preview' | 'run' | 'diff' | 'history';
 
 export function CanvasPanel({
   conversationId,
@@ -41,7 +41,10 @@ export function CanvasPanel({
   onSelectDoc,
   onClose,
   onAskEdit,
+  sandboxBotId = null,
 }: {
+  /** The bot whose Linux sandbox runs code ("Run" tab), or null when it has none. */
+  sandboxBotId?: string | null;
   conversationId: string;
   docId: string;
   onSelectDoc: (id: string) => void;
@@ -60,6 +63,7 @@ export function CanvasPanel({
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [run, setRun] = useState<{ busy: boolean; code: number | null; output: string } | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -136,6 +140,7 @@ export function CanvasPanel({
   const TABS: { id: Tab; label: string; Icon: typeof Eye; show: boolean }[] = [
     { id: 'edit', label: 'Edit', Icon: Code2, show: true },
     { id: 'preview', label: 'Preview', Icon: Eye, show: true },
+    { id: 'run', label: 'Run', Icon: Play, show: !!sandboxBotId && !!canvasRunner(lang) },
     { id: 'diff', label: 'Changes', Icon: FileDiff, show: versions.length > 1 },
     { id: 'history', label: 'History', Icon: History, show: true },
   ];
@@ -214,6 +219,30 @@ export function CanvasPanel({
               <Markdown text={lang === 'markdown' ? draft : `\`\`\`${lang}\n${draft}\n\`\`\``} />
             </div>
           )
+        ) : tab === 'run' && sandboxBotId ? (
+          <div className="flex h-full flex-col">
+            <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+              <button
+                type="button"
+                disabled={run?.busy}
+                onClick={() => {
+                  setRun({ busy: true, code: null, output: '' });
+                  void api
+                    .invoke('sandbox:runCode', { botId: sandboxBotId, lang, code: draft })
+                    .then((r) => setRun({ busy: false, ...r }))
+                    .catch((err: unknown) => setRun({ busy: false, code: null, output: err instanceof Error ? err.message : String(err) }));
+                }}
+                className="flex items-center gap-1.5 rounded-full bg-fg px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50"
+              >
+                {run?.busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Play size={13} aria-hidden="true" />} Run
+              </button>
+              <span className="text-xs text-muted">In this bot’s Linux computer. The first run of a language installs it.</span>
+            </div>
+            <pre role="log" aria-live="polite" aria-label="Output" className="z-scroll min-h-0 flex-1 overflow-auto whitespace-pre-wrap p-3 font-mono text-[0.8125rem]">
+              {run ? (run.busy ? 'Running…' : run.output || '(no output)') : 'Press Run to execute this code.'}
+              {run && !run.busy && run.code !== null && <span className={`block pt-2 text-xs ${run.code === 0 ? 'text-muted' : 'text-red-400'}`}>Exited with code {run.code}</span>}
+            </pre>
+          </div>
         ) : tab === 'diff' && diff ? (
           <div className="z-scroll h-full overflow-auto font-mono text-[0.8125rem]">
             <div className="sticky top-0 flex items-center gap-2 border-b border-border bg-surface px-3 py-1.5 text-xs text-muted">

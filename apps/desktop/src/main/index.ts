@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { app, BrowserWindow, type IpcMainInvokeEvent, dialog, nativeTheme, protocol, safeStorage, session, shell, systemPreferences } from 'electron';
 import { eq } from 'drizzle-orm';
-import { APP_NAME, appearanceSchema, botInputSchema, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
+import { APP_NAME, appearanceSchema, botInputSchema, canvasRunner, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
 import { createAttachmentStore } from './attachments';
 import { createBotService } from './bot-service';
 import { runStream, stopStream } from './chat-stream';
@@ -754,6 +754,14 @@ void app.whenReady().then(() => {
     },
     'sandbox:create': async ({ botId }) => void (await sandboxes.ensure(botId)),
     'sandbox:remove': ({ botId }) => sandboxes.remove(botId),
+    'sandbox:runCode': async ({ botId, lang, code }) => {
+      const runner = canvasRunner(lang);
+      if (!runner) throw new Error(`Running ${lang} isn’t supported yet.`);
+      await sandboxes.ensure(botId);
+      await sandboxes.writeFile(botId, `/workspace/.canvas/main.${runner.ext}`, Buffer.from(code));
+      const r = await sandboxes.exec(botId, `cd /workspace/.canvas && ${runner.cmd}`, { timeoutMs: 300_000, source: 'you' });
+      return { code: r.code, output: `${r.stdout}${r.stderr}`.slice(-30_000) + (r.timedOut ? '\n[timed out]' : '') };
+    },
     'sandbox:exec': async ({ botId, command }) => {
       const r = await sandboxes.exec(botId, command, { timeoutMs: 300_000, source: 'you' });
       return { code: r.code, output: `${r.stdout}${r.stderr}`.slice(-30_000) + (r.timedOut ? '\n[timed out]' : '') };

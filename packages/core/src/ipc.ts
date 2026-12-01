@@ -284,6 +284,8 @@ export const ipcContract = {
   /** Pick files on this computer and copy them into a sandbox folder. */
   'sandbox:upload': { input: z.object({ botId: id, dir: z.string().max(4096) }), output: z.object({ uploaded: z.number() }) },
   /** A command typed by the user in the Computer panel. */
+  /** Canvas "Run": writes the code into /workspace/.canvas and runs it. */
+  'sandbox:runCode': { input: z.object({ botId: id, lang: z.string().max(40), code: z.string().max(500_000) }), output: z.object({ code: z.number().nullable(), output: z.string() }) },
   'sandbox:exec': { input: z.object({ botId: id, command: z.string().min(1).max(10_000) }), output: z.object({ code: z.number().nullable(), output: z.string() }) },
   /** Local OpenAI-compatible server (127.0.0.1 only). */
   'localApi:get': { input: z.void(), output: out<LocalApiStatus>() },

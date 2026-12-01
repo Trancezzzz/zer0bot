@@ -243,6 +243,21 @@ export interface McpServerStatus {
   tools: { name: string; title: string }[];
 }
 
+/**
+ * How Canvas "Run" executes code in a bot's Linux sandbox (Alpine): the file to write and the
+ * command to run it, installing the language on first use.
+ */
+export const CANVAS_RUNNERS: Record<string, { ext: string; cmd: string }> = {
+  python: { ext: 'py', cmd: 'command -v python3 >/dev/null || apk add -q python3 >/dev/null; python3 main.py' },
+  javascript: { ext: 'js', cmd: 'command -v node >/dev/null || apk add -q nodejs >/dev/null; node main.js' },
+  typescript: { ext: 'ts', cmd: 'command -v node >/dev/null || apk add -q nodejs npm >/dev/null; npx -y tsx main.ts' },
+  bash: { ext: 'sh', cmd: 'command -v bash >/dev/null || apk add -q bash >/dev/null; bash main.sh' },
+  sh: { ext: 'sh', cmd: 'sh main.sh' },
+  ruby: { ext: 'rb', cmd: 'command -v ruby >/dev/null || apk add -q ruby >/dev/null; ruby main.rb' },
+  go: { ext: 'go', cmd: 'command -v go >/dev/null || apk add -q go >/dev/null; go run main.go' },
+};
+export const canvasRunner = (lang: string) => CANVAS_RUNNERS[{ py: 'python', js: 'javascript', ts: 'typescript', shell: 'bash' }[lang.toLowerCase()] ?? lang.toLowerCase()] ?? null;
+
 export interface CanvasDoc {
   id: string;
   conversationId: string;

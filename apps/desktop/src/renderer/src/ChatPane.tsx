@@ -491,7 +491,7 @@ export function ChatPane(props: {
     )}
     {canvasDoc && conversationId && (
       <div className="w-[min(46%,720px)] shrink-0">
-        <CanvasPanel conversationId={conversationId} docId={canvasDoc} onSelectDoc={setCanvasDoc} onClose={() => setCanvasDoc(null)} onAskEdit={askCanvasEdit} />
+        <CanvasPanel sandboxBotId={bot.sandbox.enabled ? bot.id : null} conversationId={conversationId} docId={canvasDoc} onSelectDoc={setCanvasDoc} onClose={() => setCanvasDoc(null)} onAskEdit={askCanvasEdit} />
       </div>
     )}
     </div>

@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CANVAS_RUNNERS } from '@zer0bot/core';
 import { createSandboxes, sandboxTools } from './sandbox';
 
 const ctx = { signal: new AbortController().signal };
@@ -62,3 +63,18 @@ describe.runIf(process.env['ZER0BOT_SANDBOX_TEST'])('real sandbox', () => {
     expect((await sb.status(bot)).exists).toBe(false);
   }, 600_000);
 });
+
+describe.runIf(process.env['ZER0BOT_SANDBOX_TEST'])('canvas runners', () => {
+  it('runs Python, installing it on first use', async () => {
+    const sb = createSandboxes(mkdtempSync(join(tmpdir(), 'zer0bot-sbx-')));
+    const bot = `run${Date.now().toString(36)}`;
+    try {
+      await sb.writeFile(bot, '/workspace/.canvas/main.py', Buffer.from('print(sum(range(10)))'));
+      const r = await sb.exec(bot, `cd /workspace/.canvas && ${CANVAS_RUNNERS['python']!.cmd}`, { timeoutMs: 300_000 });
+      expect(r.stdout.trim()).toBe('45');
+    } finally {
+      await sb.remove(bot);
+    }
+  }, 600_000);
+});
+
