@@ -184,7 +184,10 @@ export function ComputerPanel({ botId, botName, onClose }: { botId: string; botN
 
   return (
     <aside aria-label={`${botName}’s computer`} className="z-fade-in flex h-full min-w-0 flex-col border-l border-border bg-surface">
-      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
+      <header
+        // Same as Canvas: a draggable title bar that leaves room for the window controls on Windows/Linux.
+        className={`drag flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 ${navigator.userAgent.includes('Mac') ? '' : 'pr-[150px]'} [&_button]:[-webkit-app-region:no-drag]`}
+      >
         <Monitor size={15} className="text-accent" aria-hidden="true" />
         <h2 className="truncate text-sm font-semibold" title={`${botName}’s computer: Alpine Linux, files in /workspace`}>Computer</h2>
         <span className="flex-1" />

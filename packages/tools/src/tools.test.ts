@@ -193,10 +193,13 @@ describe('tool guide (system prompt)', () => {
     const def = (name: string) => ({ name, description: `${name} does things`, parameters: { type: 'object' } });
     const g = toolGuide([def('web_search'), def('date_time'), def('mcp_jira_create')]);
     expect(g).toContain('You have tools and can use them yourself');
-    expect(g).toContain('- web_search: anything recent');
+    expect(g).toContain('- web_search: facts about specific people');
     expect(g).toContain('- date_time: today’s date');
     expect(g).not.toContain('sandbox_run');
     expect(g).toContain('Also available: mcp_jira_create');
+    expect(g).toContain('Never invent names');
+    expect(g).not.toContain('your own Linux computer');
+    expect(toolGuide([def('sandbox_run'), def('calculator')])).toContain('Prefer it for running code');
   });
 });
 

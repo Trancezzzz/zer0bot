@@ -851,8 +851,12 @@ void app.whenReady().then(() => {
       const proposal = memoryOn(input.memory) ? memory.proposalFrom(input.text) : null;
       if (proposal) e.sender.send('memory:proposal', { conversationId: input.conversationId, content: proposal });
       const allowed = bots.list().find((b) => b.id === knowledgeBot)?.enabledTools ?? null;
+      const hasBox = kTool.some((t) => t.name === 'sandbox_run');
       const tools = (await toolHost.select({ tools: useTools, extra: kTool })).filter(
-        (t) => !allowed || allowed.includes(t.name) || t.name === 'knowledge_search' || t.name === 'remember' || t.name.startsWith('sandbox_'),
+        (t) =>
+          // With a Linux computer, code runs there (real Python, packages, files) instead of the in-app JS runner.
+          !(hasBox && t.name === 'code_runner') &&
+          (!allowed || allowed.includes(t.name) || t.name === 'knowledge_search' || t.name === 'remember' || t.name.startsWith('sandbox_')),
       );
       if (tools.length) {
         // Decide native vs text-based tool calling from the model that will answer.

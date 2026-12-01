@@ -261,7 +261,7 @@ export function ChatPane(props: {
       <div aria-hidden="true" className="z-glow pointer-events-none absolute inset-x-0 top-0 h-72" />
 
       <header
-        className={`drag absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-1 border-b border-border/50 bg-surface/70 px-3 backdrop-blur-xl ${!isMac && !canvasDoc ? 'pr-[150px]' : ''} ${!props.sidebarOpen && isMac ? 'pl-20' : ''}`}
+        className={`drag absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-1 border-b border-border/50 bg-surface/70 px-3 backdrop-blur-xl ${!isMac && !canvasDoc && !(computerOpen && bot.sandbox.enabled) ? 'pr-[150px]' : ''} ${!props.sidebarOpen && isMac ? 'pl-20' : ''}`}
       >
         {!props.sidebarOpen && (
           <HeaderButton label="Show sidebar (Ctrl+B)" onClick={props.onToggleSidebar}>
