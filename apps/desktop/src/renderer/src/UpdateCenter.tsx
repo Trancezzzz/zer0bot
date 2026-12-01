@@ -5,6 +5,8 @@ import { api, useEvent } from './api';
 import { Dialog } from './Dialog';
 
 const SNOOZED = 'zer0bot.updateSnoozed';
+/** Notes of the update being installed, shown once after the restart. */
+const JUST_UPDATED = 'zer0bot.updateNotes';
 
 /**
  * Auto-update UI: a quiet progress toast while a new version downloads, then a dialog with the
@@ -33,7 +35,42 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
     return () => clearTimeout(t);
   }, [manual, s]);
 
+  // Remember the notes before restarting, so the new version can say what changed.
+  useEffect(() => {
+    if (s?.status === 'ready' && s.version) localStorage.setItem(JUST_UPDATED, JSON.stringify({ version: s.version, notes: s.notes ?? null }));
+  }, [s?.status, s?.version, s?.notes]);
+  const [updated, setUpdated] = useState<{ version: string; notes: string | null } | null>(null);
+  useEffect(() => {
+    if (!s?.current) return;
+    const saved = JSON.parse(localStorage.getItem(JUST_UPDATED) ?? 'null') as { version: string; notes: string | null } | null;
+    if (saved?.version === s.current) {
+      setUpdated(saved);
+      localStorage.removeItem(JUST_UPDATED);
+    }
+  }, [s?.current]);
+
   if (!s) return null;
+
+  if (updated)
+    return (
+      <Dialog title={`Updated to zer0bot ${updated.version}`} onClose={() => setUpdated(null)}>
+        <div className="flex flex-col gap-4">
+          {updated.notes ? (
+            <section aria-label="What’s new" className="z-scroll max-h-72 overflow-y-auto rounded-xl border border-border bg-surface-2/50 p-3">
+              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">What’s new</h3>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed">{updated.notes}</p>
+            </section>
+          ) : (
+            <p className="text-sm text-muted">You’re on the latest version.</p>
+          )}
+          <div className="flex justify-end">
+            <button type="button" autoFocus onClick={() => setUpdated(null)} className="z-press rounded-full bg-fg px-4 py-2 text-sm font-semibold text-bg">
+              Got it
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    );
 
   if (s.status === 'ready' && snoozed !== s.version) {
     const later = () => {

@@ -51,13 +51,24 @@ win:
   # Code signing: set WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD (or Azure Trusted Signing) in CI.
   signtoolOptions:
     publisherName: zer0bot contributors
+# Assisted installer: welcome page, choose folder, progress, finish (launch zer0bot). Updates from
+# inside the app skip the wizard pages. Art: scripts/make-installer-art.py.
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  shortcutName: zer0bot
+  uninstallDisplayName: zer0bot
+  runAfterFinish: true
+  installerIcon: icon.ico
+  uninstallerIcon: icon.ico
+  installerHeaderIcon: icon.ico
+  installerSidebar: installerSidebar.bmp
+  uninstallerSidebar: uninstallerSidebar.bmp
   artifactName: zer0bot-${version}-setup-${arch}.${ext}
+  # Chats live in the data folder and survive uninstall/reinstall unless the user deletes it.
   deleteAppDataOnUninstall: false
 
 mac:
@@ -75,7 +86,13 @@ mac:
     NSMicrophoneUsageDescription: zer0bot uses the microphone only while you hold the voice input button.
     NSScreenCaptureUsageDescription: zer0bot captures a screen region only when you ask it to (Screenshot to ask).
 dmg:
+  title: zer0bot ${version}
   artifactName: zer0bot-${version}-${arch}.${ext}
+  # Drag-to-Applications layout.
+  window: { width: 540, height: 380 }
+  contents:
+    - { x: 140, y: 190, type: file }
+    - { x: 400, y: 190, type: link, path: /Applications }
 
 linux:
   # The package name (@zer0bot/desktop) isn't a valid file name.
