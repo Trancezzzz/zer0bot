@@ -299,3 +299,21 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
 
 - Ships project shared files. Accounts & sync stay hidden (`ACCOUNTS_LIVE = false` in
   `account-config.ts`) until the server's Google/GitHub sign-in and redirect URL are configured.
+
+## Grok-inspired upgrades (2026-12-01)
+
+- **Deep research**: Research toggle / `/research`. Plans sub-questions, searches and reads 6+ sources,
+  then writes a cited report (step limit raised to 30 for that turn).
+- **Private chats** (palette → "New private chat"): never listed, synced or used for memory; deleted
+  on start and quit. Sync triggers skip them entirely.
+- **Scheduled tasks** (Settings → Scheduled tasks): hourly / daily / weekdays / weekly prompts that run
+  in a new chat (optionally as deep research) and notify. A slot missed during sleep runs once.
+- **Canvas Run**: Python, JS/TS, shell, Ruby, Go run in the bot's Linux sandbox; languages install on
+  first use (verified against a real WSL sandbox).
+- **Hands-free Talk**: listens until you stop speaking, sends, reads the reply aloud, listens again.
+- **Image editing**: Edit button on images; OpenAI image edits or local Automatic1111 img2img.
+- **Live sources** while the bot searches and reads.
+- Fixes: loop guard now covers every provider and trims the repeats from the saved reply; the local
+  API returns 423 while zer0bot is locked; project files refresh on embedding change; enabled
+  sign-in methods are re-checked every minute.
+- Not done: syncing knowledge files between devices (needs encrypted file upload).
