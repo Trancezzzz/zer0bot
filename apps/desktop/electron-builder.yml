@@ -39,9 +39,9 @@ fileAssociations:
     role: Editor
 publish:
   provider: github
-  owner: zer0bot
+  owner: Trancezzzz
   repo: zer0bot
-  releaseType: draft
+  releaseType: release
 
 win:
   icon: resources/icon.png

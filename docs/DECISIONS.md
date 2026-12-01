@@ -126,15 +126,15 @@
 ## 2026-12-01 — Phase 9
 
 - **License: MIT** (the spec says open source without naming one; MIT is the simplest permissive
-  choice). The GitHub owner/repo in `electron-builder.yml` (`zer0bot/zer0bot`) is a placeholder to
-  change before the first release.
+  choice). Releases publish to `Trancezzzz/zer0bot` (public, so installed apps can fetch updates
+  without a token).
 - **Only native modules are runtime `dependencies`.** electron-vite bundles everything else, so
   the desktop package lists `better-sqlite3`, `sqlite-vec` and `node-llama-cpp` as dependencies
   and the rest as devDependencies; electron-builder then ships just those. Installer: 141.6 MB.
 - **macOS: per-arch builds instead of universal** (native binaries are per-arch packages that
   pnpm installs for the current CPU only). Windows: x64 only for now (sqlite-vec has no Windows
   arm64 build).
-- **Releases are drafts**; a maintainer publishes them after checking the artifacts.
+- **Releases publish immediately** (`releaseType: release`): installed apps only see published releases, so a draft would hold back the update.
 - **Electronegativity** gates CI on HIGH findings; window security flags are spelled out at each
   `new BrowserWindow` so the static scan sees them.
 - **Logs**: warnings and errors from the main process go to `<data>/logs/main.log` (1 MB rotation)

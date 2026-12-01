@@ -83,8 +83,8 @@ be signed; electron-builder reads these environment variables (set them as GitHu
 1. Bump `version` in `apps/desktop/package.json`, update `docs/PROGRESS.md`, commit.
 2. `git tag v0.2.0 && git push --tags`.
 3. `.github/workflows/release.yml` builds Windows, macOS (arm64 + x64) and Linux, signs what it
-   can, and uploads everything to a **draft** GitHub Release with the `latest*.yml` update feeds.
-4. Review the draft, then publish it. Installed apps download the update in the background
+   can, and publishes a GitHub Release with the `latest*.yml` update feeds.
+4. Installed apps download the update in the background
    (SHA-512 checked, plus the code signature on Windows/macOS) and show "Restart to update".
 
 ## CI

@@ -1,7 +1,7 @@
 {
   "name": "@zer0bot/desktop",
   "productName": "zer0bot",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "zer0bot: zero lock-in. every model. one chat.",
   "private": true,
   "type": "module",
@@ -69,6 +69,6 @@
   "author": {
     "name": "zer0bot contributors"
   },
-  "homepage": "https://github.com/zer0bot/zer0bot",
+  "homepage": "https://github.com/Trancezzzz/zer0bot",
   "license": "MIT"
 }

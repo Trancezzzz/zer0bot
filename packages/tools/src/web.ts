@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import type { Tool, ToolContext } from './types';
 
 const MAX_CHARS = 20_000;
-const UA = 'zer0bot/0.1 (desktop AI assistant; +https://github.com/zer0bot/zer0bot)';
+const UA = 'zer0bot/0.1 (desktop AI assistant; +https://github.com/Trancezzzz/zer0bot)';
 
 /** True for loopback, private, link-local, CGNAT and unspecified addresses (v4 and v6). */
 export function isPrivateAddress(ip: string): boolean {

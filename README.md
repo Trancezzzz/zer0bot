@@ -10,7 +10,7 @@ keys stay on your machine. No account, no telemetry.
 
 ## Download
 
-Get the latest installer from [GitHub Releases](https://github.com/zer0bot/zer0bot/releases/latest):
+Get the latest installer from [GitHub Releases](https://github.com/Trancezzzz/zer0bot/releases/latest):
 
 | Windows | macOS | Linux |
 |---|---|---|
