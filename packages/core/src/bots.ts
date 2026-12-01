@@ -236,6 +236,27 @@ export interface CanvasVersion {
   createdAt: number;
 }
 
+/** One command in a bot's sandbox activity log. */
+export interface SandboxActivity {
+  id: string;
+  at: number;
+  /** Who ran it: the bot (a tool call) or you (the Computer panel). */
+  source: 'bot' | 'you';
+  command: string;
+  /** Combined stdout/stderr, last 8,000 characters. */
+  output: string;
+  code: number | null;
+  running: boolean;
+  ms?: number;
+}
+
+export interface SandboxFile {
+  name: string;
+  dir: boolean;
+  size: number;
+  modified: number;
+}
+
 export interface MemoryItem {
   id: string;
   content: string;

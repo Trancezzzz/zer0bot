@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appearanceSchema, attachmentInputSchema, botInputSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
-import type { Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
+import type { SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -232,7 +232,13 @@ export const ipcContract = {
   'sandbox:create': { input: z.object({ botId: id }), output: z.void() },
   /** Deletes the sandbox and everything in it. */
   'sandbox:remove': { input: z.object({ botId: id }), output: z.void() },
-  /** A command typed by the user in the bot editor's sandbox console. */
+  'sandbox:activity': { input: z.object({ botId: id }), output: out<SandboxActivity[]>() },
+  'sandbox:list': { input: z.object({ botId: id, path: z.string().max(4096) }), output: out<SandboxFile[]>() },
+  /** Save dialog for a file in the sandbox. */
+  'sandbox:download': { input: z.object({ botId: id, path: z.string().min(1).max(4096) }), output: z.object({ saved: z.boolean() }) },
+  /** Pick files on this computer and copy them into a sandbox folder. */
+  'sandbox:upload': { input: z.object({ botId: id, dir: z.string().max(4096) }), output: z.object({ uploaded: z.number() }) },
+  /** A command typed by the user in the Computer panel. */
   'sandbox:exec': { input: z.object({ botId: id, command: z.string().min(1).max(10_000) }), output: z.object({ code: z.number().nullable(), output: z.string() }) },
   /** Local OpenAI-compatible server (127.0.0.1 only). */
   'localApi:get': { input: z.void(), output: out<LocalApiStatus>() },
@@ -311,12 +317,13 @@ export interface IpcEvents {
   /** The user said "remember that …": offer to save it (nothing is stored until they approve). */
   'memory:proposal': { conversationId: string; content: string };
   'update:ready': { version: string };
+  'sandbox:activity': { botId: string; entry: SandboxActivity };
   'memory:changed': Record<string, never>;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance' | 'canvas';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed', 'update:ready'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed', 'update:ready', 'sandbox:activity'];
 
 export interface ToolsConfig {
   search: { kind: 'free' | 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;

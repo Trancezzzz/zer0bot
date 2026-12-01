@@ -16,6 +16,7 @@ import { Markdown } from './Markdown';
 import { ModelPicker } from './ModelPicker';
 import { Ring, Skeleton } from './Ring';
 import { ReadAloudButton } from './Voice';
+import { ComputerButton, ComputerPanel } from './Sandbox';
 import { t } from './i18n';
 
 const IMG_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
@@ -63,6 +64,7 @@ export function ChatPane(props: {
   const { messages, live, liveById, info, reload, loading } = useConversation(conversationId);
   const [error, setError] = useState<string | null>(null);
   const [imaging, setImaging] = useState<string | null>(null);
+  const [computerOpen, setComputerOpen] = useState(false);
   const [model, setModel] = useState('');
   const [think, setThink] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -277,7 +279,7 @@ export function ChatPane(props: {
           title="Edit bot"
           // Narrow chat column (Canvas open): the chip flows left instead of centring over the icons.
           className={`no-drag flex items-center gap-2 rounded-full border border-border/60 bg-surface-2/80 py-1 pl-1 pr-3 text-sm font-semibold shadow-sm transition-all duration-200 hover:border-border hover:bg-surface-2 ${
-            canvasDoc ? 'min-w-0 truncate' : 'absolute left-1/2 -translate-x-1/2'
+            canvasDoc || computerOpen ? 'min-w-0 truncate' : 'absolute left-1/2 -translate-x-1/2'
           }`}
         >
           <BotAvatar bot={bot} size={22} pulse={busy} />
@@ -289,6 +291,20 @@ export function ChatPane(props: {
           )}
         </button>
         <span className="flex-1" />
+        {bot.sandbox.enabled && (
+          <ComputerButton
+            botId={bot.id}
+            open={computerOpen}
+            onToggle={() => {
+              setComputerOpen((o) => !o);
+              setCanvasDoc(null);
+            }}
+            // Like watching a colleague's screen: open the panel when the bot starts working, if there's room.
+            onBotStarted={() => {
+              if (window.innerWidth >= 1100 && !canvasDoc) setComputerOpen(true);
+            }}
+          />
+        )}
         <HeaderButton label={compareOn ? 'Leave compare mode (Ctrl+Shift+C)' : 'Compare models (Ctrl+Shift+C)'} onClick={() => setCompareOn((on) => !on)} pressed={compareOn}>
           <Columns2 size={16} />
         </HeaderButton>
@@ -469,6 +485,11 @@ export function ChatPane(props: {
         </div>
       )}
     </section>
+    {computerOpen && !canvasDoc && bot.sandbox.enabled && (
+      <div className="w-[min(42%,620px)] shrink-0">
+        <ComputerPanel botId={bot.id} botName={bot.name} onClose={() => setComputerOpen(false)} />
+      </div>
+    )}
     {canvasDoc && conversationId && (
       <div className="w-[min(46%,720px)] shrink-0">
         <CanvasPanel conversationId={conversationId} docId={canvasDoc} onSelectDoc={setCanvasDoc} onClose={() => setCanvasDoc(null)} onAskEdit={askCanvasEdit} />

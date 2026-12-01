@@ -166,7 +166,9 @@ void app.whenReady().then(() => {
     pendingUpdate = version;
     broadcast('update:ready', { version });
   });
-  const sandboxes = createSandboxes(join(userData, 'sandboxes'));
+  // Activity streams to every window so the Computer panel can show commands as they run.
+  const sandboxes = createSandboxes(join(userData, 'sandboxes'), (botId, entry) => broadcast('sandbox:activity', { botId, entry }));
+  disposers.push(() => void sandboxes.stopAll());
   const media = createMedia(providers, () => (getSetting('a1111Url') as string | null) ?? 'http://127.0.0.1:7860');
   const lock = createAppLock({ get: () => getSetting('appLock'), set: (v) => setSetting('appLock', v) });
   const reloadAll = () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.reload());
@@ -629,10 +631,32 @@ void app.whenReady().then(() => {
     'update:install': () => updater.install(),
     'update:pending': () => pendingUpdate,
     'sandbox:status': ({ botId }) => sandboxes.status(botId),
+    'sandbox:activity': ({ botId }) => sandboxes.activity(botId),
+    'sandbox:list': ({ botId, path }) => sandboxes.list(botId, path),
+    'sandbox:download': async ({ botId, path }, e) => {
+      const bytes = await sandboxes.readFile(botId, path);
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { defaultPath: path.split('/').pop() || 'file' };
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (res.canceled || !res.filePath) return { saved: false };
+      await writeFile(res.filePath, bytes);
+      return { saved: true };
+    },
+    'sandbox:upload': async ({ botId, dir }, e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { title: 'Copy files into the sandbox', properties: ['openFile' as const, 'multiSelections' as const] };
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      if (res.canceled) return { uploaded: 0 };
+      for (const p of res.filePaths) {
+        const name = p.split(/[\\/]/).pop()!;
+        await sandboxes.writeFile(botId, `${(dir || '/workspace').replace(/\/+$/, '')}/${name}`, await readFile(p));
+      }
+      return { uploaded: res.filePaths.length };
+    },
     'sandbox:create': async ({ botId }) => void (await sandboxes.ensure(botId)),
     'sandbox:remove': ({ botId }) => sandboxes.remove(botId),
     'sandbox:exec': async ({ botId, command }) => {
-      const r = await sandboxes.exec(botId, command, { timeoutMs: 300_000 });
+      const r = await sandboxes.exec(botId, command, { timeoutMs: 300_000, source: 'you' });
       return { code: r.code, output: `${r.stdout}${r.stderr}`.slice(-30_000) + (r.timedOut ? '\n[timed out]' : '') };
     },
     'lock:status': () => ({ enabled: lock.enabled(), locked: lock.isLocked(), biometric: lock.enabled() && process.platform === 'darwin' && systemPreferences.canPromptTouchID() }),
@@ -741,7 +765,7 @@ void app.whenReady().then(() => {
       const kTool = [
         ...(input.tools && knowledgeBot && knowledge.hasKnowledge(knowledgeBot) ? [knowledgeTool(knowledge, knowledgeBot)] : []),
         ...(input.tools && memoryOn(input.memory) ? [memory.tool() as Tool] : []),
-        ...(input.tools && sandboxOf(knowledgeBot)?.enabled ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess) : []),
+        ...(input.tools && sandboxOf(knowledgeBot)?.enabled && (await sandboxes.available()) ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess) : []),
       ];
       const memoryBlock = memoryOn(input.memory) ? memory.block() : null;
       const proposal = memoryOn(input.memory) ? memory.proposalFrom(input.text) : null;

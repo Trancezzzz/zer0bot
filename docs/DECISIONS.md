@@ -170,3 +170,10 @@
   access" means full access inside the box (root, network, packages), never to the host. Known
   limit: WSL 2 and container networking can reach services on this PC's network (as any program
   inside a VM can); documented in SECURITY.md.
+
+- **Per-bot boxes, informed by Grok Bot.** Grok Bot gives an account one shared Linux VM; each Bot
+  gets its own screen on it, and files, browser sessions and logins are shared between Bots
+  (reviewers flag this, plus the lack of a per-action audit log). We keep one tiny isolated box per
+  bot and borrow what works: a watchable side panel with a busy indicator, user takeover (typing
+  commands), and add what reviewers missed: a persistent activity log of every command with who ran
+  it. No always-on VM: boxes run only while used.

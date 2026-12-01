@@ -28,7 +28,8 @@ export function BotEditor({
   const [starters, setStarters] = useState<string[]>(bot?.starters ?? []);
   const [temperature, setTemperature] = useState<number | null>(bot?.temperature ?? null);
   const [maxTokens, setMaxTokens] = useState<number | null>(bot?.maxTokens ?? null);
-  const [sandbox, setSandbox] = useState(bot?.sandbox ?? { enabled: false, fullAccess: false });
+  // New bots get their own tiny box by default; it's only created the first time it's used.
+  const [sandbox, setSandbox] = useState(bot?.sandbox ?? { enabled: true, fullAccess: true });
   const [defaultModel, setDefaultModel] = useState(bot?.defaultModel ?? '');
   const [pinned, setPinned] = useState(bot?.pinned ?? false);
   const [enabledTools, setEnabledTools] = useState<string[] | null>(bot?.enabledTools ?? null);

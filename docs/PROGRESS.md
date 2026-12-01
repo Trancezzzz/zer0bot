@@ -242,6 +242,12 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
   Tools `sandbox_run`, `sandbox_write_file`, `sandbox_read_file`; "Full access" runs them without
   asking. Console in the editor to run commands yourself; created on first use, deleted with the bot.
   Verified on Windows with a real WSL distro (unit test + opt-in e2e: `ZER0BOT_SANDBOX_TEST=1`).
+- Computer panel (researched against Grok Bot, see DECISIONS): header button that pulses while a
+  bot's box is busy and opens itself when the bot starts working; Activity tab streams every command
+  live with who ran it (bot or you), exit code and timing, persisted as an activity log; type your
+  own commands there; Files tab to browse /workspace, upload from and save to this computer. New
+  bots get a box by default (created on first use); containers stop on quit, WSL boxes when idle.
+- Fixed: WSL commands ran through an extra shell (variables and loops broke); now `wsl --exec`.
 - An error boundary now replaces a blank window with "Something went wrong / Reload" if a
   component crashes.
 

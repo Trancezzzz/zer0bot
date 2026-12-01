@@ -38,6 +38,8 @@ describe.runIf(process.env['ZER0BOT_SANDBOX_TEST'])('real sandbox', () => {
       expect((await sb.status(bot)).backend).not.toBeNull();
       const who = await sb.exec(bot, 'whoami && pwd && cat /etc/os-release | head -1');
       expect(who.stdout).toMatch(/^root\n\/workspace\nNAME="Alpine Linux"/);
+      // Exactly one shell: variables and loops behave (a regression: an extra shell once expanded them early).
+      expect((await sb.exec(bot, 'x=5; for i in 1 2; do x=$((x+i)); done; echo "$x"')).stdout).toBe('8\n');
       await sb.exec(bot, 'echo persisted > note.txt');
       expect((await sb.exec(bot, 'cat /workspace/note.txt')).stdout).toBe('persisted\n');
       // No Windows drives or Windows programs inside.
@@ -45,6 +47,15 @@ describe.runIf(process.env['ZER0BOT_SANDBOX_TEST'])('real sandbox', () => {
       const apk = await sb.exec(bot, 'apk add --no-progress -q jq && echo \'{"a":1}\' | jq .a', { timeoutMs: 180_000 });
       expect(apk.stdout.trim()).toBe('1');
       expect((await sb.status(bot)).exists).toBe(true);
+      // Files in and out (binary-safe), listing, and the activity log.
+      const blob = Buffer.from([0, 1, 2, 250, 255, 10]);
+      await sb.writeFile(bot, '/workspace/in/data.bin', blob);
+      expect(await sb.readFile(bot, '/workspace/in/data.bin')).toEqual(blob);
+      expect((await sb.list(bot, '/workspace')).map((f) => [f.name, f.dir])).toEqual([['in', true], ['note.txt', false]]);
+      const log = sb.activity(bot);
+      expect(log.map((e) => e.command)).toContain('echo persisted > note.txt');
+      expect(log.every((e) => !e.running && e.source === 'bot')).toBe(true);
+      expect(log.some((e) => e.command.startsWith('base64'))).toBe(false); // plumbing isn't logged
     } finally {
       await sb.remove(bot);
     }

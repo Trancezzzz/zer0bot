@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mainWindow } from './main-window';
@@ -450,15 +450,25 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
       await win.getByText('Full access: run commands without asking').click();
       await win.getByRole('button', { name: 'Create now' }).click();
       await expect(win.getByText('Ready', { exact: true })).toBeVisible({ timeout: 300_000 });
-      await win.getByLabel('Sandbox command').fill('echo hi from $(whoami)');
-      await win.getByRole('button', { name: 'Run command' }).click();
-      await expect(win.getByLabel('Sandbox output')).toContainText('hi from root', { timeout: 60_000 });
-      await shot('33-sandbox');
       await win.getByRole('button', { name: 'Save', exact: true }).click();
+      // The Computer panel: type a command yourself ("takeover"), then look at the files.
+      await win.getByRole('button', { name: /^Computer/ }).click();
+      const computer = win.getByRole('complementary', { name: /computer$/ });
+      await computer.getByLabel('Sandbox command').fill('echo hi from $(whoami) | tee note.txt');
+      await computer.getByRole('button', { name: 'Run command' }).click();
+      await expect(computer.getByLabel('Sandbox output')).toContainText('hi from root', { timeout: 60_000 });
+      await shot('33-sandbox');
+      await computer.getByRole('tab', { name: 'files' }).click();
+      await expect(computer.getByText('note.txt')).toBeVisible();
+      await computer.getByRole('button', { name: 'Save note.txt to this computer' }).click();
+      await expect.poll(() => (existsSync(exportPath) ? readFileSync(exportPath, 'utf8') : '')).toBe('hi from root\n');
+      await computer.getByRole('tab', { name: 'activity' }).click();
+      // The bot uses its box as a tool; the command shows up live in the panel, labelled as the bot's.
       await win.getByRole('button', { name: 'Tools' }).click();
       await box.fill('what Linux are you on? check in your sandbox');
       await box.press('Enter');
       await expect(chatPane.getByText(/The tool returned exit code 0[\s\S]*Alpine Linux[\s\S]*root/)).toBeVisible({ timeout: 120_000 });
+      await expect(computer.getByText('$ cat /etc/os-release | head -1 && whoami')).toBeVisible();
       await shot('34-sandbox-tool');
       await win.getByRole('button', { name: 'Tools' }).click();
     }
