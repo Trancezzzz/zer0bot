@@ -1,0 +1,87 @@
+# Installers: .exe (NSIS), .dmg (arm64 + x64), .AppImage + .deb. See docs/BUILDING.md.
+appId: com.zer0bot.app
+productName: zer0bot
+copyright: Copyright © zer0bot contributors
+directories:
+  output: dist
+  buildResources: build-resources
+# Main/preload/renderer are bundled by electron-vite; only native modules ship in node_modules.
+files:
+  - out/**
+  - drizzle/**
+  - resources/**
+  - package.json
+  - '!**/*.map'
+  # Source trees only needed to compile from source.
+  - '!**/node_modules/better-sqlite3/{deps,src}/**'
+  - '!**/node_modules/better-sqlite3/build/Release/obj/**'
+  - '!**/node_modules/node-llama-cpp/llama/gitRelease.bundle'
+  - '!**/node_modules/@node-llama-cpp/win-arm64/**'
+# Chromium UI strings for native dialogs; the app's own strings are i18n'd separately.
+electronLanguages: [en-US, en-GB, de, es, fr, it, ja, ko, pt-BR, zh-CN]
+asar: true
+# Native binaries can't load from inside an asar archive.
+asarUnpack:
+  - '**/*.node'
+  - '**/node_modules/better-sqlite3/**'
+  - '**/node_modules/sqlite-vec*/**'
+  - '**/node_modules/node-llama-cpp/**'
+  - '**/node_modules/@node-llama-cpp/**'
+npmRebuild: true
+compression: maximum
+protocols:
+  - name: zer0bot link
+    schemes: [zer0bot]
+fileAssociations:
+  - ext: zer0bot
+    name: zer0bot chat
+    description: zer0bot chat export
+    role: Editor
+publish:
+  provider: github
+  owner: zer0bot
+  repo: zer0bot
+  releaseType: release
+
+win:
+  icon: resources/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+  # Code signing: set WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD (or Azure Trusted Signing) in CI.
+  signtoolOptions:
+    publisherName: zer0bot contributors
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: zer0bot-${version}-setup-${arch}.${ext}
+  deleteAppDataOnUninstall: false
+
+mac:
+  icon: resources/icon.png
+  category: public.app-category.productivity
+  target:
+    # One build per arch on a matching runner (native modules are per-arch; see docs/BUILDING.md).
+    - target: dmg
+    - target: zip
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build-resources/entitlements.mac.plist
+  entitlementsInherit: build-resources/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: zer0bot uses the microphone only while you hold the voice input button.
+    NSScreenCaptureUsageDescription: zer0bot captures a screen region only when you ask it to (Screenshot to ask).
+dmg:
+  artifactName: zer0bot-${version}-${arch}.${ext}
+
+linux:
+  icon: resources/icon.png
+  category: Utility
+  synopsis: zero lock-in. every model. one chat.
+  maintainer: zer0bot contributors <noreply@zer0bot.invalid>
+  target: [AppImage, deb]
+  artifactName: zer0bot-${version}-${arch}.${ext}
+  mimeTypes: [x-scheme-handler/zer0bot]

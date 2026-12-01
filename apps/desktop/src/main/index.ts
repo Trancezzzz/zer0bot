@@ -35,6 +35,7 @@ import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
 import { createAppLock } from './app-lock';
 import { createMedia } from './media';
+import { startUpdater } from './updater';
 import { copyFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { applyPendingRestore, chatFile, createBackup, decrypt, encrypt, insertChats, isEncrypted, packChat, parseImport, stageRestore } from './data-io';
@@ -155,6 +156,11 @@ void app.whenReady().then(() => {
   const apiStatus = () => ({ enabled: getSetting('localApiEnabled') === true, port: (getSetting('localApiPort') as number | null) ?? 4891, token: apiToken(), running: localApi.status().running, error: localApi.status().error });
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
   disposers.push(() => void localApi.stop());
+  let pendingUpdate: string | null = null;
+  const updater = startUpdater((version) => {
+    pendingUpdate = version;
+    broadcast('update:ready', { version });
+  });
   const media = createMedia(providers, () => (getSetting('a1111Url') as string | null) ?? 'http://127.0.0.1:7860');
   const lock = createAppLock({ get: () => getSetting('appLock'), set: (v) => setSetting('appLock', v) });
   const reloadAll = () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.reload());
@@ -592,6 +598,8 @@ void app.whenReady().then(() => {
       await copyFile(join(attachments.dir, `${attachmentId}.${ext}`), res.filePath);
       return { saved: true };
     },
+    'update:install': () => updater.install(),
+    'update:pending': () => pendingUpdate,
     'lock:status': () => ({ enabled: lock.enabled(), locked: lock.isLocked(), biometric: lock.enabled() && process.platform === 'darwin' && systemPreferences.canPromptTouchID() }),
     'lock:unlock': async ({ password, biometric }) => {
       if (!lock.isLocked()) return { ok: true };

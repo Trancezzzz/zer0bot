@@ -215,6 +215,10 @@ export const ipcContract = {
   'images:generate': { input: z.object({ conversationId: id, prompt: z.string().trim().min(1).max(4000) }), output: z.void() },
   /** Native save dialog for a stored image. */
   'files:saveImage': { input: z.object({ attachmentId: z.string().uuid(), mimeType: z.string().max(32), name: z.string().max(200) }), output: z.object({ saved: z.boolean() }) },
+  /** Restarts into a downloaded update. */
+  'update:install': { input: z.void(), output: z.void() },
+  /** Version of a downloaded update waiting for a restart, if any. */
+  'update:pending': { input: z.void(), output: z.string().nullable() },
   /** App lock. Only these (and appearance:get) work while locked. */
   'lock:status': { input: z.void(), output: out<{ enabled: boolean; locked: boolean; biometric: boolean }>() },
   'lock:unlock': { input: z.object({ password: z.string().max(256).optional(), biometric: z.boolean().optional() }), output: out<{ ok: boolean; error?: string }>() },
@@ -296,12 +300,13 @@ export interface IpcEvents {
   'mcp:changed': Record<string, never>;
   /** The user said "remember that …": offer to save it (nothing is stored until they approve). */
   'memory:proposal': { conversationId: string; content: string };
+  'update:ready': { version: string };
   'memory:changed': Record<string, never>;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance' | 'canvas';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed', 'update:ready'];
 
 export interface ToolsConfig {
   search: { kind: 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;

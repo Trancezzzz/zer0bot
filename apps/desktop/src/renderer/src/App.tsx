@@ -13,6 +13,7 @@ const SettingsDialog = lazy(() => import('./SettingsDialog').then((m) => ({ defa
 const ShortcutsDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m.ShortcutsDialog })));
 const AboutDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m.AboutDialog })));
 import { Sidebar } from './Sidebar';
+import { RefreshCw } from 'lucide-react';
 
 const LAST_BOT = 'zer0bot.lastBot';
 
@@ -126,6 +127,7 @@ export function App() {
         onNewChat={() => void newChat()}
         onOpenSettings={() => setSettingsOpen('providers')}
       />
+      <UpdateBanner />
       <Suspense fallback={null}>
       {help === 'shortcuts' && <ShortcutsDialog onClose={() => setHelp(null)} />}
       {help === 'about' && <AboutDialog onClose={() => setHelp(null)} />}
@@ -206,6 +208,28 @@ function ShellSkeleton() {
       <div className="drag flex flex-1 flex-col items-center justify-end gap-4 bg-surface p-6">
         <Skeleton className="h-28 w-full max-w-3xl rounded-[26px]" />
       </div>
+    </div>
+  );
+}
+
+/** "Restart to update" once a background update has downloaded. */
+function UpdateBanner() {
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    void api.invoke('update:pending').then(setVersion);
+  }, []);
+  useEvent('update:ready', (p) => setVersion(p.version));
+  if (!version) return null;
+  return (
+    <div role="status" className="z-pop-in fixed bottom-4 right-4 z-40 flex items-center gap-3 rounded-2xl border border-border bg-surface-2 px-4 py-2.5 text-sm shadow-xl">
+      <RefreshCw size={14} className="text-accent" aria-hidden="true" />
+      zer0bot {version} is ready.
+      <button type="button" onClick={() => void api.invoke('update:install')} className="z-press rounded-full bg-fg px-3 py-1 text-xs font-semibold text-bg">
+        Restart to update
+      </button>
+      <button type="button" onClick={() => setVersion(null)} className="text-xs text-muted hover:text-fg">
+        Later
+      </button>
     </div>
   );
 }
