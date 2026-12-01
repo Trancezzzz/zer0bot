@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { calculator, evaluate } from './calculator';
+import { currencyConvert, dateTime, weather } from './extras';
 import { parseTextToolCalls, toolInstructions } from './fallback';
 import { localFiles } from './files';
 import { htmlToText, isPrivateAddress, readUrl, robotsAllows, webSearch } from './web';
@@ -116,5 +117,72 @@ describe('text tool-call fallback', () => {
       { name: 'calculator', arguments: '{"expression":"2+2"}' },
     ]);
     expect(parseTextToolCalls('<tool_call>not json</tool_call>')).toEqual([]);
+  });
+
+  it('uses compact signatures and tolerates the shapes small models drift to', () => {
+    const prompt = toolInstructions([{ name: 'read_url', description: 'Read a page.', parameters: { type: 'object', properties: { url: { type: 'string' }, lang: { type: 'string' } }, required: ['url'] } }]);
+    expect(prompt).toContain('- read_url(url: string, lang?: string): Read a page.');
+    expect(prompt).not.toContain('JSON Schema');
+    // Unclosed tag, fenced JSON with "parameters", and a bare object, but only for known tools.
+    expect(parseTextToolCalls('<tool_call>{"name":"read_url","arguments":{"url":"https://a.b"}}')).toEqual([{ name: 'read_url', arguments: '{"url":"https://a.b"}' }]);
+    expect(parseTextToolCalls('```json\n{"name":"read_url","parameters":{"url":"https://a.b"}}\n```', ['read_url'])).toEqual([{ name: 'read_url', arguments: '{"url":"https://a.b"}' }]);
+    expect(parseTextToolCalls('{"name":"read_url","arguments":{"url":"x"}}', ['read_url'])).toHaveLength(1);
+    expect(parseTextToolCalls('```json\n{"name":"rm_rf","arguments":{}}\n```', ['read_url'])).toEqual([]);
+  });
+});
+
+describe('read_url upgrades', () => {
+  it('finds the main content, keeps code and tables, and falls back to the description', () => {
+    const { text, description } = htmlToText(
+      '<html><head><meta name="description" content="A page about things"></head><body><div class="sidebar">Links Links</div>' +
+        '<div class="post-content"><h2>Install</h2><pre><code>npm i &lt;pkg&gt;</code></pre><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table></div></body></html>',
+    );
+    expect(text).toContain('## Install');
+    expect(text).toContain('```\nnpm i <pkg>\n```');
+    expect(text).toContain('A | B');
+    expect(text).not.toContain('Links');
+    expect(description).toBe('A page about things');
+  });
+});
+
+describe('free search and everyday tools (no keys)', () => {
+  it('merges DuckDuckGo answers and Wikipedia results', async () => {
+    server.use(
+      http.get('https://api.duckduckgo.com/', () => HttpResponse.json({ Heading: 'Lisbon', AbstractText: 'Capital of Portugal.', AbstractURL: 'https://en.wikipedia.org/wiki/Lisbon', RelatedTopics: [{ Text: 'Porto - city', FirstURL: 'https://duckduckgo.com/Porto' }] })),
+      http.get('https://en.wikipedia.org/w/rest.php/v1/search/page', () => HttpResponse.json({ pages: [{ key: 'Lisbon', title: 'Lisbon', excerpt: '<span>Lisbon</span> is' }, { key: 'Lisbon_Metro', title: 'Lisbon Metro', description: 'rapid transit' }] })),
+    );
+    const r = await webSearch({ kind: 'free', lang: 'en' }).run({ query: 'lisbon' }, ctx());
+    expect(r.content).toMatch(/^\[1\] Lisbon\nhttps:\/\/en\.wikipedia\.org\/wiki\/Lisbon\nCapital of Portugal\./);
+    expect(r.citations!.map((c) => c.url)).toEqual(['https://en.wikipedia.org/wiki/Lisbon', 'https://en.wikipedia.org/wiki/Lisbon_Metro', 'https://duckduckgo.com/Porto']);
+  });
+
+  it('date_time does date maths offline and validates timezones', async () => {
+    const r = await dateTime.run({ date: '2026-01-01', add_days: 31, until: '2026-12-25' }, ctx());
+    expect(r.content).toMatch(/\+31 days: Sunday,? 1 February 2026/);
+    expect(r.content).toContain('Days until 2026-12-25: 358');
+    expect(await dateTime.run({ timezone: 'Mars/Olympus' }, ctx())).toMatchObject({ isError: true });
+  });
+
+  it('weather geocodes then forecasts', async () => {
+    server.use(
+      http.get('https://geocoding-api.open-meteo.com/v1/search', () => HttpResponse.json({ results: [{ name: 'Portland', latitude: 45.5, longitude: -122.6, country: 'United States', admin1: 'Oregon' }, { name: 'Portland', latitude: 43.6, longitude: -70.2, country: 'United States', admin1: 'Maine' }] })),
+      http.get('https://api.open-meteo.com/v1/forecast', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('latitude')).toBe('43.6');
+        return HttpResponse.json({
+          current: { temperature_2m: 3, apparent_temperature: 0, relative_humidity_2m: 80, weather_code: 71, wind_speed_10m: 12, precipitation: 0 },
+          daily: { time: ['2026-12-01'], weather_code: [3], temperature_2m_max: [5], temperature_2m_min: [-1], precipitation_probability_max: [40] },
+        });
+      }),
+    );
+    const r = await weather.run({ location: 'Portland, Maine' }, ctx());
+    expect(r.content).toContain('Weather for Portland, Maine, United States');
+    expect(r.content).toContain('Now: 3°C (feels like 0°C), light snow');
+    expect(r.content).toContain('- 2026-12-01: overcast, -1–5°C, 40% chance of precipitation');
+  });
+
+  it('currency_convert uses ECB rates and checks codes', async () => {
+    server.use(http.get('https://api.frankfurter.dev/v1/latest', () => HttpResponse.json({ date: '2026-11-30', rates: { EUR: 92.1 } })));
+    expect((await currencyConvert.run({ amount: 100, from: 'usd', to: 'eur' }, ctx())).content).toContain('€92.10');
+    expect(await currencyConvert.run({ from: 'dollars', to: 'EUR' }, ctx())).toMatchObject({ isError: true });
   });
 });

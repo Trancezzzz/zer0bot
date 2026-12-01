@@ -229,7 +229,8 @@ export function SettingsDialog({
   );
 }
 
-export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSummary; onChanged: () => void }) {
+/** `bare`: no frame or title row, for embedding in a panel that already names the provider. */
+export function ProviderCard({ provider: p, onChanged, bare = false }: { provider: ProviderSummary; onChanged: () => void; bare?: boolean }) {
   const [key, setKey] = useState('');
   const [baseUrl, setBaseUrl] = useState(p.baseUrl ?? '');
   const [test, setTest] = useState<TestState>({ state: 'idle' });
@@ -291,9 +292,9 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-2 p-3">
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-semibold">{p.displayName}</span>
+    <div className={bare ? 'flex flex-col gap-3' : 'flex flex-col gap-3 rounded-xl border border-border bg-surface-2 p-3'}>
+      <div className={`flex items-center gap-2 ${bare && !p.masked && test.state === 'idle' ? 'hidden' : ''}`}>
+        {!bare && <span className="text-sm font-semibold">{p.displayName}</span>}
         {p.masked && <span className="rounded-full bg-surface px-2 py-0.5 font-mono text-[0.6875rem] text-muted">{p.masked}</span>}
         <span className="flex-1" />
         <TestBadge t={test} />
@@ -302,7 +303,7 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
             Remove
           </button>
         )}
-        {p.keyUrl && (
+        {p.keyUrl && !bare && (
           <button type="button" onClick={() => void api.invoke('providers:openKeyPage', { providerId: p.id })} className="flex items-center gap-1 text-xs text-muted hover:text-fg">
             Get key <ExternalLink size={11} />
           </button>
@@ -334,7 +335,7 @@ export function ProviderCard({ provider: p, onChanged }: { provider: ProviderSum
       {needsKey ? (
         <form onSubmit={(e) => void saveKey(e)} className="flex gap-2">
           <label htmlFor={id} className="sr-only">{p.displayName} API key</label>
-          <input id={id} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={p.masked ? 'Replace key…' : 'Paste API key'} className={inputClass} />
+          <input id={id} type="password" autoComplete="off" autoFocus={bare} value={key} onChange={(e) => setKey(e.target.value)} placeholder={p.masked ? 'Replace key…' : 'Paste API key'} className={inputClass} />
           <button type="submit" disabled={!key.trim()} className="shrink-0 rounded-xl bg-fg px-3 text-sm font-semibold text-bg disabled:opacity-30">Save</button>
           {p.masked && (
             <button type="button" onClick={() => void api.invoke('secrets:delete', { providerId: p.id }).then(onChanged)} className="shrink-0 rounded-xl px-3 text-sm text-muted hover:text-red-400">

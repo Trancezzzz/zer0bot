@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import type { Tool, ToolContext } from './types';
 
 const MAX_CHARS = 20_000;
-const UA = 'zer0bot/0.1 (+https://github.com/zer0bot)';
+const UA = 'zer0bot/0.1 (desktop AI assistant; +https://github.com/zer0bot/zer0bot)';
 
 /** True for loopback, private, link-local, CGNAT and unspecified addresses (v4 and v6). */
 export function isPrivateAddress(ip: string): boolean {
@@ -58,30 +58,67 @@ export function robotsAllows(robots: string, path: string): boolean {
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' };
 
-/** Readable text from HTML: drops chrome (scripts, nav, footers, forms), keeps headings and paragraphs. */
-export function htmlToText(html: string): { title: string; text: string } {
-  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? '';
-  const main = /<(main|article)\b[\s\S]*?<\/\1>/i.exec(html)?.[0] ?? html;
-  const text = main
-    .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form|iframe|template)\b[\s\S]*?<\/\1>/gi, ' ')
+/** The block most likely to hold the page's content: the longest <article>/<main>/role=main/content container. */
+function mainBlock(html: string): string {
+  const candidates = [
+    ...html.matchAll(/<(article|main)\b[^>]*>[\s\S]*?<\/\1>/gi),
+    ...html.matchAll(/<(div|section)\b[^>]*(?:role=["']main["']|id=["'](?:content|main|article)["']|class=["'][^"']*\b(?:post-content|entry-content|article-body|markdown-body|mw-parser-output)\b[^"']*["'])[^>]*>[\s\S]*?<\/\1>/gi),
+  ].map((m) => m[0]);
+  const textLen = (h: string) => h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').length;
+  const best = candidates.sort((a, b) => textLen(b) - textLen(a))[0];
+  // Only trust a candidate that holds a decent share of the page's text.
+  return best && textLen(best) > 0.25 * textLen(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')) ? best : html;
+}
+
+const entity = (m: string, e: string) =>
+  e[0] === '#' ? String.fromCodePoint(e[1]?.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (ENTITIES[e.toLowerCase()] ?? m);
+const decodeEntities = (s: string) => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, entity);
+
+/**
+ * Readable Markdown-ish text from HTML: drops chrome (scripts, nav, footers, forms, cookie banners),
+ * keeps headings, paragraphs, lists, code blocks and simple tables.
+ */
+export function htmlToText(html: string): { title: string; text: string; description: string } {
+  const title = decodeEntities(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? '');
+  const description = decodeEntities(
+    /<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]*content=["']([^"']*)["']/i.exec(html)?.[1] ??
+      /<meta[^>]+content=["']([^"']*)["'][^>]*(?:name|property)=["'](?:description|og:description)["']/i.exec(html)?.[1] ??
+      '',
+  ).trim();
+  const codeBlocks: string[] = [];
+  const text = mainBlock(html)
+    .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form|iframe|template|button|dialog)\b[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article)\s*\/?>/gi, '\n')
+    // Keep code verbatim: park it, then restore after the tag stripping below.
+    .replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_, code: string) => {
+      codeBlocks.push(decodeEntities(code.replace(/<[^>]+>/g, '')).replace(/^\n+|\s+$/g, ''));
+      return `\n@@ZCODE${codeBlocks.length - 1}@@\n`;
+    })
+    .replace(/<\/t[dh]>\s*<t[dh][^>]*>/gi, ' | ')
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/blockquote|\/table)\s*\/?>/gi, '\n')
     .replace(/<h([1-6])[^>]*>/gi, (_, n: string) => `\n${'#'.repeat(Number(n))} `)
     .replace(/<li[^>]*>/gi, '\n- ')
+    .replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) =>
-      e[0] === '#' ? String.fromCodePoint(e[1]?.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (ENTITIES[e.toLowerCase()] ?? m),
-    )
+    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, entity)
     .replace(/[ \t\f\v]+/g, ' ')
-    .replace(/\n\s*\n\s*/g, '\n\n')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/@@ZCODE(\d+)@@/g, (_, i: string) => `\`\`\`\n${codeBlocks[Number(i)]}\n\`\`\``)
     .trim();
-  return { title: decode(title), text };
+  return { title, text, description };
 }
-const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+
+const TEXT_TYPES = /^(text\/|application\/(json|xml|xhtml\+xml|rss\+xml|atom\+xml|ld\+json|javascript))/i;
+/** Recently read pages, so an agent re-reading a page in the same turn doesn't refetch it. */
+const cache = new Map<string, { at: number; page: { url: string; title: string; text: string } }>();
+const CACHE_MS = 10 * 60_000;
 
 export async function fetchReadable(raw: string, ctx: ToolContext): Promise<{ url: string; title: string; text: string }> {
   const f = ctx.fetch ?? fetch;
-  let url = await assertPublicUrl(raw);
+  let url = await assertPublicUrl(raw.trim());
+  const hit = cache.get(url.toString());
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.page;
   const robots = await f(`${url.origin}/robots.txt`, { headers: { 'user-agent': UA }, signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(5000)]) })
     .then((r) => (r.ok ? r.text() : ''))
     .catch(() => '');
@@ -89,24 +126,47 @@ export async function fetchReadable(raw: string, ctx: ToolContext): Promise<{ ur
   // Follow redirects by hand so every hop is re-checked against the private-network block.
   let res: Response | null = null;
   for (let hop = 0; hop < 5; hop++) {
-    res = await f(url, { redirect: 'manual', headers: { 'user-agent': UA, accept: 'text/html,text/plain,*/*;q=0.5' }, signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20_000)]) });
+    res = await f(url, {
+      redirect: 'manual',
+      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5', 'accept-language': 'en;q=0.8,*;q=0.5' },
+      signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20_000)]),
+    });
     const loc = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
     if (!loc) break;
     url = await assertPublicUrl(new URL(loc, url).toString());
   }
-  if (!res?.ok) throw new Error(`Couldn't read ${url.hostname}: HTTP ${res?.status}`);
+  if (!res?.ok) throw new Error(`Couldn't read ${url.hostname}: HTTP ${res?.status}${res?.status === 403 || res?.status === 429 ? ' (the site blocks automated readers)' : ''}`);
   const type = res.headers.get('content-type') ?? '';
-  const body = await res.text();
-  const { title, text } = type.includes('html') ? htmlToText(body) : { title: url.pathname, text: body };
-  return { url: url.toString(), title: title || url.hostname, text: text.slice(0, MAX_CHARS) + (text.length > MAX_CHARS ? '\n\n[truncated]' : '') };
+  if (type && !TEXT_TYPES.test(type)) {
+    throw new Error(type.includes('pdf') ? 'That link is a PDF. Download it and attach it to the chat to read it.' : `That link is a ${type.split(';')[0]} file, not a readable page.`);
+  }
+  // Decode with the page's declared charset (many older sites aren't UTF-8).
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 2048));
+  const charset = /charset=["']?([\w-]+)/i.exec(type)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ?? 'utf-8';
+  let body: string;
+  try {
+    body = new TextDecoder(charset).decode(bytes);
+  } catch {
+    body = new TextDecoder('utf-8').decode(bytes);
+  }
+  const isHtml = type.includes('html') || (!type && /<html|<!doctype html/i.test(head));
+  const parsed = isHtml ? htmlToText(body) : { title: url.pathname.split('/').pop() || url.hostname, text: body, description: '' };
+  // JavaScript-heavy pages often have little server-rendered text: fall back to the description.
+  const text = parsed.text.length < 200 && parsed.description ? `${parsed.description}\n\n${parsed.text}`.trim() : parsed.text;
+  if (!text) throw new Error(`${url.hostname} returned no readable text (it may need JavaScript to show content).`);
+  const page = { url: url.toString(), title: parsed.title || url.hostname, text: text.slice(0, MAX_CHARS) + (text.length > MAX_CHARS ? '\n\n[truncated]' : '') };
+  cache.set(page.url, { at: Date.now(), page });
+  if (cache.size > 30) cache.delete(cache.keys().next().value!);
+  return page;
 }
 
 export const readUrl: Tool<{ url: string }> = {
   name: 'read_url',
   title: 'Read a web page',
   risk: 'external',
-  description: 'Fetch a public web page and return its readable text. Respects robots.txt; private-network addresses are blocked.',
-  parameters: { type: 'object', properties: { url: { type: 'string', description: 'Full http(s) URL' } }, required: ['url'] },
+  description: 'Read a public web page (or text/JSON file) and return its main text as Markdown. Use it to open a search result or a URL the user gives.',
+  parameters: { type: 'object', properties: { url: { type: 'string', description: 'Full http(s) URL, e.g. https://example.com/page' } }, required: ['url'] },
   async run({ url }, ctx) {
     try {
       const page = await fetchReadable(String(url), ctx);
@@ -117,7 +177,7 @@ export const readUrl: Tool<{ url: string }> = {
   },
 };
 
-export type SearchConfig = { kind: 'tavily'; apiKey: string } | { kind: 'brave'; apiKey: string } | { kind: 'searxng'; baseUrl: string };
+export type SearchConfig = { kind: 'free'; lang?: string } | { kind: 'tavily'; apiKey: string } | { kind: 'brave'; apiKey: string } | { kind: 'searxng'; baseUrl: string };
 
 interface Hit {
   title: string;
@@ -128,6 +188,7 @@ interface Hit {
 async function search(cfg: SearchConfig, query: string, ctx: ToolContext): Promise<Hit[]> {
   const f = ctx.fetch ?? fetch;
   const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(20_000)]);
+  if (cfg.kind === 'free') return freeSearch(query, cfg.lang ?? 'en', f, signal);
   if (cfg.kind === 'tavily') {
     const res = await f('https://api.tavily.com/search', {
       method: 'POST',
@@ -159,7 +220,10 @@ export function webSearch(cfg: SearchConfig): Tool<{ query: string }> {
     name: 'web_search',
     title: 'Search the web',
     risk: 'external',
-    description: 'Search the web for current information. Returns titles, URLs and snippets; use read_url to read a result in full.',
+    description:
+      cfg.kind === 'free'
+        ? 'Look up facts, people, places and concepts (Wikipedia and DuckDuckGo answers). Returns titles, URLs and snippets; use read_url to read one in full. Not for breaking news.'
+        : 'Search the web for current information. Returns titles, URLs and snippets; use read_url to read a result in full.',
     parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
     async run({ query }, ctx) {
       try {
@@ -174,4 +238,52 @@ export function webSearch(cfg: SearchConfig): Tool<{ query: string }> {
       }
     },
   };
+}
+
+/**
+ * Free search with no key and no account, using official public APIs only:
+ * DuckDuckGo's Instant Answer API (direct answers, abstracts, related topics) and Wikipedia's
+ * search API. Good for facts and explanations; for news or the open web, use SearXNG or a key.
+ */
+async function freeSearch(query: string, lang: string, f: typeof fetch, signal: AbortSignal): Promise<Hit[]> {
+  const wikiHost = `https://${/^[a-z]{2,3}$/.test(lang) ? lang : 'en'}.wikipedia.org`;
+  const [ddg, wiki] = await Promise.all([
+    f(`https://api.duckduckgo.com/?${new URLSearchParams({ q: query, format: 'json', no_html: '1', skip_disambig: '1', t: 'zer0bot' })}`, { headers: { 'user-agent': UA }, signal })
+      .then((r) => (r.ok ? (r.json() as Promise<DdgAnswer>) : null))
+      .catch(() => null),
+    f(`${wikiHost}/w/rest.php/v1/search/page?${new URLSearchParams({ q: query, limit: '5' })}`, { headers: { 'user-agent': UA, 'api-user-agent': UA }, signal })
+      .then((r) => (r.ok ? (r.json() as Promise<{ pages?: { key: string; title: string; excerpt?: string; description?: string }[] }>) : null))
+      .catch(() => null),
+  ]);
+  if (!ddg && !wiki) throw new Error('Free search is unreachable right now (are you offline?).');
+  const hits: Hit[] = [];
+  if (ddg?.Answer) hits.push({ title: `Answer: ${query}`, url: `https://duckduckgo.com/?q=${encodeURIComponent(query)}`, snippet: String(ddg.Answer) });
+  if (ddg?.AbstractText && ddg.AbstractURL) hits.push({ title: ddg.Heading || ddg.AbstractSource || query, url: ddg.AbstractURL, snippet: ddg.AbstractText });
+  if (ddg?.Definition && ddg.DefinitionURL) hits.push({ title: `Definition (${ddg.DefinitionSource ?? 'dictionary'})`, url: ddg.DefinitionURL, snippet: ddg.Definition });
+  for (const p of wiki?.pages ?? []) {
+    const url = `${wikiHost}/wiki/${encodeURIComponent(p.key)}`;
+    if (hits.some((h) => h.url === url)) continue;
+    hits.push({ title: p.title, url, snippet: [p.description, htmlToText(p.excerpt ?? '').text].filter(Boolean).join(' · ') });
+  }
+  for (const t of (ddg?.RelatedTopics ?? []).flatMap((r) => ('Topics' in r ? r.Topics : [r]))) {
+    if (hits.length >= 8) break;
+    if (t.FirstURL && t.Text) hits.push({ title: t.Text.split(' - ')[0]!.slice(0, 80), url: t.FirstURL, snippet: t.Text });
+  }
+  return hits.slice(0, 8);
+}
+
+interface DdgTopic {
+  Text?: string;
+  FirstURL?: string;
+}
+interface DdgAnswer {
+  Heading?: string;
+  Answer?: string | number;
+  AbstractText?: string;
+  AbstractURL?: string;
+  AbstractSource?: string;
+  Definition?: string;
+  DefinitionURL?: string;
+  DefinitionSource?: string;
+  RelatedTopics?: (DdgTopic | { Name: string; Topics: DdgTopic[] })[];
 }

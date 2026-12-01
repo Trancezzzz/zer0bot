@@ -250,7 +250,9 @@ export function Composer(props: {
                 return;
               }
             }
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            // Send key is a setting: Enter (Shift+Enter = new line) or Ctrl/⌘+Enter (Enter = new line).
+            const modSend = document.documentElement.dataset['sendKey'] === 'mod-enter';
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && (modSend ? e.ctrlKey || e.metaKey : !e.shiftKey)) {
               e.preventDefault();
               submit();
             } else if (e.key === 'ArrowUp' && !text) {

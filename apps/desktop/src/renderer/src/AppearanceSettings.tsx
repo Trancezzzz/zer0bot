@@ -170,6 +170,32 @@ export function AppearanceSettings() {
       </section>
 
       <section className="flex flex-col gap-4">
+        <h3 className="text-sm font-semibold">Chat</h3>
+        <Row title="Message width" hint="How wide the conversation column gets on large windows.">
+          <Segmented
+            label="Message width"
+            value={a.chatWidth}
+            onChange={(v) => set({ chatWidth: v })}
+            options={[
+              { value: 'narrow', label: 'Narrow' },
+              { value: 'default', label: 'Default' },
+              { value: 'wide', label: 'Wide' },
+              { value: 'full', label: 'Full' },
+            ]}
+          />
+        </Row>
+        <Row title="Message style" hint="Plain reads like a document, without bubble backgrounds.">
+          <Segmented label="Message style" value={a.messageStyle} onChange={(v) => set({ messageStyle: v })} options={[{ value: 'bubbles', label: 'Bubbles' }, { value: 'plain', label: 'Plain' }]} />
+        </Row>
+        <Row title="Send with" hint={a.sendKey === 'enter' ? 'Shift+Enter adds a new line.' : 'Enter adds a new line.'}>
+          <Segmented label="Send with" value={a.sendKey} onChange={(v) => set({ sendKey: v })} options={[{ value: 'enter', label: 'Enter' }, { value: 'mod-enter', label: 'Ctrl/⌘+Enter' }]} />
+        </Row>
+        <Row title="Message details" hint="Model, tokens, time and cost under each reply.">
+          <Segmented label="Message details" value={a.messageDetails ? 'on' : 'off'} onChange={(v) => set({ messageDetails: v === 'on' })} options={[{ value: 'on', label: 'Show' }, { value: 'off', label: 'Hide' }]} />
+        </Row>
+      </section>
+
+      <section className="flex flex-col gap-4">
         <h3 className="text-sm font-semibold">Accessibility</h3>
         <Row title="Motion" hint="Turn off animations, or keep them even if your system asks to reduce motion.">
           <Segmented

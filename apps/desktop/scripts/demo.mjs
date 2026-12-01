@@ -30,6 +30,12 @@ await win.getByRole('button', { name: 'Get started' }).click();
 await win.getByRole('button', { name: 'Continue' }).click();
 await win.getByRole('radio', { name: 'Dark' }).click();
 await win.getByRole('button', { name: 'Start chatting' }).click();
+// No starter bots ship: create the one the demo uses.
+await win.getByRole('button', { name: 'Create a bot' }).click();
+await win.getByLabel('Name').fill('Coder');
+await win.getByLabel('Instructions (system prompt)').fill('You are Coder, a senior software engineer. Give working code first.');
+await win.getByLabel('Pin to the top of the sidebar').check();
+await win.getByRole('button', { name: 'Create bot' }).click();
 await win.getByRole('button', { name: 'Connect a model' }).click();
 await win.getByLabel('Name', { exact: true }).fill('Demo server');
 await win.getByLabel('Base URL', { exact: true }).fill(mock.url);

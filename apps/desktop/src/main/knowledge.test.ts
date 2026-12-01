@@ -27,7 +27,7 @@ function setup(withEmbeddings = true) {
   const db = openDatabase(':memory:', join(import.meta.dirname, '../../drizzle'));
   const secrets = createSecretStore(db, { isAvailable: () => true, encrypt: (s) => Buffer.from(s), decrypt: (b) => b.toString() });
   const bots = createBotService(db, createProviderService(db, secrets), createAttachmentStore(mkdtempSync(join(tmpdir(), 'zer0bot-att-'))));
-  bots.seed();
+  bots.create({ name: 'Coder', color: '#7C6CF2', systemPrompt: 'You are Coder.' });
   let embedCalls = 0;
   const embedder: Embedder = {
     model: () => (withEmbeddings ? 'builtin/hash' : null),

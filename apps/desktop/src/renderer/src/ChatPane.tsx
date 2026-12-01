@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
 } from 'lucide-react';
-import { promptVariables, suggestionsFor, type BotSummary, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
+import { promptVariables, type BotSummary, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
 import { api, useConversation, useEvent, type LiveReply } from './api';
 import { filesFrom, MessageAttachments, useAttachments } from './Attachments';
 import { CanvasContext, CanvasPanel, createCanvasDoc } from './Canvas';
@@ -314,9 +314,9 @@ export function ChatPane(props: {
         ) : loading ? (
           <ThreadSkeleton />
         ) : messages.length === 0 && !live ? (
-          <EmptyState bot={bot} onPick={(text) => void send({ text })} disabled={!active} />
+          <EmptyState bot={bot} onPick={(text) => void send({ text })} onEdit={props.onEditBot} disabled={!active} />
         ) : (
-          <ol className="mx-auto flex max-w-3xl flex-col gap-4 px-6 py-8" aria-live="polite">
+          <ol className="mx-auto flex max-w-[var(--z-chat-w,48rem)] flex-col gap-4 px-6 py-8" aria-live="polite">
             {messages.map((m, i) => {
               if (m.role === 'tool') return null; // shown inside the tool cards of the reply that asked for it
               const prev = messages[i - 1];
@@ -388,7 +388,7 @@ export function ChatPane(props: {
         )}
       </div>
 
-      <div className="relative mx-auto w-full max-w-3xl px-6 pb-5 pt-2">
+      <div className="relative mx-auto w-full max-w-[var(--z-chat-w,48rem)] px-6 pb-5 pt-2">
         {error && (
           <p role="alert" className="z-pop-in mb-2 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
             <TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
@@ -494,16 +494,16 @@ function HeaderButton({ label, onClick, children, pressed }: { label: string; on
   );
 }
 
-function EmptyState({ bot, onPick, disabled }: { bot: BotSummary; onPick: (s: string) => void; disabled: boolean }) {
+function EmptyState({ bot, onPick, onEdit, disabled }: { bot: BotSummary; onPick: (s: string) => void; onEdit: () => void; disabled: boolean }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-7 px-6 py-10">
       <div className={bot.avatar === null ? undefined : 'z-breathe'}>{bot.avatar === null ? <Ring size={72} variant="draw" /> : <BotAvatar bot={bot} size={72} />}</div>
       <div className="z-fade-up flex flex-col items-center gap-2 text-center">
         <h1 className="text-[1.75rem] font-semibold tracking-tight">{t('empty.title')}</h1>
-        <p className="max-w-md text-sm text-muted">{t(bot.builtin ? 'empty.readyBuiltin' : 'empty.readyCustom', { bot: bot.name })}</p>
+        <p className="max-w-md text-sm text-muted">{t(bot.starters.length ? 'empty.withStarters' : 'empty.noStarters', { bot: bot.name })}</p>
       </div>
       <ul className="grid w-full max-w-xl grid-cols-1 gap-2.5 sm:grid-cols-2" aria-label={t('empty.suggestions')}>
-        {suggestionsFor(bot).map((s, i) => (
+        {bot.starters.map((s, i) => (
           <li key={s} className="z-fade-up" style={{ animationDelay: `${80 + i * 50}ms` }}>
             <button
               type="button"
@@ -516,6 +516,11 @@ function EmptyState({ bot, onPick, disabled }: { bot: BotSummary; onPick: (s: st
           </li>
         ))}
       </ul>
+      {!bot.starters.length && (
+        <button type="button" onClick={onEdit} className="text-xs text-muted underline-offset-4 hover:text-fg hover:underline">
+          {t('empty.addStarters')}
+        </button>
+      )}
     </div>
   );
 }
@@ -779,9 +784,9 @@ function AssistantMessage(props: {
                 <PanelRight size={13} />
               </ActionButton>
             )}
-            {message.modelId && <span className="ml-1">{message.modelId}</span>}
+            {message.modelId && <span className="z-msg-details ml-1">{message.modelId}</span>}
             {u && (
-              <span title={`${u.inputTokens} tokens in · ${u.outputTokens} tokens out`} className="tabular-nums">
+              <span title={`${u.inputTokens} tokens in · ${u.outputTokens} tokens out`} className="z-msg-details tabular-nums">
                 · {u.inputTokens + u.outputTokens} tok
                 {u.latencyMs != null && ` · ${(u.latencyMs / 1000).toFixed(1)}s`}
                 {u.costUsd != null && ` · $${u.costUsd.toFixed(4)}`}
@@ -797,7 +802,7 @@ function AssistantMessage(props: {
 /** Placeholder thread while a conversation's messages load. */
 function ThreadSkeleton() {
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-8" role="status" aria-label="Loading messages" aria-busy="true">
+    <div className="mx-auto flex max-w-[var(--z-chat-w,48rem)] flex-col gap-5 px-6 py-8" role="status" aria-label="Loading messages" aria-busy="true">
       <Skeleton className="h-10 w-1/2 self-end rounded-3xl" />
       <div className="flex w-3/4 flex-col gap-2 rounded-3xl bg-surface-2/40 p-4">
         <Skeleton className="h-3 w-full" />

@@ -52,9 +52,27 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await shot('03-theme');
     await win.getByRole('button', { name: 'Start chatting' }).click();
 
-    // 2. Bot sidebar, no model yet
+    // 2. No starter bots: make the first one in the editor (instructions, a starter, response settings).
+    await expect(win.getByRole('heading', { name: 'Make your first bot' })).toBeVisible();
+    await shot('04a-first-bot');
+    await win.getByRole('button', { name: 'Create a bot' }).click();
+    await win.getByLabel('Name').fill('Coder');
+    await win.getByLabel('Instructions (system prompt)').fill('You are Coder, a senior software engineer. Give working code first.');
+    await win.getByRole('button', { name: 'Add a starter' }).click();
+    await win.getByLabel('Starter 1', { exact: true }).fill('Review this code for bugs');
+    await win.getByText('Model default').first().click(); // turn on a custom temperature
+    await win.getByLabel('Pin to the top of the sidebar').check();
+    await shot('04b-bot-editor');
+    await win.getByRole('button', { name: 'Create bot' }).click();
     const sidebar = win.getByRole('navigation', { name: 'Bots' });
     await expect(sidebar.getByRole('button', { name: 'Coder' })).toBeVisible();
+    // More bots for later steps (plain list rows, not pinned).
+    await win.evaluate(async () => {
+      const invoke = (window as unknown as { zer0bot: { invoke: (c: string, i: unknown) => Promise<unknown> } }).zer0bot.invoke;
+      await invoke('bots:create', { name: 'Tutor', avatar: 'graduation-cap', color: '#3B82F6', systemPrompt: 'You are Tutor.' });
+      await invoke('bots:create', { name: 'Analyst', avatar: 'chart-column', color: '#F97316', systemPrompt: 'You are Analyst.' });
+    });
+    await expect(sidebar.getByRole('button', { name: /Analyst/ })).toBeVisible();
     await expect(win.getByRole('button', { name: 'Connect a model' })).toBeVisible();
     await shot('04-sidebar-no-model');
 
@@ -72,6 +90,8 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await sidebar.getByRole('button', { name: 'Coder' }).click();
     const composer = win.getByPlaceholder('Message Coder');
     await expect(composer).toBeVisible();
+    // The bot's own conversation starter shows on the empty chat.
+    await expect(win.getByRole('button', { name: 'Review this code for bugs' })).toBeVisible();
     await composer.fill('Write a palindrome checker in TypeScript, with a few test cases.');
     await composer.press('Enter');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeVisible();
@@ -153,7 +173,8 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await shot('13-quick-ask', quick);
     await quick.getByRole('button', { name: /Open in full window/ }).click();
     await expect(win.getByText('Hello from Quick Ask')).toBeVisible();
-    await expect(win.getByRole('button', { name: 'Edit bot' }).or(win.getByTitle('Edit bot'))).toContainText('zer0bot');
+    // Quick Ask answers as the bot you last used in the main window.
+    await expect(win.getByRole('button', { name: 'Edit bot' }).or(win.getByTitle('Edit bot'))).toContainText('Analyst');
     await shot('14-quick-to-main');
 
     // 10. Compare: two models answer side by side; continue with one of them.

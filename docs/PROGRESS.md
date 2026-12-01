@@ -217,6 +217,28 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
 - i18n: typed message catalog (`renderer/src/i18n.ts`, English) with `{placeholders}`, `lang` set
   from the OS locale; the empty state, composer, voice, lock screen and update banner use it.
 
+## After Phase 9: bots, customisation, tools (2026-12-01)
+
+- Starter bots removed. New installs start with "Make your first bot" (create or import); older
+  installs drop starters that were never used and keep used ones as ordinary bots.
+- Bots: your own conversation starters (shown on empty chats), temperature and max reply length;
+  new bots start from the default zer0bot persona prompt; the last bot can be deleted.
+- Settings → Appearance → Chat: message width, bubbles or plain style, Enter or Ctrl/⌘+Enter to
+  send, show or hide model/token/cost details.
+- Onboarding cloud step: provider grid (popular first, "show more"), one focused connect panel with
+  numbered steps, connected count, "Skip for now".
+- Tool calling: the built-in engine now uses grammar-constrained native function calling (small
+  local models can no longer recite the tool list instead of calling a tool); the text fallback
+  for other models uses compact signatures, tolerates fenced/unclosed calls, and echoed tool lists
+  are hidden in the chat.
+- Free tools with no keys (official APIs only): web search via Wikipedia + DuckDuckGo instant
+  answers (the new default), `date_time` (offline), `weather` (Open-Meteo), `currency_convert`
+  (ECB rates via Frankfurter). SearXNG documented as the free full-web option.
+- `read_url`: main-content detection, code blocks and tables kept, correct charsets, description
+  fallback for JavaScript-heavy pages, clear messages for PDFs/binaries, 10-minute cache.
+- Not yet verified: the shell broke mid-change (Git Bash missing), so typecheck, unit and e2e runs
+  for this batch are pending.
+
 ### Still to do
 
 - Move the remaining renderer strings and the main-process strings (menus, dialogs,

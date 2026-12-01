@@ -3,7 +3,6 @@ import {
   costUsd,
   LEGACY_AVATARS,
   parseModelRef,
-  STARTER_BOTS,
   toModelRef,
   type BotInput,
   type BotSummary,
@@ -47,12 +46,36 @@ export function createBotService(db: Db, providers: ProviderService, attachments
   const getSetting = <T>(key: string): T | null =>
     (db.select().from(settings).where(eq(settings.key, key)).get()?.value as T | undefined) ?? null;
 
-  function seed() {
+  /**
+   * Startup housekeeping. Earlier versions seeded six starter bots; they are gone now. Starters you
+   * never chatted with are removed; ones with chats become ordinary bots so nothing is lost.
+   */
+  function tidy() {
     for (const [glyph, icon] of Object.entries(LEGACY_AVATARS)) {
       db.update(personas).set({ avatar: icon }).where(eq(personas.avatar, glyph)).run();
     }
-    if (db.select({ id: personas.id }).from(personas).limit(1).get()) return;
-    STARTER_BOTS.forEach((b, sort) => db.insert(personas).values({ ...b, sort }).run());
+    for (const p of db.select({ id: personas.id }).from(personas).where(eq(personas.builtin, true)).all()) {
+      const used = db.select({ id: messages.id }).from(messages).innerJoin(conversations, eq(messages.conversationId, conversations.id)).where(eq(conversations.personaId, p.id)).limit(1).get();
+      if (used) db.update(personas).set({ builtin: false }).where(eq(personas.id, p.id)).run();
+      else service.delete(p.id);
+    }
+  }
+
+  type BotParams = { starters?: string[]; temperature?: number | null; maxTokens?: number | null };
+  const paramsOf = (p: { params: Record<string, unknown> | null }) => (p.params ?? {}) as BotParams;
+  /** Bot-level sampling settings for a request (only the ones the user set). */
+  const sampling = (p: { params: Record<string, unknown> | null } | undefined) => {
+    const { temperature, maxTokens } = p ? paramsOf(p) : {};
+    return { ...(typeof temperature === 'number' && { temperature }), ...(typeof maxTokens === 'number' && { maxTokens }) };
+  };
+  /** Splits BotInput into columns and the params JSON (merged with what's stored). */
+  function toRow<T extends Partial<BotInput>>(input: T, stored: Record<string, unknown> | null = null): Omit<T, 'starters' | 'temperature' | 'maxTokens'> & { params: Record<string, unknown> } {
+    const { starters, temperature, maxTokens, ...cols } = input;
+    const params: BotParams = { ...(stored as BotParams | null) };
+    if (starters !== undefined) params.starters = starters;
+    if (temperature !== undefined) params.temperature = temperature;
+    if (maxTokens !== undefined) params.maxTokens = maxTokens;
+    return { ...cols, params: params as Record<string, unknown> };
   }
 
   /** Walks parent links from `leafId` to the root. */
@@ -204,7 +227,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
   }
 
   const service = {
-    seed,
+    tidy,
     isStreaming: (conversationId: string) => streaming.has(conversationId),
 
     list(): BotSummary[] {
@@ -224,8 +247,10 @@ export function createBotService(db: Db, providers: ProviderService, attachments
             systemPrompt: p.systemPrompt,
             defaultModel: p.defaultModel,
             pinned: p.pinned,
-            builtin: p.builtin,
             enabledTools: p.enabledTools ?? null,
+            starters: paramsOf(p).starters ?? [],
+            temperature: paramsOf(p).temperature ?? null,
+            maxTokens: paramsOf(p).maxTokens ?? null,
             conversationId: conv?.id ?? null,
             lastMessage: last ? preview(last.content as StoredPart[]) || null : null,
             lastAt: (last?.createdAt ?? conv?.updatedAt)?.getTime() ?? null,
@@ -236,11 +261,12 @@ export function createBotService(db: Db, providers: ProviderService, attachments
 
     create(input: BotInput): { id: string } {
       const sort = db.select({ s: personas.sort }).from(personas).orderBy(desc(personas.sort)).get()?.s ?? 0;
-      return db.insert(personas).values({ ...input, sort: sort + 1 }).returning({ id: personas.id }).get();
+      return db.insert(personas).values({ ...toRow(input), sort: sort + 1 }).returning({ id: personas.id }).get();
     },
 
     update({ id, ...patch }: Partial<BotInput> & { id: string }) {
-      db.update(personas).set({ ...patch, updatedAt: new Date() }).where(eq(personas.id, id)).run();
+      const stored = db.select({ params: personas.params }).from(personas).where(eq(personas.id, id)).get()?.params ?? null;
+      db.update(personas).set({ ...toRow(patch, stored), updatedAt: new Date() }).where(eq(personas.id, id)).run();
     },
 
     delete(id: string) {
@@ -447,6 +473,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
           system: [bot?.systemPrompt, input.systemExtra].filter(Boolean).join('\n\n') || undefined,
           messages: history,
           reasoning: input.reasoning,
+          ...sampling(bot),
           ...(input.toolDefs?.length && { tools: input.toolDefs }),
         },
         run: makeRun(conv.id, assistant.id, providerId, modelId, input.citations),
@@ -478,7 +505,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
           assistantMessageId: assistant.id,
           model: t.ref,
           providerId: t.providerId,
-          request: { model: t.modelId, system: bot?.systemPrompt || undefined, messages: history, reasoning: input.reasoning },
+          request: { model: t.modelId, system: bot?.systemPrompt || undefined, messages: history, reasoning: input.reasoning, ...sampling(bot) },
           run: makeRun(conv.id, assistant.id, t.providerId, t.modelId),
         };
       });
@@ -520,7 +547,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       conversationId: string,
       parentAssistantId: string,
       results: Extract<ContentPart, { type: 'tool_result' }>[],
-      base: { providerId: string; modelId: string; system?: string; tools?: ToolDef[]; reasoning?: boolean },
+      base: { providerId: string; modelId: string; system?: string; tools?: ToolDef[]; reasoning?: boolean; temperature?: number; maxTokens?: number },
       citations: { url: string; title?: string }[] = [],
     ) {
       const conv = db.select().from(conversations).where(eq(conversations.id, conversationId)).get();
@@ -541,6 +568,8 @@ export function createBotService(db: Db, providers: ProviderService, attachments
           system: base.system,
           messages: toUnified(branch(toolMsg.id)),
           reasoning: base.reasoning,
+          ...(base.temperature !== undefined && { temperature: base.temperature }),
+          ...(base.maxTokens !== undefined && { maxTokens: base.maxTokens }),
           ...(base.tools?.length && { tools: base.tools }),
         },
         run: makeRun(conversationId, assistant.id, base.providerId, base.modelId),

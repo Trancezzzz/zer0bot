@@ -7,8 +7,8 @@ import { cleanError } from './ChatPane';
 import { Markdown } from './Markdown';
 import { Ring } from './Ring';
 
-/** The zer0bot persona (ring avatar) answers Quick Ask; falls back to the first bot. */
-const quickBot = (bots: BotSummary[]) => bots.find((b) => b.builtin && b.avatar === null) ?? bots[0];
+/** Quick Ask uses the bot you last chatted with in the main window, else a pinned bot, else the first. */
+const quickBot = (bots: BotSummary[]) => bots.find((b) => b.id === localStorage.getItem('zer0bot.lastBot')) ?? bots.find((b) => b.pinned) ?? bots[0];
 
 /** Spotlight-style floating prompt opened by the global hotkey, tray, clipboard or screenshot. */
 export function QuickAsk() {
@@ -142,7 +142,7 @@ export function QuickAsk() {
                 void send();
               }
             }}
-            placeholder={hasModel ? (conversationId ? 'Ask a follow-up…' : 'Ask zer0bot anything…') : 'Connect a model in zer0bot first'}
+            placeholder={!bot ? 'Create a bot in zer0bot first' : hasModel ? (conversationId ? 'Ask a follow-up…' : 'Ask zer0bot anything…') : 'Connect a model in zer0bot first'}
             className="no-drag max-h-40 flex-1 resize-none bg-transparent text-[1.0625rem] leading-snug outline-none placeholder:text-muted"
           />
           {busy ? (

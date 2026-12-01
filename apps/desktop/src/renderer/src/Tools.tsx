@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  BookMarked, Calculator, ChevronRight, Code2, FileText, FolderOpen, FolderPlus, Globe, Link2, Loader2, ShieldAlert, ShieldCheck, Trash2, Wrench, type LucideIcon,
+  BookMarked, Calculator, CalendarClock, ChevronRight, CloudSun, Code2, Coins, FileText, FolderOpen, FolderPlus, Globe, Link2, Loader2, ShieldAlert, ShieldCheck, Trash2, Wrench, type LucideIcon,
 } from 'lucide-react';
 import type { IpcEvents, StoredPart, ToolsConfig } from '@zer0bot/core';
 import { api, useEvent } from './api';
@@ -11,7 +11,17 @@ import { McpSettings } from './McpSettings';
 type Approval = IpcEvents['tool:approval'];
 type ToolResultPart = Extract<StoredPart, { type: 'tool_result' }>;
 
-const ICONS: Record<string, LucideIcon> = { knowledge_search: BookMarked, calculator: Calculator, web_search: Globe, read_url: Link2, code_runner: Code2, local_files: FolderOpen };
+const ICONS: Record<string, LucideIcon> = {
+  knowledge_search: BookMarked,
+  calculator: Calculator,
+  date_time: CalendarClock,
+  web_search: Globe,
+  read_url: Link2,
+  weather: CloudSun,
+  currency_convert: Coins,
+  code_runner: Code2,
+  local_files: FolderOpen,
+};
 /** Icon for a tool (MCP and unknown tools get a wrench). */
 function ToolIcon({ name, size }: { name: string; size: number }) {
   const Known = ICONS[name];
@@ -19,7 +29,19 @@ function ToolIcon({ name, size }: { name: string; size: number }) {
 }
 
 /** Hides text-based <tool_call> blocks (models without native tool calling). */
-export const stripToolBlocks = (text: string) => text.replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, '').trim();
+/** Our own tool names; only these count as an echoed tool catalog, so normal lists are never touched. */
+const TOOL = '(?:calculator|date_time|read_url|web_search|weather|currency_convert|code_runner|local_files|knowledge_search|remember|mcp_[a-z0-9_]+)';
+const ECHOED_SIGNATURE = new RegExp(`^\\s*-\\s*${TOOL}\\([^)\\n]*\\):.*$`, 'gim');
+const ECHOED_LEGACY = new RegExp(`^\\s*-?\\s*${TOOL}:.*\\n\\s*parameters \\(JSON Schema\\):.*$`, 'gim');
+
+/** Hides tool-call markup, and tool-catalog lines a small model may echo back from its instructions. */
+export const stripToolBlocks = (text: string) =>
+  text
+    .replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, '')
+    .replace(ECHOED_SIGNATURE, '')
+    .replace(ECHOED_LEGACY, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 
 const pretty = (json: string) => {
   try {
@@ -154,7 +176,7 @@ export function ApprovalCard({ a }: { a: Approval }) {
 /** Settings → Tools: web search provider, shared folders, trusted tools, agent step limit. */
 export function ToolsSettings() {
   const [cfg, setCfg] = useState<ToolsConfig | null>(null);
-  const [kind, setKind] = useState<'tavily' | 'brave' | 'searxng' | ''>('');
+  const [kind, setKind] = useState<'free' | 'tavily' | 'brave' | 'searxng' | ''>('');
   const [key, setKey] = useState('');
   const [url, setUrl] = useState('');
   const [saved, setSaved] = useState(false);
@@ -179,14 +201,15 @@ export function ToolsSettings() {
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Web search</h3>
-        <p className="text-xs text-muted">Powers the Search toggle and the web_search tool. Use your own key, or a SearXNG instance you run.</p>
+        <p className="text-xs text-muted">Powers the Search toggle and the web_search tool. Each search asks before it runs unless you trust the tool.</p>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Search provider">
           {(
             [
               ['', 'Off'],
-              ['tavily', 'Tavily'],
+              ['free', 'Free (no key)'],
+              ['searxng', 'SearXNG (free, self-hosted)'],
               ['brave', 'Brave Search'],
-              ['searxng', 'SearXNG (self-hosted)'],
+              ['tavily', 'Tavily'],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -201,13 +224,21 @@ export function ToolsSettings() {
             </button>
           ))}
         </div>
+        {kind === 'free' && (
+          <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">
+            Wikipedia and DuckDuckGo instant answers through their official public APIs: no account, no cost. Best for facts and explanations. For news and the whole web, run SearXNG or add a key.
+          </p>
+        )}
+        {(kind === 'tavily' || kind === 'brave') && (
+          <p className="text-xs text-muted">{kind === 'brave' ? 'Brave’s free plan covers 2,000 searches a month.' : 'Tavily’s free plan covers 1,000 searches a month.'}</p>
+        )}
         {(kind === 'tavily' || kind === 'brave') && (
           <Field label={`${kind === 'tavily' ? 'Tavily' : 'Brave'} API key`} htmlFor="search-key" hint={cfg.search?.masked ? `Saved: ${cfg.search.masked}` : undefined}>
             <input id="search-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={cfg.search?.masked ? 'Replace key…' : 'Paste API key'} className={inputClass} />
           </Field>
         )}
         {kind === 'searxng' && (
-          <Field label="SearXNG URL" htmlFor="searx-url" hint="Enable the JSON output format in its settings.yml.">
+          <Field label="SearXNG URL" htmlFor="searx-url" hint="Free, private meta-search you run yourself: docker run -p 8888:8080 searxng/searxng, then add json to search.formats in its settings.yml.">
             <input id="searx-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://127.0.0.1:8888" className={inputClass} />
           </Field>
         )}

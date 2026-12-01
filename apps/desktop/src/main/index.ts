@@ -140,7 +140,7 @@ void app.whenReady().then(() => {
   const providers = createProviderService(db, secrets, [engine.provider]);
   engineRef = engine;
   const bots = createBotService(db, providers, attachments);
-  bots.seed();
+  bots.tidy();
   const canvas = createCanvasService(db);
   const memory = createMemory(db);
   const memoryOn = (perChat: boolean | undefined) => getSetting('memoryEnabled') === true && perChat !== false;
@@ -338,7 +338,7 @@ void app.whenReady().then(() => {
     'tools:setSearch': ({ kind, apiKey, baseUrl }) => {
       if (apiKey) secrets.set('search', apiKey);
       saveToolSettings({ search: kind ? { kind, ...(kind === 'searxng' && { baseUrl }) } : null });
-      if (!kind) secrets.delete('search');
+      if (!kind || kind === 'free') secrets.delete('search');
     },
     'tools:addFolder': async (_input, e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
@@ -474,8 +474,16 @@ void app.whenReady().then(() => {
     'prompts:update': (p) => promptLib.update(p),
     'prompts:delete': ({ id }) => promptLib.delete(id),
     'bots:list': () => bots.list(),
-    'bots:create': (input) => bots.create(input),
-    'bots:update': (input) => bots.update(input),
+    // Every window (sidebar, Quick Ask, tray) refreshes when bots change.
+    'bots:create': (input) => {
+      const r = bots.create(input);
+      changed();
+      return r;
+    },
+    'bots:update': (input) => {
+      bots.update(input);
+      changed();
+    },
     'bots:delete': ({ id }) => {
       knowledge.removeBot(id);
       bots.delete(id);
@@ -485,7 +493,7 @@ void app.whenReady().then(() => {
     'bots:export': async ({ id }, e) => {
       const b = bots.list().find((x) => x.id === id);
       if (!b) throw new Error('Bot not found');
-      const file = { zer0bot: 'bot', version: 1, name: b.name, avatar: b.avatar, color: b.color, systemPrompt: b.systemPrompt, defaultModel: b.defaultModel };
+      const file = { zer0bot: 'bot', version: 1, name: b.name, avatar: b.avatar, color: b.color, systemPrompt: b.systemPrompt, defaultModel: b.defaultModel, starters: b.starters, temperature: b.temperature, maxTokens: b.maxTokens };
       const win = BrowserWindow.fromWebContents(e.sender);
       const opts = { defaultPath: `${b.name.replace(/[^\w\- ]+/g, '').trim() || 'bot'}.zer0bot-bot.json`, filters: [{ name: 'zer0bot bot', extensions: ['json'] }] };
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);

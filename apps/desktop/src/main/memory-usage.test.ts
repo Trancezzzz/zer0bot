@@ -44,7 +44,7 @@ describe('usage summary', () => {
     const d = db();
     const secrets = createSecretStore(d, { isAvailable: () => true, encrypt: (s) => Buffer.from(s), decrypt: (b) => b.toString() });
     const bots = createBotService(d, createProviderService(d, secrets), createAttachmentStore(mkdtempSync(join(tmpdir(), 'zer0bot-att-'))));
-    bots.seed();
+    bots.create({ name: 'Coder', color: '#7C6CF2', systemPrompt: 'You are Coder.' });
     const { conversationId } = bots.open(bots.list()[0]!.id);
     const row = (providerId: string, modelId: string, costUsd: number | null, at = new Date()) =>
       d.insert(usage).values({ conversationId, providerId, modelId, inputTokens: 100, outputTokens: 50, costUsd, createdAt: at }).run();

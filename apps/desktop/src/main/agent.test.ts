@@ -36,7 +36,7 @@ function setup(firstTool = 'calculator', args = '{"expression":"6*7"}') {
   };
   const providers = createProviderService(db, secrets, [fake]);
   const bots = createBotService(db, providers, createAttachmentStore(mkdtempSync(join(tmpdir(), 'zer0bot-att-'))));
-  bots.seed();
+  bots.create({ name: 'Coder', color: '#7C6CF2', systemPrompt: 'You are Coder.' });
   let settings: ToolSettings = { ...DEFAULT_TOOL_SETTINGS };
   const host = createToolHost({ settings: () => settings, searchKey: () => null });
   const sent: { channel: string; payload: unknown }[] = [];

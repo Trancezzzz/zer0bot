@@ -14,6 +14,10 @@ export function applyAppearance(a: Appearance) {
   // Text size: the chat text is 15/16 of the root size, so the setting reads as "message size".
   root.style.fontSize = `${a.fontSize + 1}px`;
   root.style.setProperty('--z-sidebar-w', `${a.sidebarWidth}px`);
+  root.style.setProperty('--z-chat-w', { narrow: '40rem', default: '48rem', wide: '64rem', full: '100%' }[a.chatWidth]);
+  root.dataset['messages'] = a.messageStyle;
+  root.dataset['sendKey'] = a.sendKey;
+  root.dataset['details'] = a.messageDetails ? 'on' : 'off';
 
   if (a.accent) {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches;

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SavedPrompt } from '@zer0bot/core';
 import { api, useBots, useEvent, useModels } from './api';
 import { ChatPane } from './ChatPane';
-import { Skeleton } from './Ring';
+import { Ring, Skeleton } from './Ring';
 import type { SettingsTab } from './SettingsDialog';
 
 // Dialogs load on first use, keeping the startup bundle small.
@@ -13,7 +13,7 @@ const SettingsDialog = lazy(() => import('./SettingsDialog').then((m) => ({ defa
 const ShortcutsDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m.ShortcutsDialog })));
 const AboutDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m.AboutDialog })));
 import { Sidebar } from './Sidebar';
-import { RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw, Upload } from 'lucide-react';
 import { t } from './i18n';
 
 const LAST_BOT = 'zer0bot.lastBot';
@@ -25,7 +25,7 @@ interface Selection {
 }
 
 export function App() {
-  const [bots, reloadBots] = useBots();
+  const [bots, reloadBots, botsLoaded] = useBots();
   const [models, reloadModels, modelsLoaded] = useModels();
   const [sel, setSel] = useState<Selection>(() => ({ botId: localStorage.getItem(LAST_BOT), conversationId: null }));
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -90,14 +90,15 @@ export function App() {
     reloadBots();
   });
 
-  if (!bot) return <ShellSkeleton />;
+  if (!bot && !botsLoaded) return <ShellSkeleton />;
 
   const editingBot = editing && editing !== 'new' ? (bots.find((b) => b.id === editing) ?? null) : null;
-  const conversationId = sel.botId === bot.id ? sel.conversationId : null;
+  const conversationId = bot && sel.botId === bot.id ? sel.conversationId : null;
 
   return (
     <div className="flex h-full">
-      {sidebarOpen && (
+      {!bot && <FirstBot onCreate={() => setEditing('new')} onImported={(id) => { reloadBots(); selectBot(id); }} />}
+      {bot && sidebarOpen && (
         <Sidebar
           bots={bots}
           selectedId={bot.id}
@@ -107,6 +108,7 @@ export function App() {
           searchSignal={searchSignal}
         />
       )}
+      {bot && (
       <ChatPane
         key={bot.id}
         bot={bot}
@@ -128,6 +130,7 @@ export function App() {
         onNewChat={() => void newChat()}
         onOpenSettings={() => setSettingsOpen('providers')}
       />
+      )}
       <UpdateBanner />
       <Suspense fallback={null}>
       {help === 'shortcuts' && <ShortcutsDialog onClose={() => setHelp(null)} />}
@@ -136,7 +139,6 @@ export function App() {
         <BotEditor
           bot={editingBot}
           models={models}
-          canDelete={bots.length > 1}
           onClose={() => setEditing(null)}
           onSaved={(id) => {
             setEditing(null);
@@ -232,5 +234,37 @@ function UpdateBanner() {
         {t('update.later')}
       </button>
     </div>
+  );
+}
+
+/** No bots yet (fresh install, or the last one was deleted). */
+function FirstBot({ onCreate, onImported }: { onCreate: () => void; onImported: (id: string) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <main className="drag flex flex-1 flex-col items-center justify-center gap-6 bg-surface px-6 text-center">
+      <Ring size={80} variant="draw" />
+      <div className="z-fade-up flex max-w-md flex-col gap-2">
+        <h1 className="text-[1.75rem] font-semibold tracking-tight">{t('firstBot.title')}</h1>
+        <p className="text-sm text-muted">{t('firstBot.body')}</p>
+      </div>
+      <div className="no-drag flex flex-wrap items-center justify-center gap-2">
+        <button type="button" onClick={onCreate} className="z-press flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent">
+          <Plus size={16} aria-hidden="true" /> {t('firstBot.create')}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void api.invoke('bots:import').then(
+              (r) => r && onImported(r.id),
+              (err: unknown) => setError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err)),
+            )
+          }
+          className="flex items-center gap-2 rounded-full px-4 py-2.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+        >
+          <Upload size={15} aria-hidden="true" /> {t('firstBot.import')}
+        </button>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+    </main>
   );
 }

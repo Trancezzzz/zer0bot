@@ -74,7 +74,7 @@ export const ipcContract = {
 
   'tools:config': { input: z.void(), output: out<ToolsConfig>() },
   'tools:setSearch': {
-    input: z.object({ kind: z.enum(['tavily', 'brave', 'searxng']).nullable(), apiKey: z.string().max(512).optional(), baseUrl: z.url().max(2048).optional() }),
+    input: z.object({ kind: z.enum(['free', 'tavily', 'brave', 'searxng']).nullable(), apiKey: z.string().max(512).optional(), baseUrl: z.url().max(2048).optional() }),
     output: z.void(),
   },
   'tools:addFolder': { input: z.void(), output: z.object({ added: z.string().nullable() }) },
@@ -311,7 +311,7 @@ export type IpcEvent = keyof IpcEvents;
 export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed', 'update:ready'];
 
 export interface ToolsConfig {
-  search: { kind: 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;
+  search: { kind: 'free' | 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;
   grantedFolders: string[];
   trustedTools: string[];
   stepLimit: number;

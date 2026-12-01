@@ -42,6 +42,10 @@ test('download a model in-app and chat with it locally', async () => {
     // The tiny model may not be in the top picks; use Settings → Local models for a precise choice.
     await win.getByRole('button', { name: 'Continue' }).click();
     await win.getByRole('button', { name: 'Start chatting' }).click();
+    // No starter bots ship: make one first.
+    await win.getByRole('button', { name: 'Create a bot' }).click();
+    await win.getByLabel('Name').fill('zer0bot');
+    await win.getByRole('button', { name: 'Create bot' }).click();
     await win.getByRole('button', { name: 'Connect a model' }).click();
     await win.getByRole('tab', { name: 'Local models' }).click();
     const card = win.locator('article', { hasText: 'Qwen 2.5 0.5B Instruct' });

@@ -1,7 +1,5 @@
 import type { ContentPart } from './chat';
-import type { BotInput } from './schemas';
 export type { AttachmentInput, BotInput, PromptInput } from './schemas';
-import { DEFAULT_SYSTEM_PROMPT } from './brand';
 
 /** "providerId/modelId". Model ids may contain "/", so split on the first one only. */
 export type ModelRef = string;
@@ -20,8 +18,13 @@ export interface BotSummary {
   systemPrompt: string;
   defaultModel: ModelRef | null;
   pinned: boolean;
-  builtin: boolean;
   enabledTools: string[] | null;
+  /** Conversation starters shown on an empty chat (the bot's own; none by default). */
+  starters: string[];
+  /** Sampling temperature; null = the model's default. */
+  temperature: number | null;
+  /** Max reply length in tokens; null = the model's default. */
+  maxTokens: number | null;
   /** Most recent conversation with this bot. */
   conversationId: string | null;
   lastMessage: string | null;
@@ -58,16 +61,6 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   notifications: true,
 };
 
-/** Suggestion chips per starter bot; custom bots get the general set. */
-export const BOT_SUGGESTIONS: Record<string, string[]> = {
-  zer0bot: ['Explain a concept like I’m new to it', 'Help me decide between two options', 'Draft a short, friendly email', 'Plan a weekend side project'],
-  Coder: ['Review this code for bugs', 'Write a regex that matches ISO dates', 'Explain async/await with an example', 'Set up a TypeScript project from scratch'],
-  Writer: ['Tighten this paragraph', 'Write three subject lines for a launch email', 'Turn these notes into a blog intro', 'Make this sound friendlier'],
-  Tutor: ['Teach me how compound interest works', 'Quiz me on French verbs', 'Explain photosynthesis simply', 'Help me understand Big-O notation'],
-  Analyst: ['Compare three laptop options in a table', 'Estimate the market size for a coffee app', 'Find the flaws in this argument', 'Build a simple monthly budget'],
-  Translator: ['Translate this to Spanish', 'What does “saudade” mean?', 'Make this English sound natural', 'Translate and explain the idioms'],
-};
-export const suggestionsFor = (bot: { name: string; builtin: boolean }) => (bot.builtin && BOT_SUGGESTIONS[bot.name]) || BOT_SUGGESTIONS['zer0bot']!;
 
 export interface StoredMessage {
   id: string;
@@ -105,31 +98,6 @@ export interface ModelGroup {
 export const LEGACY_AVATARS: Record<string, string> = { '⌘': 'code', '✎': 'pen-line', '?': 'graduation-cap', '∑': 'chart-column', '文': 'languages' };
 
 export const BOT_COLORS = ['#00E5FF', '#7C6CF2', '#A855F7', '#F97316', '#22C55E', '#3B82F6', '#EC4899', '#EAB308'];
-
-/** Seeded on first launch (spec §8.6 starters). */
-export const STARTER_BOTS: (BotInput & { builtin: true })[] = [
-  { name: 'zer0bot', avatar: null, color: '#00E5FF', systemPrompt: DEFAULT_SYSTEM_PROMPT, pinned: true, builtin: true },
-  {
-    name: 'Coder', avatar: 'code', color: '#7C6CF2', pinned: true, builtin: true,
-    systemPrompt: 'You are Coder, a senior software engineer. Give working code first, then a short explanation. Prefer the simplest correct solution, point out bugs and edge cases, and say when you are unsure.',
-  },
-  {
-    name: 'Writer', avatar: 'pen-line', color: '#A855F7', pinned: true, builtin: true,
-    systemPrompt: 'You are Writer, a sharp editor and copywriter. Write clearly and concretely, match the requested tone, cut filler, and offer one alternative when it helps.',
-  },
-  {
-    name: 'Tutor', avatar: 'graduation-cap', color: '#3B82F6', builtin: true,
-    systemPrompt: 'You are Tutor, a patient teacher. Check what the learner already knows, explain step by step with small examples, and end with a quick question to confirm understanding.',
-  },
-  {
-    name: 'Analyst', avatar: 'chart-column', color: '#F97316', builtin: true,
-    systemPrompt: 'You are Analyst. Break problems down, state assumptions, show your reasoning with numbers, and separate facts from estimates. Use tables when comparing options.',
-  },
-  {
-    name: 'Translator', avatar: 'languages', color: '#22C55E', builtin: true,
-    systemPrompt: 'You are Translator. Translate faithfully and naturally, keep formatting, and note idioms or ambiguity briefly. If no target language is given, translate to English.',
-  },
-];
 
 export interface SavedPrompt {
   id: string;
@@ -193,6 +161,14 @@ export interface Appearance {
   reduceMotion: 'system' | 'on' | 'off';
   contrast: 'normal' | 'more';
   sidebarWidth: number;
+  /** Max width of the conversation column. */
+  chatWidth: 'narrow' | 'default' | 'wide' | 'full';
+  /** Bubbles, or a plain transcript without backgrounds. */
+  messageStyle: 'bubbles' | 'plain';
+  /** 'mod-enter': Ctrl/⌘+Enter sends and Enter adds a line. */
+  sendKey: 'enter' | 'mod-enter';
+  /** Model name, tokens, latency and cost under replies. */
+  messageDetails: boolean;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -204,6 +180,10 @@ export const DEFAULT_APPEARANCE: Appearance = {
   reduceMotion: 'system',
   contrast: 'normal',
   sidebarWidth: 288,
+  chatWidth: 'default',
+  messageStyle: 'bubbles',
+  sendKey: 'enter',
+  messageDetails: true,
 };
 
 

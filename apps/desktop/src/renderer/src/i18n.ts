@@ -5,8 +5,13 @@
  */
 const en = {
   'empty.title': 'What are we building today?',
-  'empty.readyBuiltin': '{bot} is ready. Pick a starter or type your own.',
-  'empty.readyCustom': 'Chatting with {bot}. Pick a starter or type your own.',
+  'empty.withStarters': 'Chatting with {bot}. Pick a starter or type your own.',
+  'empty.noStarters': 'Chatting with {bot}. Type a message to begin.',
+  'empty.addStarters': 'Add conversation starters',
+  'firstBot.title': 'Make your first bot',
+  'firstBot.body': 'A bot is an assistant with its own instructions, model, tools and files. Start with one; add more any time.',
+  'firstBot.create': 'Create a bot',
+  'firstBot.import': 'Import a bot file…',
   'empty.suggestions': 'Suggestions',
   'composer.placeholder': 'Message {bot}',
   'composer.attach': 'Attach files',

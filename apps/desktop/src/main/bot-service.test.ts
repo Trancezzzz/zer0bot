@@ -7,6 +7,8 @@ import { createAttachmentStore } from './attachments';
 import { createBotService, preview } from './bot-service';
 import { runStream } from './chat-stream';
 import { openDatabase } from './db';
+import { personas } from './db/schema';
+import { eq, inArray } from 'drizzle-orm';
 import { createProviderService } from './providers-service';
 import { createSecretStore } from './secrets';
 
@@ -28,8 +30,8 @@ function setup() {
   const providers = createProviderService(db, secrets, [fake]);
   const attachments = createAttachmentStore(mkdtempSync(join(tmpdir(), 'zer0bot-att-')));
   const bots = createBotService(db, providers, attachments);
-  bots.seed();
-  return { bots, providers, seen };
+  bots.create({ name: 'Coder', color: '#7C6CF2', systemPrompt: 'You are Coder.' });
+  return { db, bots, providers, seen };
 }
 
 async function send(ctx: ReturnType<typeof setup>, conversationId: string, text?: string, extra: { parentId?: string | null; replyTo?: string } = {}) {
@@ -39,12 +41,29 @@ async function send(ctx: ReturnType<typeof setup>, conversationId: string, text?
 }
 
 describe('bot service', () => {
-  it('seeds starter bots once, zer0bot first and pinned', () => {
+  it('removes unused starter bots from older versions, keeping ones with chats', async () => {
     const ctx = setup();
-    ctx.bots.seed();
-    const list = ctx.bots.list();
-    expect(list.map((b) => b.name)).toEqual(['zer0bot', 'Coder', 'Writer', 'Tutor', 'Analyst', 'Translator']);
-    expect(list[0]).toMatchObject({ pinned: true, builtin: true, conversationId: null });
+    const used = ctx.bots.create({ name: 'Old starter, used', color: '#000000', systemPrompt: 'x' });
+    const unused = ctx.bots.create({ name: 'Old starter, unused', color: '#000000', systemPrompt: 'x' });
+    ctx.db.update(personas).set({ builtin: true }).where(inArray(personas.id, [used.id, unused.id])).run();
+    await send(ctx, ctx.bots.open(used.id).conversationId, 'hi');
+    ctx.bots.tidy();
+    const names = ctx.bots.list().map((b) => b.name);
+    expect(names).toContain('Old starter, used');
+    expect(names).not.toContain('Old starter, unused');
+    expect(ctx.db.select().from(personas).where(eq(personas.builtin, true)).all()).toEqual([]);
+  });
+
+  it('stores per-bot starters and sampling, and applies them to requests', async () => {
+    const ctx = setup();
+    const { id } = ctx.bots.create({ name: 'Tuned', color: '#123456', systemPrompt: 'x', starters: ['Plan my week'], temperature: 0.2, maxTokens: 500 });
+    ctx.bots.update({ id, temperature: 0.4 });
+    expect(ctx.bots.list().find((b) => b.id === id)).toMatchObject({ starters: ['Plan my week'], temperature: 0.4, maxTokens: 500 });
+    await send(ctx, ctx.bots.open(id).conversationId, 'go');
+    expect(ctx.seen.at(-1)).toMatchObject({ temperature: 0.4, maxTokens: 500 });
+    ctx.bots.update({ id, temperature: null });
+    await send(ctx, ctx.bots.open(id).conversationId, 'again');
+    expect(ctx.seen.at(-1)!.temperature).toBeUndefined();
   });
 
   it('sends, persists the reply, replays history and updates the preview', async () => {
@@ -58,6 +77,7 @@ describe('bot service', () => {
     await send(ctx, conversationId, 'again');
 
     expect(ctx.seen[0]!.system).toContain('You are Coder');
+    expect(ctx.seen[0]!.temperature).toBeUndefined();
     expect(ctx.seen[1]!.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
     const msgs = ctx.bots.messages(conversationId);
     expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);

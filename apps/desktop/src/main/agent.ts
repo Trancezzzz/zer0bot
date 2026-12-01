@@ -66,7 +66,7 @@ export async function runAgentTurn(opts: {
         runStream(providers, streamId, [{ providerId: opts.first.providerId, request: step.request }], sender, { onChunk, conversationId, messageId: step.assistantMessageId }),
       );
       last = { text: result.text, error: result.error };
-      const calls = opts.native ? result.toolCalls : parseTextToolCalls(result.text).map((c, n) => ({ id: `text-${i}-${n}`, ...c }));
+      const calls = opts.native ? result.toolCalls : parseTextToolCalls(result.text, [...byName.keys()]).map((c, n) => ({ id: `text-${i}-${n}`, ...c }));
       if (!calls.length || turn.signal.aborted || result.error) break;
       if (i + 1 >= opts.stepLimit) {
         sender.send('chat:chunks', { streamId, conversationId, messageId: step.assistantMessageId, chunks: [{ type: 'notice', message: `Stopped after ${opts.stepLimit} tool steps (change the limit in Settings → Tools).` }], done: true });
@@ -99,7 +99,7 @@ export async function runAgentTurn(opts: {
         conversationId,
         step.assistantMessageId,
         results,
-        { providerId: opts.first.providerId, modelId: opts.first.modelId, system: step.request.system, tools: opts.native ? defs : undefined, reasoning: step.request.reasoning },
+        { providerId: opts.first.providerId, modelId: opts.first.modelId, system: step.request.system, tools: opts.native ? defs : undefined, reasoning: step.request.reasoning, temperature: step.request.temperature, maxTokens: step.request.maxTokens },
         citations,
       );
       step = next;

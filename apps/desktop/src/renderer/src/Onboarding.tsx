@@ -6,6 +6,7 @@ import { HotkeyRecorder } from './HotkeyRecorder';
 import { Ring } from './Ring';
 import { LocalModels } from './LocalModels';
 import { ProviderCard } from './SettingsDialog';
+import { CloudProviderPicker } from './CloudProviderPicker';
 
 type Mode = 'local' | 'cloud' | 'both';
 const MODES: { id: Mode; title: string; body: string; Icon: typeof Laptop }[] = [
@@ -110,16 +111,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               </section>
             )}
 
-            {showCloud && (
-              <section className="flex flex-col gap-2">
-                <h2 className="text-sm font-semibold">Cloud providers</h2>
-                {providers.filter((p) => !p.local).map((p) => <ProviderCard key={p.id} provider={p} onChanged={refresh} />)}
-              </section>
-            )}
+            {showCloud && <CloudProviderPicker providers={providers} onChanged={refresh} />}
 
             <div className="flex justify-between">
               <button type="button" onClick={() => setStep(0)} className="text-sm text-muted hover:text-fg">Back</button>
-              <Primary onClick={() => setStep(2)}>Continue</Primary>
+              <Primary onClick={() => setStep(2)}>{mode === 'cloud' && !providers.some((p) => !p.local && p.masked) ? 'Skip for now' : 'Continue'}</Primary>
             </div>
           </div>
         )}

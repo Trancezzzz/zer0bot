@@ -15,6 +15,9 @@ export const botInputSchema = z.object({
   pinned: z.boolean().optional(),
   /** Tools this bot may use when Tools is on; null/absent = all. */
   enabledTools: z.array(z.string().max(64)).max(200).nullable().optional(),
+  starters: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
+  temperature: z.number().min(0).max(2).nullable().optional(),
+  maxTokens: z.number().int().min(16).max(200_000).nullable().optional(),
 });
 export type BotInput = z.infer<typeof botInputSchema>;
 
@@ -41,6 +44,10 @@ export const appearanceSchema = z.object({
   reduceMotion: z.enum(['system', 'on', 'off']),
   contrast: z.enum(['normal', 'more']),
   sidebarWidth: z.number().int().min(220).max(480),
+  chatWidth: z.enum(['narrow', 'default', 'wide', 'full']),
+  messageStyle: z.enum(['bubbles', 'plain']),
+  sendKey: z.enum(['enter', 'mod-enter']),
+  messageDetails: z.boolean(),
 });
 
 export const mcpServerInputSchema = z

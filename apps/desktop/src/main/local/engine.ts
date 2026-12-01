@@ -12,7 +12,7 @@ import {
   type UnifiedChatRequest,
   type UnifiedChunk,
 } from '@zer0bot/core';
-import type { ChatHistoryItem, Llama, LlamaContext, LlamaEmbeddingContext, LlamaModel } from 'node-llama-cpp';
+import type { ChatHistoryItem, GbnfJsonSchema, Llama, LlamaContext, LlamaEmbeddingContext, LlamaModel } from 'node-llama-cpp';
 import { CATALOG, hfDownloadUrl, hfFileInfo } from './catalog';
 import { Downloader } from './downloader';
 
@@ -124,31 +124,54 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
     }
   }
 
-  /** Unified history → node-llama-cpp chat history. Images can't be used by text-only GGUFs, so they're noted. */
+  /**
+   * Unified history → node-llama-cpp chat history. Tool calls and their results become function-call
+   * items inside the model turn (how node-llama-cpp expects them). Images are noted, not shown.
+   */
   function toHistory(req: UnifiedChatRequest): ChatHistoryItem[] {
     const out: ChatHistoryItem[] = req.system ? [{ type: 'system', text: req.system }] : [];
-    for (const m of req.messages) {
-      const text = m.content
+    const textOf = (content: UnifiedChatRequest['messages'][number]['content']) =>
+      content
         .map((p) =>
           p.type === 'text' ? p.text
           : p.type === 'file' ? `<file name="${p.name}">\n${p.text}\n</file>`
           : p.type === 'image' ? '[image attached: this local model cannot see images]'
-          : p.type === 'tool_result' ? `Tool ${p.name} returned: ${p.content}`
           : '',
         )
         .filter(Boolean)
         .join('\n\n');
-      if (m.role === 'assistant') out.push({ type: 'model', response: [text] });
-      else out.push({ type: 'user', text });
+    const msgs = req.messages;
+    for (let i = 0; i < msgs.length; i++) {
+      const m = msgs[i]!;
+      if (m.role === 'tool') continue; // folded into the preceding model turn
+      if (m.role === 'user') {
+        out.push({ type: 'user', text: textOf(m.content) });
+        continue;
+      }
+      const results = msgs[i + 1]?.role === 'tool' ? msgs[i + 1]!.content : [];
+      const calls = m.content.flatMap((p) => (p.type === 'tool_call' ? [p] : []));
+      const text = textOf(m.content);
+      out.push({
+        type: 'model',
+        response: [
+          ...(text ? [text] : []),
+          ...calls.map((c) => {
+            const r = results.find((x) => x.type === 'tool_result' && x.toolCallId === c.id);
+            return { type: 'functionCall' as const, name: c.name, params: safeJson(c.arguments), result: r?.type === 'tool_result' ? r.content : '(no result)' };
+          }),
+        ],
+      });
     }
     return out;
   }
+
 
   const provider: ChatProvider = {
     id: BUILTIN_ID,
     displayName: 'On this computer',
     authMethods: ['none'],
-    supports: { vision: false, tools: false, reasoning: true, json: false, embeddings: false, audio: false },
+    // Tool calls are grammar-constrained, so even small models produce valid calls.
+    supports: { vision: false, tools: true, reasoning: true, json: false, embeddings: false, audio: false },
 
     async listModels() {
       return readIndex().filter((m) => CATALOG.find((c) => c.id === m.catalogId)?.kind !== 'embedding').map((m) => {
@@ -158,7 +181,7 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
           providerId: BUILTIN_ID,
           displayName: m.name,
           contextWindow: Math.min(cat?.contextWindow ?? DEFAULT_CONTEXT, DEFAULT_CONTEXT),
-          capabilities: { vision: false, tools: false, reasoning: false, local: true },
+          capabilities: { vision: false, tools: true, reasoning: false, local: true },
         };
       });
     },
@@ -184,6 +207,9 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
             stopOnAbortSignal: true,
             maxTokens: req.maxTokens,
             temperature: req.temperature,
+            ...(req.tools?.length && {
+              functions: Object.fromEntries(req.tools.map((t) => [t.name, { description: t.description, params: toGbnfSchema(t.parameters) }])),
+            }),
             onResponseChunk: (chunk) => {
               if (!chunk.text) return;
               if (chunk.type === 'segment' && chunk.segmentType === 'thought') push({ type: 'reasoning', delta: chunk.text });
@@ -202,11 +228,16 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
           while (queue.length) yield queue.shift()!;
         }
         const res = await done;
+        const calls = 'functionCalls' in res ? (res.functionCalls ?? []) : [];
+        calls.forEach((c, i) => {
+          queue.push({ type: 'tool_call', id: `call_${Date.now().toString(36)}_${i}`, name: c.functionName, arguments: JSON.stringify(dropNulls(c.params ?? {})) });
+        });
+        while (queue.length) yield queue.shift()!;
         const meter = sequence.tokenMeter;
         yield { type: 'usage', inputTokens: meter.usedInputTokens, outputTokens: meter.usedOutputTokens };
         chat.dispose();
         const reason = res.metadata.stopReason;
-        yield { type: 'finish', reason: reason === 'abort' ? 'aborted' : reason === 'maxTokens' ? 'length' : 'stop' };
+        yield { type: 'finish', reason: calls.length ? 'tool_calls' : reason === 'abort' ? 'aborted' : reason === 'maxTokens' ? 'length' : 'stop' };
       } catch (err) {
         if (signal.aborted) return yield { type: 'finish', reason: 'aborted' };
         yield { type: 'error', message: err instanceof Error ? err.message : String(err) };
@@ -306,3 +337,37 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
 }
 
 export type LocalEngine = ReturnType<typeof createLocalEngine>;
+
+const safeJson = (s: string): unknown => {
+  try {
+    return JSON.parse(s || '{}');
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Tool JSON Schemas → the subset node-llama-cpp can turn into a grammar (type, properties, items,
+ * enum, description). Anything unsupported becomes a plain string. The grammar makes every property
+ * required, so optional ones (`optional`) may also be null; nulls are stripped before the tool runs.
+ */
+export function toGbnfSchema(schema: unknown, optional = false): GbnfJsonSchema {
+  const s = (schema ?? {}) as Record<string, unknown>;
+  const description = typeof s['description'] === 'string' ? { description: s['description'] } : {};
+  if (Array.isArray(s['enum']) && s['enum'].every((v) => ['string', 'number', 'boolean'].includes(typeof v) || v === null)) {
+    return { enum: [...(s['enum'] as (string | number | boolean | null)[]), ...(optional ? [null] : [])], ...description };
+  }
+  const type = s['type'];
+  if (type === 'object') {
+    const props = (s['properties'] ?? {}) as Record<string, unknown>;
+    const required = new Set(Array.isArray(s['required']) ? (s['required'] as string[]) : []);
+    return { type: 'object', properties: Object.fromEntries(Object.entries(props).map(([k, v]) => [k, toGbnfSchema(v, !required.has(k))])), ...description };
+  }
+  if (type === 'array') return { type: 'array', items: toGbnfSchema(s['items']), ...description };
+  if (type === 'string' || type === 'number' || type === 'integer' || type === 'boolean') return { type: optional ? [type, 'null'] : type, ...description };
+  return { type: optional ? ['string', 'null'] : 'string', ...description };
+}
+
+/** Drops null-valued keys (the grammar's stand-in for "not given"). */
+export const dropNulls = (v: unknown): unknown =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, dropNulls(x)])) : v;

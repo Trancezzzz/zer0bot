@@ -148,3 +148,18 @@
 - **Idle memory budget is borderline, by measurement.** Pre-warming the Quick Ask window costs
   ~36 MB but is what makes the hotkey open in well under 300 ms; we keep it and report the real
   number instead of tuning the test.
+
+## 2026-12-01 — Bots, customisation, tools
+
+- **No starter bots.** They were placeholder content. Cleanup is non-destructive: a starter is
+  only deleted if it has no messages; otherwise it becomes an ordinary bot. Per-bot settings
+  (starters, temperature, max tokens) live in the existing `personas.params` JSON, so no migration.
+- **Free tools use official, documented APIs only:** Wikipedia's REST search, DuckDuckGo's
+  Instant Answer API, Open-Meteo and Frankfurter. We don't scrape search-engine result pages
+  (their terms forbid automated access); SearXNG (self-hosted) is the free full-web option.
+  Free search is the default so the Search toggle works out of the box; it still asks before
+  each search unless the user trusts the tool.
+- **Grammar-constrained tool calls for the built-in engine.** node-llama-cpp's function calling
+  forces valid JSON for a real tool, which fixes small models echoing the tool catalog. Its
+  grammar makes every property required, so optional properties may be null and nulls are
+  dropped before the tool runs.
