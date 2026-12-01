@@ -3,7 +3,9 @@ export const PROTOCOL = 'zer0bot';
 export type DeepLink =
   | { kind: 'chat'; conversationId: string }
   | { kind: 'new'; bot?: string; prompt?: string }
-  | { kind: 'quick'; prompt?: string };
+  | { kind: 'quick'; prompt?: string }
+  /** Sign-in returning from the browser: zer0bot://auth/callback?code=… */
+  | { kind: 'auth'; code?: string; error?: string };
 
 const SAFE_ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -33,6 +35,11 @@ export function parseDeepLink(raw: string): DeepLink | null {
     return { kind: 'new', bot, prompt };
   }
   if (kind === 'quick') return { kind: 'quick', prompt };
+  if (kind === 'auth' && rest[0] === 'callback') {
+    const code = url.searchParams.get('code') ?? undefined;
+    const error = url.searchParams.get('error_description') ?? url.searchParams.get('error') ?? undefined;
+    return { kind: 'auth', code: code && /^[\w-]{1,512}$/.test(code) ? code : undefined, error: error?.slice(0, 300) };
+  }
   return null;
 }
 

@@ -35,6 +35,8 @@ import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
 import { createAppLock } from './app-lock';
 import { createSandboxes } from './sandbox';
+import { createAccount } from './account';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './account-config';
 import { createSearchEngine, SEARCH_URL } from './search-engine';
 import { createMedia } from './media';
 import { startUpdater } from './updater';
@@ -216,6 +218,19 @@ void app.whenReady().then(() => {
   nativeTheme.on('updated', () => applyAppearance());
 
   const desktop = createDesktop(desktopSettings, bots, engine);
+  const account = createAccount({
+    url: SUPABASE_URL || null,
+    publishableKey: SUPABASE_PUBLISHABLE_KEY || null,
+    db,
+    secrets,
+    getSetting,
+    setSetting,
+    openExternal: (url) => void shell.openExternal(url),
+    onChange: (s) => broadcast('account:changed', s),
+  });
+  desktop.onAuthLink((p) => void account.handleCallback(p).catch(() => {}));
+  disposers.push(() => account.dispose());
+  void account.start();
 
   const toolSettings = (): ToolSettings => ({ ...DEFAULT_TOOL_SETTINGS, ...((getSetting('tools') as Partial<ToolSettings> | null) ?? {}) });
   const saveToolSettings = (patch: Partial<ToolSettings>): void => void setSetting('tools', { ...toolSettings(), ...patch });
@@ -676,6 +691,13 @@ void app.whenReady().then(() => {
     },
     'update:install': () => updater.install(),
     'update:pending': () => pendingUpdate,
+    'account:status': () => account.status(),
+    'account:signInEmail': ({ email }) => account.signInWithEmail(email),
+    'account:signInProvider': ({ provider }) => account.signInWithProvider(provider),
+    'account:signOut': () => account.signOut(),
+    'account:setPassphrase': ({ passphrase }) => account.setPassphrase(passphrase),
+    'account:hasRemoteKey': () => account.hasRemoteKey(),
+    'account:syncNow': () => account.syncNow(),
     'search:status': () => searchEngine.status(),
     'search:repair': async () => {
       await searchEngine.remove().catch(() => {});

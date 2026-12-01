@@ -225,3 +225,21 @@ export const canvasVersions = sqliteTable(
   },
   (t) => [index('canvas_versions_doc_idx').on(t.docId)],
 );
+
+/**
+ * Sync change log, filled by triggers (see drizzle/0005): one row per insert/update/delete of a
+ * synced entity. Messages log their conversation, which syncs as one unit with its messages.
+ */
+export const syncChanges = sqliteTable('sync_changes', {
+  seq: integer('seq').primaryKey({ autoIncrement: true }),
+  kind: text('kind', { enum: ['bot', 'conversation', 'project', 'prompt', 'memory'] }).notNull(),
+  entityId: text('entity_id').notNull(),
+  deleted: integer('deleted', { mode: 'boolean' }).notNull().default(false),
+  changedAt: integer('changed_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+});
+
+/** Single row. While applying pulled changes, `applying` = 1 so the triggers don't log them again. */
+export const syncFlags = sqliteTable('sync_flags', {
+  id: integer('id').primaryKey(),
+  applying: integer('applying', { mode: 'boolean' }).notNull().default(false),
+});

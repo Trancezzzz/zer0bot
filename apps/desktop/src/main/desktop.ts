@@ -17,6 +17,7 @@ export function createDesktop(settings: SettingsStore, bots: BotService, engine:
   let tray: Tray | null = null;
   let currentHotkey: string | null = null;
   let shot: { image: NativeImage; scale: number } | null = null;
+  let onAuth: ((p: { code?: string; error?: string }) => void) | null = null;
 
   // --- Global hotkey ---------------------------------------------------------------------
   function registerHotkey(accelerator: string): boolean {
@@ -131,7 +132,10 @@ export function createDesktop(settings: SettingsStore, bots: BotService, engine:
   function handleDeepLink(raw: string | undefined) {
     const link = raw ? parseDeepLink(raw) : null;
     if (!link) return false;
-    if (link.kind === 'quick') showQuick(link.prompt ? { text: link.prompt } : undefined);
+    if (link.kind === 'auth') {
+      showMain();
+      onAuth?.(link);
+    } else if (link.kind === 'quick') showQuick(link.prompt ? { text: link.prompt } : undefined);
     else if (link.kind === 'chat') {
       const bot = bots.botOf(link.conversationId);
       if (bot) sendToMain('navigate', { botId: bot.id, conversationId: link.conversationId });
@@ -156,6 +160,10 @@ export function createDesktop(settings: SettingsStore, bots: BotService, engine:
   }
 
   return {
+    /** Where zer0bot://auth/callback links go (the account service). */
+    onAuthLink(fn: (p: { code?: string; error?: string }) => void) {
+      onAuth = fn;
+    },
     init() {
       if (process.platform === 'win32') app.setAppUserModelId('com.zer0bot.app');
       if (process.defaultApp) app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [join(process.argv[1] ?? '.')]);

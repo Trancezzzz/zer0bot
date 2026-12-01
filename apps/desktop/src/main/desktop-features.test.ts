@@ -11,6 +11,10 @@ describe('deep links', () => {
   it('parses chat, new and quick links', () => {
     expect(parseDeepLink('zer0bot://chat/abc-123')).toEqual({ kind: 'chat', conversationId: 'abc-123' });
     expect(parseDeepLink('zer0bot://new?bot=Coder&prompt=hi%20there')).toEqual({ kind: 'new', bot: 'Coder', prompt: 'hi there' });
+    expect(parseDeepLink('zer0bot://auth/callback?code=abc-123_X')).toEqual({ kind: 'auth', code: 'abc-123_X', error: undefined });
+    expect(parseDeepLink('zer0bot://auth/callback?code=bad%20code%3Cx%3E')).toEqual({ kind: 'auth', code: undefined, error: undefined });
+    expect(parseDeepLink('zer0bot://auth/callback?error=access_denied&error_description=User%20cancelled')).toMatchObject({ kind: 'auth', error: 'User cancelled' });
+    expect(parseDeepLink('zer0bot://auth/elsewhere')).toBeNull();
     expect(parseDeepLink('zer0bot://quick')).toEqual({ kind: 'quick', prompt: undefined });
   });
   it('rejects other schemes, unknown actions and unsafe ids', () => {

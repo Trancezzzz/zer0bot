@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn, DatabaseBackup } from 'lucide-react';
+import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn, DatabaseBackup, UserRound } from 'lucide-react';
+import { AccountSettings } from './AccountSettings';
 import { DataSettings } from './DataSettings';
 import { LocalApiSettings } from './LocalApiSettings';
 import { LockSettings } from './LockScreen';
@@ -16,9 +17,10 @@ import { Dialog, Field, inputClass, Toggle } from './Dialog';
 
 type TestState = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; models: number } | { state: 'fail'; error: string };
 
-export type SettingsTab = 'general' | 'appearance' | 'providers' | 'local' | 'tools' | 'memory' | 'usage' | 'data';
+export type SettingsTab = 'general' | 'appearance' | 'providers' | 'local' | 'tools' | 'memory' | 'usage' | 'data' | 'account';
 const TABS: { id: SettingsTab; label: string; Icon: typeof Settings2 }[] = [
   { id: 'general', label: 'General', Icon: Settings2 },
+  { id: 'account', label: 'Account & sync', Icon: UserRound },
   { id: 'appearance', label: 'Appearance', Icon: Palette },
   { id: 'providers', label: 'Providers', Icon: Cloud },
   { id: 'local', label: 'Local models', Icon: Cpu },
@@ -101,6 +103,12 @@ export function SettingsDialog({
       {tab === 'appearance' && (
         <div role="tabpanel" id="panel-appearance" aria-labelledby="tab-appearance" className="z-fade-in">
           <AppearanceSettings />
+        </div>
+      )}
+
+      {tab === 'account' && (
+        <div role="tabpanel" id="panel-account" aria-labelledby="tab-account" className="z-fade-in">
+          <AccountSettings />
         </div>
       )}
 

@@ -13,3 +13,6 @@ apps/desktop/playwright-report/
 
 # Design-check hook cache
 **/.impeccable/hook.cache.json
+
+# Local MCP connections (developer tooling, not part of the app)
+.mcp.json

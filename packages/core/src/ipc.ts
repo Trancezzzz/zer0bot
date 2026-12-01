@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appearanceSchema, attachmentInputSchema, botInputSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
-import type { ChatHit, ProjectSummary, SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
+import type { AccountStatus, ChatHit, ProjectSummary, SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -73,6 +73,15 @@ export const ipcContract = {
   'compare:leaderboard': { input: z.void(), output: out<Record<string, { wins: number; rounds: number }>>() },
 
   'tools:config': { input: z.void(), output: out<ToolsConfig>() },
+  /** Optional zer0bot account and end-to-end encrypted sync. */
+  'account:status': { input: z.void(), output: out<AccountStatus>() },
+  'account:signInEmail': { input: z.object({ email: z.string().trim().email().max(254) }), output: z.void() },
+  'account:signInProvider': { input: z.object({ provider: z.enum(['google', 'github']) }), output: z.void() },
+  'account:signOut': { input: z.void(), output: z.void() },
+  /** Creates (first device) or checks (other devices) the sync passphrase. Never stored or sent. */
+  'account:setPassphrase': { input: z.object({ passphrase: z.string().min(8).max(256) }), output: z.void() },
+  'account:hasRemoteKey': { input: z.void(), output: z.boolean() },
+  'account:syncNow': { input: z.void(), output: z.void() },
   /** zer0bot's own search engine (SearXNG on this computer). */
   'search:status': { input: z.void(), output: out<{ state: 'absent' | 'installing' | 'starting' | 'ready' | 'error' | 'unavailable'; message: string | null }>() },
   /** Reinstalls the search engine from scratch. */
@@ -336,13 +345,14 @@ export interface IpcEvents {
   'memory:proposal': { conversationId: string; content: string };
   'update:ready': { version: string };
   'sandbox:activity': { botId: string; entry: SandboxActivity };
+  'account:changed': AccountStatus;
   'search:status': { state: 'absent' | 'installing' | 'starting' | 'ready' | 'error' | 'unavailable'; message: string | null };
   'memory:changed': Record<string, never>;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance' | 'canvas';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed', 'update:ready', 'sandbox:activity', 'search:status'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed', 'update:ready', 'sandbox:activity', 'search:status', 'account:changed'];
 
 export interface ToolsConfig {
   search: { kind: 'local' | 'free' | 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;

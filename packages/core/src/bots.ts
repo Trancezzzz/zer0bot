@@ -259,6 +259,19 @@ export interface CanvasVersion {
   createdAt: number;
 }
 
+/** zer0bot account + encrypted sync, as shown in Settings → Account. */
+export interface AccountStatus {
+  /** False when this build has no account server configured. */
+  configured: boolean;
+  user: { email: string | null; provider: string } | null;
+  /** needs-passphrase: signed in, but this device hasn't unlocked sync yet. */
+  sync: 'off' | 'needs-passphrase' | 'on' | 'syncing';
+  lastSync: number | null;
+  /** Local changes not uploaded yet. */
+  pending: number;
+  message: string | null;
+}
+
 /** One command in a bot's sandbox activity log. */
 export interface SandboxActivity {
   id: string;
