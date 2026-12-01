@@ -7,6 +7,7 @@ import { AttachmentTray, filesFrom, type Attachments } from './Attachments';
 import { BotAvatar } from './BotAvatar';
 import { fuzzyScore } from './ModelPicker';
 import { MicButton } from './Voice';
+import { t } from './i18n';
 
 export interface ComposerActions {
   openModelPicker: () => void;
@@ -276,8 +277,8 @@ export function Composer(props: {
           <button
             type="button"
             onClick={() => fileInput.current?.click()}
-            aria-label="Attach files"
-            title="Attach files (or drop / paste them)"
+            aria-label={t('composer.attach')}
+            title={t('composer.attachHint')}
             className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-border hover:text-fg"
           >
             <Paperclip size={15} />
@@ -299,7 +300,7 @@ export function Composer(props: {
           <Toggle on={props.searchOn} onClick={props.onToggleSearch} Icon={Globe} label="Search" title="Let the model search the web (set up a search provider in Settings → Tools)" />
           {props.memoryOn !== null && <Toggle on={props.memoryOn} onClick={props.onToggleMemory} Icon={NotebookPen} label="Memory" title="Use your saved memories in this chat" />}
           <Toggle on={props.toolsOn} onClick={props.onToggleTools} Icon={Wrench} label="Tools" title="Let the model use tools: calculator, web, code runner, your shared folders, connected MCP servers" />
-          <span className="hidden text-[0.6875rem] text-muted lg:inline">/ for commands · @ for bots</span>
+          <span className="hidden text-[0.6875rem] text-muted lg:inline">{t('composer.hint')}</span>
           <span className="flex-1" />
           {props.contextWindow && !props.compareCount && (
             <span
@@ -313,7 +314,7 @@ export function Composer(props: {
             </span>
           )}
           {props.busy ? (
-            <button type="button" onClick={props.onStop} aria-label="Stop (Esc)" className="z-press flex h-9 w-9 items-center justify-center rounded-full bg-fg text-bg">
+            <button type="button" onClick={props.onStop} aria-label={t('composer.stop')} className="z-press flex h-9 w-9 items-center justify-center rounded-full bg-fg text-bg">
               <Square size={12} fill="currentColor" />
             </button>
           ) : (
@@ -321,7 +322,7 @@ export function Composer(props: {
               type="button"
               onClick={submit}
               disabled={!canSend}
-              aria-label="Send"
+              aria-label={t('composer.send')}
               className="z-press flex h-9 w-9 items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_0_20px_-4px_var(--z-accent)] transition-all duration-200 disabled:bg-border disabled:text-muted disabled:shadow-none"
             >
               <ArrowUp size={18} strokeWidth={2.5} />

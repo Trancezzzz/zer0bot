@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Square, Volume2, VolumeX } from 'lucide-react';
 import { api } from './api';
 import { cleanError } from './ChatPane';
+import { t } from './i18n';
 
 const MAX_MS = 5 * 60_000;
 
@@ -54,7 +55,7 @@ export function MicButton({ onText, onError }: { onText: (text: string) => void;
     setState('recording');
   }
 
-  const label = state === 'recording' ? 'Stop recording and transcribe' : state === 'working' ? 'Transcribing…' : 'Voice input';
+  const label = t(state === 'recording' ? 'voice.stop' : state === 'working' ? 'voice.working' : 'voice.input');
   return (
     <button
       type="button"
@@ -100,7 +101,7 @@ export function ReadAloudButton({ text, className }: { text: string; className: 
     setSpeaking(true);
   };
   return (
-    <button type="button" onClick={toggle} aria-label={speaking ? 'Stop reading' : 'Read aloud'} title={speaking ? 'Stop reading' : 'Read aloud'} aria-pressed={speaking} className={className}>
+    <button type="button" onClick={toggle} aria-label={t(speaking ? 'voice.stopReading' : 'voice.readAloud')} title={t(speaking ? 'voice.stopReading' : 'voice.readAloud')} aria-pressed={speaking} className={className}>
       {speaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
     </button>
   );

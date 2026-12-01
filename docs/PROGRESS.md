@@ -191,3 +191,37 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
   for local-only chats); images show in the chat with Save.
 - Not yet: local Whisper / Piper (optional downloads), ComfyUI, per-chat image gallery view,
   Windows Hello for app lock (Electron has no API for it).
+
+## Phase 9: Ship ✅ (2026-12-01)
+
+- Installers with electron-builder: Windows NSIS `.exe` (x64), macOS `.dmg` + `.zip` (arm64 and
+  x64 built separately), Linux `.AppImage` + `.deb`; `zer0bot://` protocol and `.zer0bot` file
+  association registered. Only native modules ship in `node_modules`.
+- Measured on Windows (packaged): installer **141.6 MB** (budget 200), first window **1.1–2.7 s**
+  (budget 3), idle private memory **283–305 MB** (budget 300; Chromium's GPU process alone is
+  115–140 MB and varies). The packaged smoke test guards against regressions above 350 MB.
+- Auto-update from GitHub Releases (packaged builds only) with a "Restart to update" banner;
+  releases are drafts until a maintainer publishes them.
+- GitHub Actions: CI on Ubuntu/Windows/macOS (lint, typecheck, unit, Electron e2e, packaged smoke
+  test, Electronegativity with no HIGH findings); tag-triggered release workflow with signing and
+  notarization secrets.
+- Accessibility audit (axe, WCAG 2.2 A/AA) runs in e2e on the chat view and every Settings tab:
+  fixed preset accent contrast (all 10 theme variants now ≥ 4.5:1 on every surface), Mermaid
+  label contrast, small targets and faded text. No serious/critical findings remain.
+- Performance: MCP SDK and each window's view load lazily (Quick Ask no longer parses the whole
+  app); fixed a minifier collision that broke the knowledge worker.
+- Diagnostics: redacted main-process log (`<data>/logs/main.log`) and "Copy diagnostics" in About.
+- PowerPoint and Excel files can be attached and indexed.
+- Docs: README, BUILDING (dev, installers, signing, notarization, releases), SECURITY (threat model,
+  Electron hardening, secrets, checklist), ADDING_A_PROVIDER, BRAND. MIT license.
+- i18n: typed message catalog (`renderer/src/i18n.ts`, English) with `{placeholders}`, `lang` set
+  from the OS locale; the empty state, composer, voice, lock screen and update banner use it.
+
+### Still to do
+
+- Move the remaining renderer strings and the main-process strings (menus, dialogs,
+  notifications) into the catalog, then add a second language.
+- AWS Bedrock and Google Vertex AI adapters; local Whisper / Piper; ComfyUI; per-chat image gallery;
+  Python in the code runner; React snippets in Canvas preview; Windows Hello; Windows arm64 build.
+- First real release: set the GitHub owner/repo in `electron-builder.yml`, add signing secrets, and
+  run the CI workflow on all three OSes (only Windows has been exercised locally).

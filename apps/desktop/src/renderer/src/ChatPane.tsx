@@ -16,6 +16,7 @@ import { Markdown } from './Markdown';
 import { ModelPicker } from './ModelPicker';
 import { Ring, Skeleton } from './Ring';
 import { ReadAloudButton } from './Voice';
+import { t } from './i18n';
 
 const IMG_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 const attachmentSrc = (p: { attachmentId: string; mimeType: string }) => `zfile://${p.attachmentId}.${IMG_EXT[p.mimeType] ?? 'png'}`;
@@ -410,7 +411,7 @@ export function ChatPane(props: {
           <>
           {compareOn && <CompareBar models={models} selected={compareSel} onChange={setCompareSel} blind={blind} onBlind={setBlind} onClose={() => setCompareOn(false)} />}
           <Composer
-            placeholder={`Message ${bot.name}`}
+            placeholder={t('composer.placeholder', { bot: bot.name })}
             busy={busy}
             attachments={attachments}
             prefill={prefill}
@@ -498,10 +499,10 @@ function EmptyState({ bot, onPick, disabled }: { bot: BotSummary; onPick: (s: st
     <div className="flex h-full flex-col items-center justify-center gap-7 px-6 py-10">
       <div className={bot.avatar === null ? undefined : 'z-breathe'}>{bot.avatar === null ? <Ring size={72} variant="draw" /> : <BotAvatar bot={bot} size={72} />}</div>
       <div className="z-fade-up flex flex-col items-center gap-2 text-center">
-        <h1 className="text-[1.75rem] font-semibold tracking-tight">What are we building today?</h1>
-        <p className="max-w-md text-sm text-muted">{bot.builtin ? `${bot.name} is ready.` : `Chatting with ${bot.name}.`} Pick a starter or type your own.</p>
+        <h1 className="text-[1.75rem] font-semibold tracking-tight">{t('empty.title')}</h1>
+        <p className="max-w-md text-sm text-muted">{t(bot.builtin ? 'empty.readyBuiltin' : 'empty.readyCustom', { bot: bot.name })}</p>
       </div>
-      <ul className="grid w-full max-w-xl grid-cols-1 gap-2.5 sm:grid-cols-2" aria-label="Suggestions">
+      <ul className="grid w-full max-w-xl grid-cols-1 gap-2.5 sm:grid-cols-2" aria-label={t('empty.suggestions')}>
         {suggestionsFor(bot).map((s, i) => (
           <li key={s} className="z-fade-up" style={{ animationDelay: `${80 + i * 50}ms` }}>
             <button

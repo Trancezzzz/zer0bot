@@ -14,6 +14,7 @@ const ShortcutsDialog = lazy(() => import('./HelpDialogs').then((m) => ({ defaul
 const AboutDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m.AboutDialog })));
 import { Sidebar } from './Sidebar';
 import { RefreshCw } from 'lucide-react';
+import { t } from './i18n';
 
 const LAST_BOT = 'zer0bot.lastBot';
 
@@ -223,12 +224,12 @@ function UpdateBanner() {
   return (
     <div role="status" className="z-pop-in fixed bottom-4 right-4 z-40 flex items-center gap-3 rounded-2xl border border-border bg-surface-2 px-4 py-2.5 text-sm shadow-xl">
       <RefreshCw size={14} className="text-accent" aria-hidden="true" />
-      zer0bot {version} is ready.
+      {t('update.ready', { version })}
       <button type="button" onClick={() => void api.invoke('update:install')} className="z-press rounded-full bg-fg px-3 py-1 text-xs font-semibold text-bg">
-        Restart to update
+        {t('update.restart')}
       </button>
       <button type="button" onClick={() => setVersion(null)} className="text-xs text-muted hover:text-fg">
-        Later
+        {t('update.later')}
       </button>
     </div>
   );

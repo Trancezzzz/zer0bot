@@ -3,6 +3,7 @@ import { Fingerprint, Lock, LockOpen } from 'lucide-react';
 import { api } from './api';
 import { inputClass } from './Dialog';
 import { Ring } from './Ring';
+import { t } from './i18n';
 
 type LockStatus = { enabled: boolean; locked: boolean; biometric: boolean };
 
@@ -38,7 +39,7 @@ function LockScreen({ biometric }: { biometric: boolean }) {
     <main className="drag flex h-full flex-col items-center justify-center gap-5 bg-bg p-6 text-fg">
       <Ring size={72} variant={busy ? 'pulse' : 'orbit'} label="zer0bot" />
       <h1 className="flex items-center gap-2 text-lg font-semibold">
-        <Lock size={16} aria-hidden="true" /> zer0bot is locked
+        <Lock size={16} aria-hidden="true" /> {t('lock.title')}
       </h1>
       <form
         className="no-drag flex w-full max-w-xs flex-col gap-2"
@@ -49,8 +50,8 @@ function LockScreen({ biometric }: { biometric: boolean }) {
       >
         <input
           type="password"
-          aria-label="Password"
-          placeholder="Password"
+          aria-label={t('lock.password')}
+          placeholder={t('lock.password')}
           autoFocus
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -59,11 +60,11 @@ function LockScreen({ biometric }: { biometric: boolean }) {
           className={inputClass}
         />
         <button type="submit" disabled={!password || busy} className="z-press flex items-center justify-center gap-2 rounded-xl bg-fg px-3 py-2 text-sm font-semibold text-bg disabled:opacity-50">
-          <LockOpen size={14} aria-hidden="true" /> Unlock
+          <LockOpen size={14} aria-hidden="true" /> {t('lock.unlock')}
         </button>
         {biometric && (
           <button type="button" onClick={() => void unlock({ biometric: true })} className="flex items-center justify-center gap-2 rounded-xl border border-border px-3 py-2 text-sm hover:border-accent">
-            <Fingerprint size={14} aria-hidden="true" /> Use Touch ID
+            <Fingerprint size={14} aria-hidden="true" /> {t('lock.touchId')}
           </button>
         )}
         <p id="lock-error" role="alert" className="min-h-5 text-center text-sm text-red-400">

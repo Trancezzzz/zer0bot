@@ -142,3 +142,9 @@
   About copies versions, OS, connected provider ids and recent log lines.
 - **PowerPoint and Excel** are parsed with fflate + small XML readers (slide text; sheets as
   tab-separated rows) instead of adding parser dependencies.
+- **i18n without a library.** A typed `en` catalog plus `t(key, vars)` covers what's needed
+  (placeholders, fallback to English, `lang` attribute); dates and numbers already format with the
+  OS locale via `toLocale*`. Plurals can move to `Intl.PluralRules` when a second language lands.
+- **Idle memory budget is borderline, by measurement.** Pre-warming the Quick Ask window costs
+  ~36 MB but is what makes the hotkey open in well under 300 ms; we keep it and report the real
+  number instead of tuning the test.
