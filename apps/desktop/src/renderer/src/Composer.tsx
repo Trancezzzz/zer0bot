@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, AtSign, BookOpen, Bot, Brain, Columns2, Cpu, FileDown, Globe, ImagePlus, NotebookPen, Paperclip, SquarePen, Square, TriangleAlert, Wrench, type LucideIcon,
+  ArrowUp, AtSign, BookOpen, Bot, Brain, Columns2, Cpu, FileDown, ImagePlus, NotebookPen, Paperclip, SquarePen, Square, TriangleAlert, type LucideIcon,
 } from 'lucide-react';
 import type { BotSummary, SavedPrompt } from '@zer0bot/core';
 import { AttachmentTray, filesFrom, type Attachments } from './Attachments';
@@ -60,10 +60,6 @@ export function Composer(props: {
   picker: React.ReactNode;
   canThink: boolean;
   think: boolean;
-  toolsOn: boolean;
-  searchOn: boolean;
-  onToggleTools: () => void;
-  onToggleSearch: () => void;
   /** null = memory is off in Settings (no toggle shown). */
   memoryOn: boolean | null;
   onToggleMemory: () => void;
@@ -299,9 +295,7 @@ export function Composer(props: {
               <Brain size={13} aria-hidden="true" /> Think
             </button>
           )}
-          <Toggle on={props.searchOn} onClick={props.onToggleSearch} Icon={Globe} label="Search" title="Let the model search the web (set up a search provider in Settings → Tools)" />
           {props.memoryOn !== null && <Toggle on={props.memoryOn} onClick={props.onToggleMemory} Icon={NotebookPen} label="Memory" title="Use your saved memories in this chat" />}
-          <Toggle on={props.toolsOn} onClick={props.onToggleTools} Icon={Wrench} label="Tools" title="Let the model use tools: calculator, web, code runner, your shared folders, connected MCP servers" />
           <span className="hidden whitespace-nowrap text-[0.6875rem] text-muted @3xl:inline">{t('composer.hint')}</span>
           <span className="flex-1" />
           {props.contextWindow && !props.compareCount && (

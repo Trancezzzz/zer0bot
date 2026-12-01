@@ -204,7 +204,7 @@ export function ToolsSettings() {
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Web search</h3>
-        <p className="text-xs text-muted">Powers the Search toggle and the web_search tool. Each search asks before it runs unless you trust the tool.</p>
+        <p className="text-xs text-muted">Used by the web_search tool, which every bot can use on its own.</p>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Search provider">
           {(
             [
@@ -256,7 +256,7 @@ export function ToolsSettings() {
 
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Shared folders</h3>
-        <p className="text-xs text-muted">With Tools on, zer0bot can read (never change) files inside these folders.</p>
+        <p className="text-xs text-muted">Bots can read (never change) files inside these folders.</p>
         {cfg.grantedFolders.map((p) => (
           <div key={p} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm">
             <FolderOpen size={14} className="shrink-0 text-muted" aria-hidden="true" />

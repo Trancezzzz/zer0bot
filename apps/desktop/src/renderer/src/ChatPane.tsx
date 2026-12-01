@@ -130,7 +130,6 @@ export function ChatPane(props: {
       await reload();
     }
   }
-  const [toolsOn, setToolsOn] = useState(false);
   const [memoryEnabled, setMemoryEnabled] = useState(false);
   const [memoryOn, setMemoryOn] = useState(true);
   const [proposal, setProposal] = useState<string | null>(null);
@@ -139,7 +138,6 @@ export function ChatPane(props: {
   }, []);
   useEvent('memory:changed', () => void api.invoke('settings:get', { key: 'memoryEnabled' }).then((v) => setMemoryEnabled(v === true)));
   useEvent('memory:proposal', (p) => p.conversationId === conversationId && setProposal(p.content));
-  const [searchOn, setSearchOn] = useState(false);
   const approvals = useApprovals(conversationId);
   if (props.compareSignal !== seenCompareSignal) {
     setSeenCompareSignal(props.compareSignal);
@@ -203,8 +201,6 @@ export function ChatPane(props: {
         ...input,
         model: activeRef || undefined,
         reasoning: think || undefined,
-        tools: toolsOn || undefined,
-        search: searchOn || undefined,
         memory: memoryEnabled ? memoryOn : undefined,
         ...(withAttachments && attachments.items.length && { attachments: attachments.payload() }),
       });
@@ -448,12 +444,8 @@ export function ChatPane(props: {
             picker={<ModelPicker models={models} value={activeRef} onChange={setModel} openSignal={props.modelPickerSignal + pickerSignal} />}
             canThink={active?.reasoning ?? false}
             think={think}
-            toolsOn={toolsOn}
-            searchOn={searchOn}
-            onToggleTools={() => setToolsOn((t) => !t)}
             memoryOn={memoryEnabled ? memoryOn : null}
             onToggleMemory={() => setMemoryOn((m) => !m)}
-            onToggleSearch={() => setSearchOn((t) => !t)}
             onError={setError}
             onEditLast={() => {
               const lastUser = [...messages].reverse().find((m) => m.role === 'user');

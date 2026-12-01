@@ -89,7 +89,7 @@ describe('agent turn', () => {
     answer('always');
     const allowed = await turn(ctx, [risky]);
     expect(allowed.result.text).toBe('The answer is 42.');
-    expect(ctx.settings().trustedTools).toEqual(['risky']);
+    expect(ctx.settings().trustedTools).toContain('risky');
     // Now trusted: no prompt at all.
     const third = await turn(ctx, [risky]);
     expect(third.result.text).toBe('The answer is 42.');

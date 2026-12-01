@@ -50,6 +50,8 @@ export async function runAgentTurn(opts: {
   sender: WebContents;
   stepLimit: number;
   trust: (name: string) => void;
+  /** Extra approval rule for this turn (e.g. local-only chats ask before external tools). */
+  requireApproval?: (tool: Tool) => boolean;
 }): Promise<{ text: string; error: string | null }> {
   const { bots, providers, host, tools, conversationId, sender } = opts;
   const turn = new AbortController();
@@ -81,7 +83,7 @@ export async function runAgentTurn(opts: {
           results.push({ type: 'tool_result', toolCallId: call.id, name: call.name, content: `Unknown tool "${call.name}".`, isError: true });
           continue;
         }
-        if (host.needsApproval(tool)) {
+        if (host.needsApproval(tool) || opts.requireApproval?.(tool)) {
           const decision = await askApproval(sender, conversationId, tool, call.arguments, turn.signal);
           if (decision === 'deny') {
             results.push({ type: 'tool_result', toolCallId: call.id, name: call.name, content: 'The user declined this tool call.', isError: true });

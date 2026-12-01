@@ -251,6 +251,16 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
 - An error boundary now replaces a blank window with "Something went wrong / Reload" if a
   component crashes.
 
+## v0.1.2: tools always on (2026-12-01)
+
+- Removed the Search and Tools buttons: every bot can use its tools whenever they help.
+- New system-prompt guide built from the chat's actual tools (when to use web search, read_url,
+  date/time, weather, currency, calculator, code runner, the bot's Linux box, knowledge, memory).
+- Look-ups and the sandboxed code runner run without asking (existing installs are migrated once);
+  MCP tools and non-full-access sandboxes still ask; local-only chats ask before anything external.
+- Published at github.com/Trancezzzz/zer0bot; Windows installer and auto-update feed on GitHub
+  Releases.
+
 ### Still to do
 
 - Move the remaining renderer strings and the main-process strings (menus, dialogs,

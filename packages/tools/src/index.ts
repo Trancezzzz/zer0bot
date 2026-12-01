@@ -4,3 +4,4 @@ export { readUrl, webSearch, fetchReadable, htmlToText, robotsAllows, isPrivateA
 export { localFiles, resolveInside } from './files';
 export { currencyConvert, dateTime, weather } from './extras';
 export { toolInstructions, parseTextToolCalls } from './fallback';
+export { toolGuide } from './guide';

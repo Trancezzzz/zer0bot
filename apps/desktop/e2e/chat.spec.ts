@@ -219,8 +219,8 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     expect(String(mentioned.messages[0]!.content)).toContain('You are Coder');
     expect(JSON.stringify(mentioned.messages.at(-1))).toContain('review my loop');
 
-    // 13. Tools: the calculator runs without asking; the code runner asks first, then runs sandboxed.
-    await win.getByRole('button', { name: 'Tools' }).click();
+    // 13. Tools are always on: the model uses them by itself. The calculator and the sandboxed code
+    // runner run without asking; the system prompt explains the available tools.
     // Scope to the conversation: an unpinned bot's sidebar row previews the same reply text.
     const chatPane = win.locator('section[aria-label^="Chat with"]');
     await box.fill('please calculate 6 times 7');
@@ -229,13 +229,13 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByText('Used').filter({ hasText: 'calculator' }).first()).toBeVisible();
     await box.fill('please run code for 6 times 7');
     await box.press('Enter');
-    await expect(win.getByRole('alertdialog', { name: /Allow Run JavaScript/ })).toBeVisible({ timeout: 30_000 });
-    await shot('18-tool-approval');
-    await win.getByRole('button', { name: 'Allow once' }).click();
     await expect(chatPane.getByText('The tool returned 42.').nth(1)).toBeVisible({ timeout: 30_000 });
     await win.getByText('Used').filter({ hasText: 'code_runner' }).first().click();
     await expect(win.locator('pre', { hasText: 'console.log(6 * 7)' })).toBeVisible();
     await shot('19-tool-cards');
+    const guided = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
+    expect(guided.messages[0]!.content).toContain('You have tools and can use them yourself');
+    expect(guided.messages[0]!.content).toContain('- date_time:');
 
     // 14. Knowledge: attach a folder to the bot; answers get matching excerpts and file citations.
     const kb = mkdtempSync(join(tmpdir(), 'zer0bot-e2e-kb-'));
@@ -244,7 +244,6 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await app.evaluate(({ dialog }, dir) => {
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as typeof dialog.showOpenDialog;
     }, kb);
-    await win.getByRole('button', { name: 'Tools' }).click(); // back to plain chat
     await win.getByTitle('Edit bot').click();
     await win.getByRole('button', { name: 'Add folder…' }).click();
     await expect(win.getByText(/2 files · 2 passages/)).toBeVisible({ timeout: 30_000 });
@@ -295,15 +294,14 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByText('1 tools')).toBeVisible({ timeout: 30_000 });
     await shot('25-mcp');
     await win.getByRole('button', { name: 'Close' }).click();
-    await win.getByRole('button', { name: 'Tools' }).click();
     await box.fill('please use mcp to add 2 and 40');
     await box.press('Enter');
     await expect(win.getByRole('alertdialog', { name: /Allow add \(Adder\)/ })).toBeVisible({ timeout: 30_000 });
+    await shot('18-tool-approval'); // MCP tools still ask first
     await win.getByRole('button', { name: 'Allow once' }).click();
     await expect(chatPane.getByText('The tool returned 42.').last()).toBeVisible({ timeout: 30_000 });
 
     // 17. Canvas: open generated HTML, live preview runs JS but has no network, edit a selection, see history + diff.
-    await win.getByRole('button', { name: 'Tools' }).click(); // plain chat again
     await box.fill('make a page');
     await box.press('Enter');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
@@ -464,14 +462,12 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
       await expect.poll(() => (existsSync(exportPath) ? readFileSync(exportPath, 'utf8') : '')).toBe('hi from root\n');
       await computer.getByRole('tab', { name: 'activity' }).click();
       // The bot uses its box as a tool; the command shows up live in the panel, labelled as the bot's.
-      await win.getByRole('button', { name: 'Tools' }).click();
-      await box.fill('what Linux are you on? check in your sandbox');
+        await box.fill('what Linux are you on? check in your sandbox');
       await box.press('Enter');
       await expect(chatPane.getByText(/The tool returned exit code 0[\s\S]*Alpine Linux[\s\S]*root/)).toBeVisible({ timeout: 120_000 });
       await expect(computer.getByText('$ cat /etc/os-release | head -1 && whoami')).toBeVisible();
       await shot('34-sandbox-tool');
-      await win.getByRole('button', { name: 'Tools' }).click();
-    }
+      }
   } finally {
     // Delete this run's sandbox even if a step failed (only this bot's, never other sandboxes).
     if (process.env['ZER0BOT_SANDBOX_TEST']) {

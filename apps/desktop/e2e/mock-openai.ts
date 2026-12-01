@@ -59,8 +59,10 @@ export async function startMockOpenAI(): Promise<{ url: string; requests: unknow
         const chunkOf = (delta: object, finish: string | null = null) =>
           `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'zer0-demo', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
         // Tool calling: ask for a tool on the first step, then answer from its result.
-        if (parsed.tools?.length && lastMsg.role === 'user') {
-          const said = JSON.stringify(lastMsg.content);
+        // Tools are always offered now, so only call one when the prompt asks for it.
+        const asked = JSON.stringify(lastMsg.content);
+        if (parsed.tools?.length && lastMsg.role === 'user' && /calculate|run code|use mcp|in your sandbox/.test(asked)) {
+          const said = asked;
           const wantsCode = said.includes('run code');
           const call = said.includes('in your sandbox') ? { name: 'sandbox_run', arguments: JSON.stringify({ command: 'cat /etc/os-release | head -1 && whoami' }) } : said.includes('use mcp') ?{ name: 'mcp_adder_add', arguments: JSON.stringify({ a: 2, b: 40 }) } : wantsCode ? { name: 'code_runner', arguments: JSON.stringify({ code: 'console.log(6 * 7)' }) } : { name: 'calculator', arguments: JSON.stringify({ expression: '6*7' }) };
           res.writeHead(200, { 'content-type': 'text/event-stream' });

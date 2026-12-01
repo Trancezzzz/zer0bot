@@ -7,11 +7,11 @@ export interface ToolSettings {
   stepLimit: number;
 }
 
-/** Search works out of the box with the free, keyless sources. */
-export const DEFAULT_TOOL_SETTINGS: ToolSettings = { search: { kind: 'free' }, grantedFolders: [], trustedTools: [], stepLimit: 10 };
+/** Look-ups and the sandboxed (no network, no files) code runner: run without asking. */
+export const AUTO_TRUSTED_TOOLS = ['web_search', 'read_url', 'date_time', 'weather', 'currency_convert', 'calculator', 'code_runner'];
 
-/** Tools the Search toggle turns on (looking things up), as opposed to everything under Tools. */
-const LOOKUP_TOOLS = new Set(['web_search', 'read_url', 'date_time', 'weather', 'currency_convert']);
+/** Search works out of the box with the free, keyless sources. */
+export const DEFAULT_TOOL_SETTINGS: ToolSettings = { search: { kind: 'free' }, grantedFolders: [], trustedTools: [...AUTO_TRUSTED_TOOLS], stepLimit: 10 };
 
 /** Extra tool sources (code runner, knowledge, MCP) plug in here so the host stays testable. */
 export interface ToolSource {
@@ -19,8 +19,7 @@ export interface ToolSource {
 }
 
 /**
- * Chooses which tools a chat gets and runs them. "Search" turns on just the web tools; "Tools"
- * turns on everything that's configured.
+ * Chooses which tools a chat gets (everything configured) and runs them.
  */
 export function createToolHost(opts: {
   settings: () => ToolSettings;
@@ -43,9 +42,9 @@ export function createToolHost(opts: {
 
   return {
     all,
-    async select(mode: { tools?: boolean; search?: boolean; extra?: Tool[] }): Promise<Tool[]> {
-      if (!mode.tools && !mode.search) return mode.extra ?? [];
-      const tools = mode.tools ? await all() : builtins().filter((t) => LOOKUP_TOOLS.has(t.name));
+    async select(mode: { tools?: boolean; extra?: Tool[] }): Promise<Tool[]> {
+      if (!mode.tools) return mode.extra ?? [];
+      const tools = await all();
       const byName = new Map([...tools, ...(mode.extra ?? [])].map((t) => [t.name, t]));
       return [...byName.values()];
     },

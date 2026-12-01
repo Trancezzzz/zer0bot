@@ -88,8 +88,12 @@ computer:
 
 ## Tools, agents and MCP
 
-- Tools have a risk level. Anything that sends data out, writes, or runs code asks "Allow once /
-  Always allow / Deny" unless the user marked the tool trusted. Agent runs stop at the step limit
+- Tools are always available to every chat; the model decides when to use them. Look-ups that
+  only send a query out (web_search, read_url, weather, currency_convert), plus calculator,
+  date_time and the network-less code runner, run without asking by default (each can be
+  un-trusted in Settings → Tools). Everything else asks "Allow once / Always allow / Deny": MCP
+  tools, and sandbox commands unless that bot has full access. In a local-only chat, any tool that
+  would send data off this computer asks first, even if trusted. Agent runs stop at the step limit
   (default 10) or when the user presses Stop.
 - `read_url` blocks private, loopback and link-local addresses (including after redirects and DNS
   resolution) and respects robots.txt.

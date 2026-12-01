@@ -50,7 +50,7 @@ export function SandboxPanel({
         <input type="checkbox" checked={value.enabled} onChange={(e) => onChange({ ...value, enabled: e.target.checked })} className="mt-0.5 h-4 w-4 accent-[var(--z-accent)]" />
         <span>
           Give this bot its own Linux computer
-          <span className="block text-xs text-muted">A tiny Alpine Linux box just for this bot. With Tools on, it can run commands, install packages and keep files in /workspace. It can’t see this computer’s files.</span>
+          <span className="block text-xs text-muted">A tiny Alpine Linux box just for this bot. It can run commands, install packages and keep files in /workspace. It can’t see this computer’s files.</span>
         </span>
       </label>
 
@@ -205,7 +205,7 @@ export function ComputerPanel({ botId, botName, onClose }: { botId: string; botN
           <ol ref={list} aria-label="Sandbox output" aria-live="polite" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 font-mono text-xs">
             {!entries.length && (
               <li className="m-auto max-w-xs text-center font-sans text-sm text-muted">
-                {botName} has its own tiny Linux computer (Alpine, files in /workspace). Turn on Tools and it can use it; every command and its output shows up here. You can type commands too.
+                {botName} has its own tiny Linux computer (Alpine, files in /workspace). It uses it on its own when that helps; every command and its output shows up here. You can type commands too.
               </li>
             )}
             {entries.map((e, i) => (

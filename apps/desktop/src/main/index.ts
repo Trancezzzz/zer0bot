@@ -25,11 +25,11 @@ import { createMcp } from './mcp';
 import type { McpServerConfig } from '@zer0bot/core';
 import { respondToApproval, runAgentTurn } from './agent';
 import { codeRunner } from './code-runner';
-import { createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSettings } from './tool-host';
+import { AUTO_TRUSTED_TOOLS, createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSettings } from './tool-host';
 import { createExtractPool } from './extract-pool';
 import { createKnowledge, knowledgeContext, type Knowledge } from './knowledge';
 import { fileURLToPath } from 'node:url';
-import { toolInstructions, type Tool } from '@zer0bot/tools';
+import { toolGuide, toolInstructions, type Tool } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
@@ -218,6 +218,11 @@ void app.whenReady().then(() => {
 
   const toolSettings = (): ToolSettings => ({ ...DEFAULT_TOOL_SETTINGS, ...((getSetting('tools') as Partial<ToolSettings> | null) ?? {}) });
   const saveToolSettings = (patch: Partial<ToolSettings>): void => void setSetting('tools', { ...toolSettings(), ...patch });
+  // Once per install: look-up tools and the sandboxed code runner run without asking (tools are always on).
+  if (!getSetting('toolsAutoAccess')) {
+    saveToolSettings({ trustedTools: [...new Set([...toolSettings().trustedTools, ...AUTO_TRUSTED_TOOLS])] });
+    setSetting('toolsAutoAccess', true);
+  }
   // Knowledge: embeddings default to a local model so files never leave the machine.
   const embeddingRef = (): string | null => {
     const chosen = getSetting('embeddingModel') as string | null;
@@ -761,17 +766,19 @@ void app.whenReady().then(() => {
     'capture:finish': ({ rect }) => desktop.finishCapture(rect),
 
     'chat:send': async (input, e) => {
+      // Tools are always available; the model decides when to use them (callers can opt out with tools: false).
+      const useTools = input.tools !== false;
       const knowledgeBot = input.asBot ?? bots.botOf(input.conversationId)?.id;
       const kTool = [
-        ...(input.tools && knowledgeBot && knowledge.hasKnowledge(knowledgeBot) ? [knowledgeTool(knowledge, knowledgeBot)] : []),
-        ...(input.tools && memoryOn(input.memory) ? [memory.tool() as Tool] : []),
-        ...(input.tools && sandboxOf(knowledgeBot)?.enabled && (await sandboxes.available()) ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess) : []),
+        ...(useTools && knowledgeBot && knowledge.hasKnowledge(knowledgeBot) ? [knowledgeTool(knowledge, knowledgeBot)] : []),
+        ...(useTools && memoryOn(input.memory) ? [memory.tool() as Tool] : []),
+        ...(useTools && sandboxOf(knowledgeBot)?.enabled && (await sandboxes.available()) ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess) : []),
       ];
       const memoryBlock = memoryOn(input.memory) ? memory.block() : null;
       const proposal = memoryOn(input.memory) ? memory.proposalFrom(input.text) : null;
       if (proposal) e.sender.send('memory:proposal', { conversationId: input.conversationId, content: proposal });
       const allowed = bots.list().find((b) => b.id === knowledgeBot)?.enabledTools ?? null;
-      const tools = (await toolHost.select({ tools: input.tools, search: input.search, extra: kTool })).filter(
+      const tools = (await toolHost.select({ tools: useTools, extra: kTool })).filter(
         (t) => !allowed || allowed.includes(t.name) || t.name === 'knowledge_search' || t.name === 'remember' || t.name.startsWith('sandbox_'),
       );
       if (tools.length) {
@@ -781,13 +788,15 @@ void app.whenReady().then(() => {
         const [pid = '', ...rest] = ref.split('/');
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const systemExtra = [memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
+        const systemExtra = [toolGuide(defs), memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
         const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: ctx?.citations });
         changed();
         void runAgentTurn({
           bots, providers, host: toolHost, tools, native, conversationId: input.conversationId, sender: e.sender,
           stepLimit: toolSettings().stepLimit,
           trust: (name) => saveToolSettings({ trustedTools: [...new Set([...toolSettings().trustedTools, name])] }),
+          // Privacy rule: in a local-only chat, anything that would leave this computer still asks first.
+          requireApproval: bots.isLocalOnly(input.conversationId) ? (t) => t.risk === 'external' : undefined,
           first: { ...prep, modelId: rest.join('/') },
         })
           .then((r) => {

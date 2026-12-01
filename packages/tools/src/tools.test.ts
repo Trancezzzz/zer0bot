@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { calculator, evaluate } from './calculator';
 import { currencyConvert, dateTime, weather } from './extras';
 import { parseTextToolCalls, toolInstructions } from './fallback';
+import { toolGuide } from './guide';
 import { localFiles } from './files';
 import { htmlToText, isPrivateAddress, readUrl, robotsAllows, webSearch } from './web';
 
@@ -184,5 +185,17 @@ describe('free search and everyday tools (no keys)', () => {
     server.use(http.get('https://api.frankfurter.dev/v1/latest', () => HttpResponse.json({ date: '2026-11-30', rates: { EUR: 92.1 } })));
     expect((await currencyConvert.run({ amount: 100, from: 'usd', to: 'eur' }, ctx())).content).toContain('€92.10');
     expect(await currencyConvert.run({ from: 'dollars', to: 'EUR' }, ctx())).toMatchObject({ isError: true });
+  });
+});
+
+describe('tool guide (system prompt)', () => {
+  it('describes only the tools a chat has, with when-to-use hints', () => {
+    const def = (name: string) => ({ name, description: `${name} does things`, parameters: { type: 'object' } });
+    const g = toolGuide([def('web_search'), def('date_time'), def('mcp_jira_create')]);
+    expect(g).toContain('You have tools and can use them yourself');
+    expect(g).toContain('- web_search: anything recent');
+    expect(g).toContain('- date_time: today’s date');
+    expect(g).not.toContain('sandbox_run');
+    expect(g).toContain('Also available: mcp_jira_create');
   });
 });

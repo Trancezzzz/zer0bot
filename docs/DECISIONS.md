@@ -157,7 +157,7 @@
 - **Free tools use official, documented APIs only:** Wikipedia's REST search, DuckDuckGo's
   Instant Answer API, Open-Meteo and Frankfurter. We don't scrape search-engine result pages
   (their terms forbid automated access); SearXNG (self-hosted) is the free full-web option.
-  Free search is the default so the Search toggle works out of the box; it still asks before
+  Free search is the default so web search works out of the box; it still asks before
   each search unless the user trusts the tool.
 - **Grammar-constrained tool calls for the built-in engine.** node-llama-cpp's function calling
   forces valid JSON for a real tool, which fixes small models echoing the tool catalog. Its
@@ -177,3 +177,10 @@
   bot and borrow what works: a watchable side panel with a busy indicator, user takeover (typing
   commands), and add what reviewers missed: a persistent activity log of every command with who ran
   it. No always-on VM: boxes run only while used.
+
+- **Tools always on (no Search/Tools buttons).** Every chat gets the configured tools plus a short
+  generated guide in the system prompt ("You have tools… when to use them"), built only from the
+  tools that chat actually has. Look-ups and the sandboxed code runner are trusted by default so
+  bots act without interrupting; MCP tools and non-full-access sandboxes still ask, and local-only
+  chats always ask before anything leaves the computer. Callers can still opt out with
+  `tools: false` (no UI uses it).
