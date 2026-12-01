@@ -9,7 +9,8 @@ const mcp = createMcp({ servers: () => servers, secretsFor: () => ({}), onChange
 afterAll(() => mcp.dispose());
 const signal = () => new AbortController().signal;
 
-describe('MCP client', () => {
+// These spawn a real MCP server process and load the SDK on first connect: allow for a busy machine.
+describe('MCP client', { timeout: 30_000 }, () => {
   it('connects over stdio, lists namespaced tools and calls them', async () => {
     const tools = await mcp.tools();
     expect(tools.map((t) => [t.name, t.risk])).toEqual([['mcp_adder_add', 'execute']]);
