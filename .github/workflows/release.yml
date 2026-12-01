@@ -4,6 +4,8 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Rebuild and upload to the release matching package.json's version (e.g. after fixing a failed job).
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -43,4 +45,10 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npx electron-builder ${{ matrix.args }} --publish always
+        shell: bash
+        run: |
+          # Unset secrets arrive as empty strings, which electron-builder reads as a file path.
+          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
+          [ -n "$WIN_CSC_LINK" ] || unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
+          [ -n "$APPLE_ID" ] || unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          npx electron-builder ${{ matrix.args }} --publish always
