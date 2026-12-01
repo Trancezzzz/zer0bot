@@ -516,7 +516,7 @@ void app.whenReady().then(() => {
     },
     'knowledge:setEmbedding': ({ ref }) => {
       setSetting('embeddingModel', ref);
-      for (const b of bots.list()) broadcast('knowledge:changed', { botId: b.id });
+      for (const o of [...bots.list(), ...bots.projects()]) broadcast('knowledge:changed', { botId: o.id }); // project shared files too
     },
 
     'prompts:list': () => promptLib.list(),

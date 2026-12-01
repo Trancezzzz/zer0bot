@@ -80,11 +80,15 @@ export function createAccount(opts: {
 
   // Which social sign-ins the server has turned on (public endpoint). Retried on failure, e.g. offline.
   let social: Promise<AccountStatus['socialSignIn']> | null = null;
-  const socialSignIn = () =>
-    (social ??= fetch(`${opts.url}/auth/v1/settings`, { headers: { apikey: opts.publishableKey ?? '' }, signal: AbortSignal.timeout(5000) })
+  let socialAt = 0;
+  const socialSignIn = () => {
+    if (Date.now() - socialAt > 60_000) social = null; // re-check, so providers enabled meanwhile show up
+    socialAt = social ? socialAt : Date.now();
+    return (social ??= fetch(`${opts.url}/auth/v1/settings`, { headers: { apikey: opts.publishableKey ?? '' }, signal: AbortSignal.timeout(5000) })
       .then((r) => r.json() as Promise<{ external?: Record<string, boolean> }>)
       .then((d) => (['google', 'github'] as const).filter((p) => d.external?.[p]))
       .catch(() => ((social = null), []))) as Promise<AccountStatus['socialSignIn']>;
+  };
 
   async function status(): Promise<AccountStatus> {
     if (!client) return { configured: false, user: null, sync: 'off', lastSync: null, pending: 0, message: null, socialSignIn: [] };
