@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, EyeOff, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
+  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, EyeOff, Globe, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
 } from 'lucide-react';
 import { promptVariables, type BotSummary, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
 import { api, useConversation, useEvent, type LiveReply } from './api';
@@ -783,7 +783,12 @@ function AssistantMessage(props: {
       {calls.map((c, i) => (
         <ToolCallCard key={c.id} call={c} step={props.steps.get(c.id)} result={props.results.find((r) => r.toolCallId === c.id) ?? (c.id.startsWith('text-') ? props.results[i] : undefined)} />
       ))}
-      {!live && <Sources citations={props.citations} />}
+      {live && props.citations.length > 0 && (
+        <p role="status" className="flex items-center gap-1.5 px-2 text-xs text-muted">
+          <Globe size={12} aria-hidden="true" /> Read {new Set(props.citations.map((c) => c.url)).size} source{new Set(props.citations.map((c) => c.url)).size === 1 ? '' : 's'} so far…
+        </p>
+      )}
+      <Sources citations={props.citations} />
       {notes.map((n, i) => (
         <p key={i} role={n.type === 'error' ? 'alert' : undefined} className={`flex items-start gap-1.5 px-2 text-xs ${n.type === 'error' ? 'text-red-400' : 'text-muted'}`}>
           {n.type === 'error' ? <TriangleAlert size={13} className="mt-px shrink-0" aria-hidden="true" /> : <Info size={13} className="mt-px shrink-0" aria-hidden="true" />}
