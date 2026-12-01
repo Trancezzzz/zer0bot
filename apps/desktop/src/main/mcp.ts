@@ -1,6 +1,5 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+// The SDK loads on first connect, so startup doesn't pay for it when no MCP server is configured.
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { McpServerConfig, McpServerStatus } from '@zer0bot/core';
 import { safeToolName, type Tool } from '@zer0bot/tools';
 
@@ -27,6 +26,11 @@ export function createMcp(opts: {
     conns.set(server.id, { client: null as never, tools: [], status: 'connecting' });
     opts.onChange();
     const secret = opts.secretsFor(server.id);
+    const [{ Client }, { StdioClientTransport }, { StreamableHTTPClientTransport }] = await Promise.all([
+      import('@modelcontextprotocol/sdk/client/index.js'),
+      import('@modelcontextprotocol/sdk/client/stdio.js'),
+      import('@modelcontextprotocol/sdk/client/streamableHttp.js'),
+    ]);
     const transport =
       server.transport === 'stdio'
         ? new StdioClientTransport({

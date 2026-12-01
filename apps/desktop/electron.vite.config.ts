@@ -22,6 +22,10 @@ export default defineConfig({
     // Bundle everything except native modules: faster startup, smaller package, and pnpm's
     // nested node_modules can't be resolved from out/main at runtime anyway.
     build: { minify: true, externalizeDeps: false, rollupOptions: { external: ['better-sqlite3', 'node-llama-cpp', 'sqlite-vec'] } },
+    // fflate's Node build declares a top-level `require` that collides with electron-vite's require
+    // shim once minified (breaks the knowledge worker). We only use its sync API, which the
+    // plain ESM build has too.
+    resolve: { alias: { fflate: resolve(__dirname, 'node_modules/fflate/esm/browser.js') } },
   },
   preload: {
     // Sandboxed preloads can't require node_modules: bundle everything.

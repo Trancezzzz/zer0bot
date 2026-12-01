@@ -41,7 +41,7 @@ publish:
   provider: github
   owner: zer0bot
   repo: zer0bot
-  releaseType: release
+  releaseType: draft
 
 win:
   icon: resources/icon.png

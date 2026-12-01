@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { mainWindow } from './main-window';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
 import { startMockOpenAI } from './mock-openai';
+import AxeBuilder from '@axe-core/playwright';
 
 const appDir = join(import.meta.dirname, '..');
 const shotsDir = join(appDir, '../../docs/screenshots');
@@ -398,6 +399,23 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('button', { name: 'Read aloud' }).first()).toBeAttached();
     await expect(win.getByRole('button', { name: 'Voice input' })).toBeVisible();
     await shot('32-image');
+
+    // 23. Accessibility audit (axe, WCAG 2.2 A/AA): the chat view and every Settings tab.
+    const audit = async (where: string) => {
+      const { violations } = await new AxeBuilder({ page: win }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+      const bad = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+      for (const v of bad) console.log(`AXE ${where}: ${v.id} (${v.impact}) ${v.help}\n  ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join('\n  ')}`);
+      return bad.length;
+    };
+    let problems = await audit('chat');
+    await clickMenu('Settings…');
+    for (const tab of ['General', 'Appearance', 'Providers', 'Local models', 'Tools', 'Memory', 'Usage', 'Data & backup']) {
+      await win.getByRole('tab', { name: tab }).click();
+      await win.waitForTimeout(400);
+      problems += await audit(`settings/${tab}`);
+    }
+    await win.getByRole('button', { name: 'Close' }).click();
+    expect(problems).toBe(0);
   } finally {
     await app.close();
     await mock.close();

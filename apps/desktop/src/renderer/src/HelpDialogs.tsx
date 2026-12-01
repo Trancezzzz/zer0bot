@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FolderOpen, HardDrive, Lock } from 'lucide-react';
+import { Check, ClipboardCopy, FolderOpen, HardDrive, Lock } from 'lucide-react';
 import { TAGLINE } from '@zer0bot/core';
 import { api } from './api';
 import { Dialog } from './Dialog';
@@ -96,10 +96,33 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             <span>API keys are encrypted with your operating system’s keychain and only ever sent to that provider.</span>
           </li>
         </ul>
-        <button type="button" onClick={() => void api.invoke('app:openDataFolder')} className="mt-1 flex items-center gap-1.5 text-xs text-muted hover:text-fg">
-          <FolderOpen size={13} aria-hidden="true" /> Open data folder
-        </button>
+        <div className="mt-1 flex items-center gap-4">
+          <button type="button" onClick={() => void api.invoke('app:openDataFolder')} className="flex items-center gap-1.5 text-xs text-muted hover:text-fg">
+            <FolderOpen size={13} aria-hidden="true" /> Open data folder
+          </button>
+          <CopyDiagnostics />
+        </div>
       </div>
     </Dialog>
+  );
+}
+
+/** Copies a redacted bug-report summary (no keys, no chat content). */
+function CopyDiagnostics() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        void api.invoke('app:diagnostics').then(async (text) => {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        })
+      }
+      className="flex items-center gap-1.5 text-xs text-muted hover:text-fg"
+    >
+      {copied ? <Check size={13} aria-hidden="true" /> : <ClipboardCopy size={13} aria-hidden="true" />} {copied ? 'Copied' : 'Copy diagnostics'}
+    </button>
   );
 }

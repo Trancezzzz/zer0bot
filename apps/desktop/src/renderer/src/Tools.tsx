@@ -40,7 +40,7 @@ export function ToolCallCard({ call, result, step }: { call: { name: string; arg
           {status === 'running' ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <ToolIcon name={call.name} size={13} />}
         </span>
         <span>
-          {step !== undefined && <span className="mr-1 text-xs text-muted/70">Step {step}</span>}
+          {step !== undefined && <span className="mr-1 text-xs text-muted">Step {step}</span>}
           Used <span className="font-mono text-xs text-fg">{call.name}</span>
         </span>
         {status === 'error' && <span className="text-xs text-red-400">failed</span>}
@@ -100,7 +100,7 @@ export function Sources({ citations }: { citations: { url: string; title?: strin
           >
             <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-accent/15 text-[0.625rem] font-semibold text-accent">{i + 1}</span>
             <span className="truncate">{c.title || host}</span>
-            <span className="shrink-0 text-muted/60">{host}</span>
+            <span className="shrink-0 text-muted">{host}</span>
           </a>
         );
       })}

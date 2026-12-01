@@ -65,7 +65,7 @@ export function createMainWindow(opts: { show: boolean; closeToTray: () => boole
     ...(isMac
       ? { trafficLightPosition: { x: 14, y: 14 } }
       : { titleBarOverlay: { color: '#00000000', symbolColor: palette().symbols, height: 40 } }),
-    webPreferences: secure,
+    webPreferences: { ...secure, contextIsolation: true, sandbox: true, nodeIntegration: false, disableBlinkFeatures: 'Auxclick' },
   });
   mains.add(win);
   if (maximized) win.maximize();
@@ -118,7 +118,7 @@ export function quickWindow(): BrowserWindow {
     alwaysOnTop: true,
     hasShadow: true,
     backgroundColor: '#00000000',
-    webPreferences: secure,
+    webPreferences: { ...secure, contextIsolation: true, sandbox: true, nodeIntegration: false, disableBlinkFeatures: 'Auxclick' },
   });
   quick.setAlwaysOnTop(true, 'floating');
   quick.on('blur', () => {
@@ -164,7 +164,7 @@ export function openCaptureOverlay(bounds: Electron.Rectangle): BrowserWindow {
     alwaysOnTop: true,
     enableLargerThanScreen: true,
     backgroundColor: '#000000',
-    webPreferences: secure,
+    webPreferences: { ...secure, contextIsolation: true, sandbox: true, nodeIntegration: false, disableBlinkFeatures: 'Auxclick' },
   });
   capture.setAlwaysOnTop(true, 'screen-saver');
   capture.once('ready-to-show', () => {

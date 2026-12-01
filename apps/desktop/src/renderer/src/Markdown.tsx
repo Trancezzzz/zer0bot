@@ -103,7 +103,17 @@ function Mermaid({ code, streaming }: { code: string; streaming: boolean }) {
       try {
         const { default: mermaid } = await import('mermaid');
         const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default', fontFamily: 'Inter Variable' });
+        // Labels use the app's text and surface colours so they meet contrast in every theme.
+        const css = getComputedStyle(document.documentElement);
+        const fg = css.getPropertyValue('--z-fg').trim();
+        const surface = css.getPropertyValue('--z-surface-2').trim();
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: 'strict',
+          theme: dark ? 'dark' : 'default',
+          fontFamily: 'Inter Variable',
+          themeVariables: { textColor: fg, labelTextColor: fg, edgeLabelBackground: surface, tertiaryTextColor: fg },
+        });
         const out = await mermaid.render(`m${id}`, code);
         if (live) setSvg(out.svg);
       } catch {

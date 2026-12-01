@@ -122,3 +122,23 @@
   read-aloud uses OS voices (`speechSynthesis`) so it works offline. Local Whisper/Piper deferred.
 - **Generated images are stored on the assistant message**; when the chat continues they are sent
   to models as a `[generated image: …]` note because providers reject images in assistant turns.
+
+## 2026-12-01 — Phase 9
+
+- **License: MIT** (the spec says open source without naming one; MIT is the simplest permissive
+  choice). The GitHub owner/repo in `electron-builder.yml` (`zer0bot/zer0bot`) is a placeholder to
+  change before the first release.
+- **Only native modules are runtime `dependencies`.** electron-vite bundles everything else, so
+  the desktop package lists `better-sqlite3`, `sqlite-vec` and `node-llama-cpp` as dependencies
+  and the rest as devDependencies; electron-builder then ships just those. Installer: 141.6 MB.
+- **macOS: per-arch builds instead of universal** (native binaries are per-arch packages that
+  pnpm installs for the current CPU only). Windows: x64 only for now (sqlite-vec has no Windows
+  arm64 build).
+- **Releases are drafts**; a maintainer publishes them after checking the artifacts.
+- **Electronegativity** gates CI on HIGH findings; window security flags are spelled out at each
+  `new BrowserWindow` so the static scan sees them.
+- **Logs**: warnings and errors from the main process go to `<data>/logs/main.log` (1 MB rotation)
+  with credential-looking strings redacted; chat content is never logged. "Copy diagnostics" in
+  About copies versions, OS, connected provider ids and recent log lines.
+- **PowerPoint and Excel** are parsed with fflate + small XML readers (slide text; sheets as
+  tab-separated rows) instead of adding parser dependencies.

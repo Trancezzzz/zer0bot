@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createAttachmentStore } from './attachments';
 import { findDeepLink, parseDeepLink } from './deeplink';
+import { strToU8, zipSync } from 'fflate';
 import { extractText } from './extract';
 
 describe('deep links', () => {
@@ -54,5 +55,18 @@ describe('extractText', () => {
     expect(await extractText('notes.md', 'text/markdown', Buffer.from('# Hi\r\nthere'))).toEqual({ text: '# Hi\nthere', truncated: false });
     expect((await extractText('main.py', '', Buffer.from('print(1)'))).text).toBe('print(1)');
     await expect(extractText('song.mp3', 'audio/mpeg', Buffer.from([1, 2, 3]))).rejects.toThrow(/Can't read/);
+  });
+
+  it('reads PowerPoint slides and Excel sheets', async () => {
+    const pptx = zipSync({
+      'ppt/slides/slide2.xml': strToU8('<p:sld><a:p><a:r><a:t>Second</a:t></a:r></a:p></p:sld>'),
+      'ppt/slides/slide1.xml': strToU8('<p:sld><a:p><a:r><a:t>Hello </a:t></a:r><a:r><a:t>&amp; welcome</a:t></a:r></a:p><a:p><a:r><a:t>Line 2</a:t></a:r></a:p></p:sld>'),
+    });
+    expect((await extractText('deck.pptx', '', Buffer.from(pptx))).text).toBe('[Slide 1]\nHello & welcome\nLine 2\n\n[Slide 2]\nSecond');
+    const xlsx = zipSync({
+      'xl/sharedStrings.xml': strToU8('<sst><si><t>Name</t></si><si><t>Ada</t></si></sst>'),
+      'xl/worksheets/sheet1.xml': strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>Score</t></is></c></row><row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2"><v>42</v></c></row></sheetData></worksheet>'),
+    });
+    expect((await extractText('data.xlsx', '', Buffer.from(xlsx))).text).toBe('[Sheet 1]\nName\tScore\nAda\t42');
   });
 });

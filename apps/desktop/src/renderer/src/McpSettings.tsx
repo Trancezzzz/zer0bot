@@ -71,7 +71,7 @@ function ServerRow({ row: { config: c, status: s }, onChanged }: { row: Row; onC
           {c.transport === 'stdio' ? [c.command, ...(c.args ?? [])].join(' ') : c.url}
         </span>
         <span className="text-xs text-muted">{s.status === 'connected' ? `${s.tools.length} tools` : s.status}</span>
-        <label className="flex items-center gap-1 text-xs text-muted" title="Enabled">
+        <label className="flex h-6 w-6 items-center justify-center text-xs text-muted" title="Enabled">
           <input
             type="checkbox"
             checked={c.enabled}
@@ -80,7 +80,7 @@ function ServerRow({ row: { config: c, status: s }, onChanged }: { row: Row; onC
             className="h-3.5 w-3.5 accent-[var(--z-accent)]"
           />
         </label>
-        <button type="button" aria-label={`Reconnect ${c.name}`} title="Reconnect" onClick={() => void api.invoke('mcp:reconnect', { id: c.id })} className="rounded p-0.5 text-muted hover:text-fg">
+        <button type="button" aria-label={`Reconnect ${c.name}`} title="Reconnect" onClick={() => void api.invoke('mcp:reconnect', { id: c.id })} className="flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-fg">
           <RefreshCw size={12} />
         </button>
         <button
@@ -88,7 +88,7 @@ function ServerRow({ row: { config: c, status: s }, onChanged }: { row: Row; onC
           aria-label={confirm ? `Confirm removing ${c.name}` : `Remove ${c.name}`}
           onBlur={() => setConfirm(false)}
           onClick={() => (confirm ? void api.invoke('mcp:remove', { id: c.id }).then(onChanged) : setConfirm(true))}
-          className={`rounded p-0.5 ${confirm ? 'text-red-400' : 'text-muted hover:text-red-400'}`}
+          className={`flex h-6 w-6 items-center justify-center rounded-md hover:bg-surface-2 ${confirm ? 'text-red-400' : 'text-muted hover:text-red-400'}`}
         >
           <Trash2 size={12} />
         </button>

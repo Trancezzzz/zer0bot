@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Linux packages for Electron
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libsecret-1-0 libgbm1 libnss3 libasound2t64
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: E2E (Playwright for Electron)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a pnpm --filter @zer0bot/desktop test:e2e; else pnpm --filter @zer0bot/desktop test:e2e; fi
+      - name: Package (unpacked) and smoke-test the build
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          ZER0BOT_E2E_PACKAGED: '1'
+        run: |
+          pnpm --filter @zer0bot/desktop dist:dir
+          cd apps/desktop
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a npx playwright test packaged; else npx playwright test packaged; fi
+      - name: Electronegativity (Electron security scan)
+        if: runner.os == 'Linux'
+        run: npx --yes @doyensec/electronegativity@1 -i apps/desktop/src -o electronegativity.csv -r -s high
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-${{ matrix.os }}
+          path: apps/desktop/test-results
+          retention-days: 7

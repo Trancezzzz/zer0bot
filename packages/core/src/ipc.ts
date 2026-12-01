@@ -197,6 +197,8 @@ export const ipcContract = {
   /** Validates and registers a global shortcut; returns false if the OS refused it. */
   'desktop:setHotkey': { input: z.object({ accelerator: z.string().min(1).max(64) }), output: z.object({ ok: z.boolean() }) },
   'app:openDataFolder': { input: z.void(), output: z.void() },
+  /** Bug-report summary: versions, OS, providers, recent warnings. Keys and chat content redacted. */
+  'app:diagnostics': { input: z.void(), output: z.string() },
 
   'quick:hide': { input: z.void(), output: z.void() },
   'quick:resize': { input: z.object({ height: z.number().int().min(60).max(900) }), output: z.void() },

@@ -24,7 +24,7 @@ function lockedSession() {
 export async function runJavaScript(code: string, timeoutMs = TIMEOUT_MS): Promise<{ ok: boolean; output: string }> {
   const win = new BrowserWindow({
     show: false,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, session: lockedSession(), spellcheck: false },
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, session: lockedSession(), spellcheck: false, disableBlinkFeatures: 'Auxclick' },
   });
   try {
     await win.loadURL('about:blank');

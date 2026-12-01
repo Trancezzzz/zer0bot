@@ -36,6 +36,8 @@ import { createLocalApi } from './local-api';
 import { createAppLock } from './app-lock';
 import { createMedia } from './media';
 import { startUpdater } from './updater';
+import { redact, startLogging } from './logs';
+import { release } from 'node:os';
 import { copyFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { applyPendingRestore, chatFile, createBackup, decrypt, encrypt, insertChats, isEncrypted, packChat, parseImport, stageRestore } from './data-io';
@@ -95,6 +97,7 @@ void app.whenReady().then(() => {
   });
 
   const userData = app.getPath('userData');
+  const log = startLogging(join(userData, 'logs'));
   const restoredKeys = applyPendingRestore(userData);
   const db = openDatabase(join(userData, 'zer0bot.db'), join(app.getAppPath(), 'drizzle'));
   const secrets = createSecretStore(db, {
@@ -277,6 +280,19 @@ void app.whenReady().then(() => {
   registerIpc({
     'app:info': () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }),
     'app:openDataFolder': () => void shell.openPath(userData),
+    'app:diagnostics': () =>
+      redact(
+        [
+          `zer0bot ${app.getVersion()} (${app.isPackaged ? 'packaged' : 'dev'})`,
+          `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
+          `OS ${process.platform} ${release()} ${process.arch} · locale ${app.getLocale()}`,
+          `Providers: ${providers.configured().map((p) => p.id).join(', ') || 'none'}`,
+          `Bots: ${bots.list().length} · memory ${getSetting('memoryEnabled') === true ? 'on' : 'off'} · local API ${apiStatus().running ? 'on' : 'off'} · app lock ${lock.enabled() ? 'on' : 'off'}`,
+          '',
+          'Recent warnings and errors:',
+          log.tail(200) || '(none)',
+        ].join('\n'),
+      ),
     'secrets:set': ({ providerId, secret }) => {
       providers.invalidate(providerId);
       return providersChanged({ masked: secrets.set(providerId, secret) });
@@ -410,7 +426,7 @@ void app.whenReady().then(() => {
       const opts = {
         title: 'Add files to this bot’s knowledge',
         properties: ['openFile' as const, 'multiSelections' as const],
-        filters: [{ name: 'Documents, data and code', extensions: ['pdf', 'docx', 'txt', 'md', 'csv', 'json', 'html', 'yaml', 'yml', 'xml', 'js', 'ts', 'tsx', 'py', 'go', 'rs', 'java', 'cs', 'cpp', 'c', 'rb', 'php', 'sql', 'sh'] }, { name: 'All files', extensions: ['*'] }],
+        filters: [{ name: 'Documents, data and code', extensions: ['pdf', 'docx', 'pptx', 'xlsx', 'txt', 'md', 'csv', 'json', 'html', 'yaml', 'yml', 'xml', 'js', 'ts', 'tsx', 'py', 'go', 'rs', 'java', 'cs', 'cpp', 'c', 'rb', 'php', 'sql', 'sh'] }, { name: 'All files', extensions: ['*'] }],
       };
       const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
       if (res.canceled) return { added: 0 };
