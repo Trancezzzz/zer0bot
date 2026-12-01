@@ -29,7 +29,7 @@ import { AUTO_TRUSTED_TOOLS, createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSet
 import { createExtractPool } from './extract-pool';
 import { createKnowledge, knowledgeContext, type Knowledge } from './knowledge';
 import { fileURLToPath } from 'node:url';
-import { toolGuide, toolInstructions, type Tool } from '@zer0bot/tools';
+import { RESEARCH_GUIDE, toolGuide, toolInstructions, type Tool } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
@@ -840,7 +840,7 @@ void app.whenReady().then(() => {
 
     'chat:send': async (input, e) => {
       // Tools are always available; the model decides when to use them (callers can opt out with tools: false).
-      const useTools = input.tools !== false;
+      const useTools = input.tools !== false || input.research === true;
       const knowledgeBot = input.asBot ?? bots.botOf(input.conversationId)?.id;
       const kTool = [
         ...(useTools && knowledgeOwners(input.conversationId, input.asBot).length ? [knowledgeTool(knowledge, knowledgeOwners(input.conversationId, input.asBot))] : []),
@@ -865,12 +865,12 @@ void app.whenReady().then(() => {
         const [pid = '', ...rest] = ref.split('/');
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const systemExtra = [toolGuide(defs), memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
+        const systemExtra = [toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
         const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: ctx?.citations });
         changed();
         void runAgentTurn({
           bots, providers, host: toolHost, tools, native, conversationId: input.conversationId, sender: e.sender,
-          stepLimit: toolSettings().stepLimit,
+          stepLimit: input.research ? Math.max(toolSettings().stepLimit, 30) : toolSettings().stepLimit, // research reads many sources
           trust: (name) => saveToolSettings({ trustedTools: [...new Set([...toolSettings().trustedTools, name])] }),
           // Privacy rule: in a local-only chat, anything that would leave this computer still asks first.
           requireApproval: bots.isLocalOnly(input.conversationId) ? (t) => t.risk === 'external' : undefined,

@@ -309,6 +309,8 @@ export const ipcContract = {
         search: z.boolean().optional(),
         /** Per-chat memory switch (only matters when memory is enabled in Settings). */
         memory: z.boolean().optional(),
+        /** Deep research: many searches and sources, then a cited report. */
+        research: z.boolean().optional(),
       })
       .refine((v) => v.text !== undefined || v.replyTo !== undefined, 'text or replyTo is required'),
     output: z.object({ streamId: z.string(), userMessageId: z.string(), assistantMessageId: z.string(), model: z.string() }),

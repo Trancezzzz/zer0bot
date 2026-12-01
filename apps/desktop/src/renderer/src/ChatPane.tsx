@@ -64,6 +64,7 @@ export function ChatPane(props: {
   const [computerOpen, setComputerOpen] = useState(false);
   const [model, setModel] = useState('');
   const [think, setThink] = useState(false);
+  const [research, setResearch] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const attachments = useAttachments();
@@ -200,6 +201,7 @@ export function ChatPane(props: {
         ...input,
         model: activeRef || undefined,
         reasoning: think || undefined,
+        research: research || undefined,
         memory: memoryEnabled ? memoryOn : undefined,
         ...(withAttachments && attachments.items.length && { attachments: attachments.payload() }),
       });
@@ -436,11 +438,13 @@ export function ChatPane(props: {
               usePrompt: (p) => (promptVariables(p.body).length ? setFilling(p) : insert(p.body)),
               switchBot: props.onSelectBot,
               toggleThink: () => setThink((t) => !t),
+              toggleResearch: () => setResearch((r) => !r),
             }}
             onSend={(text, opts) => void send({ text: text || undefined, asBot: opts.asBot }, true)}
             onStop={stop}
             picker={<ModelPicker models={models} value={activeRef} onChange={setModel} openSignal={props.modelPickerSignal + pickerSignal} />}
             canThink={active?.reasoning ?? false}
+            research={research}
             think={think}
             memoryOn={memoryEnabled ? memoryOn : null}
             onToggleMemory={() => setMemoryOn((m) => !m)}

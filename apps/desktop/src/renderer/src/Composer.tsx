@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, AtSign, BookOpen, Bot, Brain, Columns2, Cpu, FileDown, ImagePlus, NotebookPen, Paperclip, SquarePen, Square, TriangleAlert, type LucideIcon,
+  ArrowUp, AtSign, BookOpen, Bot, Brain, Columns2, Cpu, FileDown, ImagePlus, NotebookPen, Paperclip, SquarePen, Square, Telescope, TriangleAlert, type LucideIcon,
 } from 'lucide-react';
 import type { BotSummary, SavedPrompt } from '@zer0bot/core';
 import { AttachmentTray, filesFrom, type Attachments } from './Attachments';
@@ -17,6 +17,7 @@ export interface ComposerActions {
   usePrompt: (p: SavedPrompt) => void;
   switchBot: (id: string) => void;
   toggleThink: () => void;
+  toggleResearch: () => void;
 }
 
 interface Suggestion {
@@ -37,6 +38,7 @@ const COMMANDS: { name: string; hint: string; Icon: LucideIcon; needsThink?: boo
   { name: 'image', hint: 'Generate an image', Icon: ImagePlus },
   { name: 'export', hint: 'Save this chat (.zer0bot, Markdown or JSON)', Icon: FileDown },
   { name: 'think', hint: 'Toggle Think for reasoning models', Icon: Brain, needsThink: true },
+  { name: 'research', hint: 'Deep research: many sources, then a cited report', Icon: Telescope },
 ];
 
 /** Finds a leading "@Bot Name" (longest name wins, so "@Inbox Manager" beats "@Inbox"). */
@@ -60,6 +62,7 @@ export function Composer(props: {
   picker: React.ReactNode;
   canThink: boolean;
   think: boolean;
+  research: boolean;
   /** null = memory is off in Settings (no toggle shown). */
   memoryOn: boolean | null;
   onToggleMemory: () => void;
@@ -136,6 +139,7 @@ export function Composer(props: {
           else if (c.name === 'new') actions.newChat();
           else if (c.name === 'export') actions.exportChat();
           else if (c.name === 'think') actions.toggleThink();
+          else if (c.name === 'research') actions.toggleResearch();
         },
       }));
     }
@@ -295,6 +299,7 @@ export function Composer(props: {
               <Brain size={13} aria-hidden="true" /> Think
             </button>
           )}
+          {!props.compareCount && <Toggle on={props.research} onClick={actions.toggleResearch} Icon={Telescope} label="Research" title="Deep research: searches many sources, reads them and writes a cited report" />}
           {props.memoryOn !== null && <Toggle on={props.memoryOn} onClick={props.onToggleMemory} Icon={NotebookPen} label="Memory" title="Use your saved memories in this chat" />}
           <span className="hidden whitespace-nowrap text-[0.6875rem] text-muted @3xl:inline">{t('composer.hint')}</span>
           <span className="flex-1" />

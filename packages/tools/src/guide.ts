@@ -37,3 +37,13 @@ export function toolGuide(tools: ToolDef[]): string {
     'Chain tools when a task needs several steps. Tell the user what you found, not how the tools work. If a tool fails, try another way or say what went wrong. Never repeat the same line or list item over and over.',
   ].join('\n');
 }
+
+/** Deep research mode: an extended agent turn that investigates before it writes. */
+export const RESEARCH_GUIDE = [
+  'Deep research mode is on. Investigate thoroughly before answering:',
+  '1. Break the question into 3-6 sub-questions.',
+  '2. For each, call web_search (try different wordings, and recency when it matters), then read_url on the 2-3 most relevant, reliable results. Aim for at least 6 distinct sources, from different sites.',
+  '3. Cross-check facts that matter between sources; note where they disagree.',
+  '4. Then write a report: a short summary first, then sections with headings, then "Open questions" for what you could not verify. Cite sources inline as [1], [2] matching the order you read them.',
+  'Do not write the report until you have read the sources. Never cite a page you did not open.',
+].join('\n');
