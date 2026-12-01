@@ -49,3 +49,9 @@ create policy "own records" on public.sync_records for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 grant usage on sequence public.sync_records_version_seq to authenticated;
+
+-- Newer projects don't grant table access to the API roles automatically.
+-- Signed-in users may use the sync tables (RLS above limits them to their own rows); anon gets nothing.
+grant select, insert, update, delete on public.sync_records to authenticated;
+grant select, insert, update, delete on public.sync_keys to authenticated;
+revoke all on public.sync_records, public.sync_keys from anon;
