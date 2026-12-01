@@ -11,7 +11,19 @@ permissions:
   contents: write
 
 jobs:
+  # Create the release once, up front: when each build job created it, two jobs could race and
+  # split the files across two releases with the same tag (v0.1.5 lost its Windows installer that way).
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./apps/desktop/package.json').version")
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --title "$v" --notes "" --verify-tag
   build:
+    needs: release
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
