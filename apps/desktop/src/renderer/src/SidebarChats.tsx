@@ -3,6 +3,7 @@ import { Archive, ArchiveRestore, Check, ChevronRight, Folder, FolderInput, Fold
 import type { ChatHit, ConversationSummary, ModelGroup, ProjectSummary } from '@zer0bot/core';
 import { api, useEvent } from './api';
 import { Dialog, Field, inputClass } from './Dialog';
+import { KnowledgePanel } from './Knowledge';
 import { Skeleton } from './Ring';
 
 const DAY = 86_400_000;
@@ -269,6 +270,12 @@ export function ProjectDialog({ project, models, onClose }: { project: ProjectSu
           <button type="submit" className="rounded-full bg-fg px-4 py-2 text-sm font-semibold text-bg">{project ? 'Save' : 'Create project'}</button>
         </div>
       </form>
+      {project && (
+        <section aria-label="Shared files" className="mt-6 border-t border-border pt-4">
+          <h3 className="mb-2 text-sm font-medium">Shared files</h3>
+          <KnowledgePanel botId={project.id} project />
+        </section>
+      )}
     </Dialog>
   );
 }

@@ -285,3 +285,12 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
   Python in the code runner; React snippets in Canvas preview; Windows Hello; Windows arm64 build.
 - First real release: set the GitHub owner/repo in `electron-builder.yml`, add signing secrets, and
   run the CI workflow on all three OSes (only Windows has been exercised locally).
+
+## Project shared files (2026-12-01)
+
+- Projects get a **Shared files** section (open a project's settings): files and folders every chat in
+  the project can draw on, whichever bot answers. Retrieval and the `knowledge_search` tool fuse the
+  bot's files and the project's into one ranked list.
+- Fixed a latent migration hazard: SQLite ignores `PRAGMA foreign_keys=OFF` inside drizzle's
+  migration transaction, so table rebuilds would cascade-delete child rows. FKs are now switched off
+  around the migrator; a test proves existing indexed files survive.

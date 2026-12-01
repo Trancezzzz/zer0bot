@@ -4,7 +4,7 @@ import type { EmbeddingChoice, KnowledgeSourceSummary } from '@zer0bot/core';
 import { api, useEvent } from './api';
 
 /** Files and folders a bot can draw on; answers cite them. */
-export function KnowledgePanel({ botId }: { botId: string }) {
+export function KnowledgePanel({ botId, project }: { botId: string; project?: boolean }) {
   const [sources, setSources] = useState<KnowledgeSourceSummary[]>([]);
   const [embedding, setEmbedding] = useState<EmbeddingChoice | null>(null);
   const [watch, setWatch] = useState(true);
@@ -25,7 +25,9 @@ export function KnowledgePanel({ botId }: { botId: string }) {
         <h3 className="text-xs font-medium text-muted">Knowledge</h3>
         {busy && <Loader2 size={12} className="animate-spin text-muted" aria-label="Indexing" />}
       </div>
-      <p className="text-xs text-muted">Files and folders this bot reads before answering. Answers cite the file and page. Everything is indexed on this computer.</p>
+      <p className="text-xs text-muted">
+        {project ? 'Files and folders every chat in this project can draw on, whichever bot answers.' : 'Files and folders this bot reads before answering.'} Answers cite the file and page. Everything is indexed on this computer.
+      </p>
 
       {embedding && !embedding.current && (
         <div className="flex items-center gap-2 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2 text-xs">

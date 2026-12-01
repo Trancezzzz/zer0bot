@@ -268,12 +268,16 @@ void app.whenReady().then(() => {
   disposers.push(() => knowledge.dispose(), () => extractPool.dispose());
 
   /** Excerpts for a message from the answering bot's files (local-only chats never use cloud embeddings). */
+  /** Whose files a chat can search: the answering bot's plus the chat's project's shared files. */
+  const knowledgeOwners = (conversationId: string, asBot: string | undefined) =>
+    [asBot ?? bots.botOf(conversationId)?.id, bots.conversation(conversationId)?.project?.id].filter((o): o is string => !!o && knowledge.hasKnowledge(o));
+
   async function knowledgeFor(conversationId: string, text: string | undefined, asBot: string | undefined, answeringRef: string | null) {
-    const botId = asBot ?? bots.botOf(conversationId)?.id;
-    if (!botId || !text?.trim() || !knowledge.hasKnowledge(botId)) return { botId, ctx: null };
+    const owners = knowledgeOwners(conversationId, asBot);
+    if (!owners.length || !text?.trim()) return { ctx: null };
     const semanticAllowed = !isLocalRef(answeringRef) || isLocalRef(embeddingRef());
-    const hits = await knowledge.search(botId, text, 6, { semantic: semanticAllowed });
-    return { botId, ctx: knowledgeContext(hits) };
+    const hits = await knowledge.search(owners, text, 6, { semantic: semanticAllowed });
+    return { ctx: knowledgeContext(hits) };
   }
 
   // MCP servers (Settings → Tools). Secret env vars / headers live in the OS keychain.
@@ -470,7 +474,7 @@ void app.whenReady().then(() => {
     'knowledge:addFiles': async ({ botId }, e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
       const opts = {
-        title: 'Add files to this bot’s knowledge',
+        title: 'Add files to knowledge',
         properties: ['openFile' as const, 'multiSelections' as const],
         filters: [{ name: 'Documents, data and code', extensions: ['pdf', 'docx', 'pptx', 'xlsx', 'txt', 'md', 'csv', 'json', 'html', 'yaml', 'yml', 'xml', 'js', 'ts', 'tsx', 'py', 'go', 'rs', 'java', 'cs', 'cpp', 'c', 'rb', 'php', 'sql', 'sh'] }, { name: 'All files', extensions: ['*'] }],
       };
@@ -481,7 +485,7 @@ void app.whenReady().then(() => {
     },
     'knowledge:addFolder': async ({ botId, watched }, e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
-      const opts = { title: 'Add a folder to this bot’s knowledge', properties: ['openDirectory' as const] };
+      const opts = { title: 'Add a folder to knowledge', properties: ['openDirectory' as const] };
       const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
       const dir = res.canceled ? undefined : res.filePaths[0];
       if (!dir) return { added: 0 };
@@ -497,7 +501,7 @@ void app.whenReady().then(() => {
       } catch {
         throw new Error('Not a file link');
       }
-      if (!knowledge.isKnownFile(path)) throw new Error('Only files in a bot’s knowledge can be opened from here.');
+      if (!knowledge.isKnownFile(path)) throw new Error('Only knowledge files can be opened from here.');
       if (reveal) shell.showItemInFolder(path);
       else void shell.openPath(path);
     },
@@ -645,6 +649,7 @@ void app.whenReady().then(() => {
       return r;
     },
     'projects:delete': ({ id }) => {
+      knowledge.removeBot(id); // the project's shared files
       bots.deleteProject(id);
       changed();
     },
@@ -838,7 +843,7 @@ void app.whenReady().then(() => {
       const useTools = input.tools !== false;
       const knowledgeBot = input.asBot ?? bots.botOf(input.conversationId)?.id;
       const kTool = [
-        ...(useTools && knowledgeBot && knowledge.hasKnowledge(knowledgeBot) ? [knowledgeTool(knowledge, knowledgeBot)] : []),
+        ...(useTools && knowledgeOwners(input.conversationId, input.asBot).length ? [knowledgeTool(knowledge, knowledgeOwners(input.conversationId, input.asBot))] : []),
         ...(useTools && memoryOn(input.memory) ? [memory.tool() as Tool] : []),
         ...(useTools && sandboxOf(knowledgeBot)?.enabled && (await sandboxes.available()) ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess) : []),
       ];
@@ -970,15 +975,15 @@ app.on('will-quit', () => {
 });
 
 /** knowledge_search: lets an agent search the bot's files with its own queries. */
-function knowledgeTool(k: Knowledge, botId: string): Tool<{ query: string }> {
+function knowledgeTool(k: Knowledge, owners: string[]): Tool<{ query: string }> {
   return {
     name: 'knowledge_search',
     title: 'Search this bot’s files',
     risk: 'none',
-    description: "Search the files attached to this bot (documents, notes, code). Returns the most relevant excerpts with file names and pages.",
+    description: "Search the files attached to this bot and this chat's project (documents, notes, code). Returns the most relevant excerpts with file names and pages.",
     parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
     async run({ query }) {
-      const ctx = knowledgeContext(await k.search(botId, String(query), 8));
+      const ctx = knowledgeContext(await k.search(owners, String(query), 8));
       return ctx ? { content: ctx.text, citations: ctx.citations } : { content: 'Nothing relevant found in the attached files.' };
     },
   };

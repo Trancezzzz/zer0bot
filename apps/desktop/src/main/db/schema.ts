@@ -153,9 +153,8 @@ export const settings = sqliteTable('settings', {
 /** A file or folder attached to a bot as knowledge. */
 export const knowledgeSources = sqliteTable('knowledge_sources', {
   id: id(),
-  botId: text('bot_id')
-    .notNull()
-    .references(() => personas.id, { onDelete: 'cascade' }),
+  /** Owner: a bot (persona) id or a project id. No FK since it can be either; orphans are swept at startup. */
+  botId: text('bot_id').notNull(),
   kind: text('kind', { enum: ['file', 'folder'] }).notNull(),
   path: text('path').notNull(),
   name: text('name').notNull(),

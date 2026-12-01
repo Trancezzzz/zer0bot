@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -40,7 +40,7 @@ function setup(withEmbeddings = true) {
     extract: async (p) => (await extractText(basename(p), '', await readFile(p))).text,
     onChange: (botId) => changes.push(botId),
   });
-  return { db, k, botId: bots.list()[0]!.id, changes, embedCalls: () => embedCalls };
+  return { db, k, bots, botId: bots.list()[0]!.id, changes, embedCalls: () => embedCalls };
 }
 
 function sampleFolder() {
@@ -114,5 +114,44 @@ describe('knowledge', () => {
     expect(src).toMatchObject({ semantic: false, files: 2, chunks: 1 });
     expect(src!.failedFiles).toEqual([expect.objectContaining({ path: 'broken.pdf' })]);
     expect((await ctx.k.search(ctx.botId, 'what is the launch code name'))[0]!.text).toContain('Pendulum');
+  });
+
+  it('searches project shared files alongside the bot files, and sweeps files of deleted owners', async () => {
+    const ctx = setup();
+    const project = ctx.bots.saveProject({ name: 'Launch', instructions: '', defaultModel: null });
+    const dir = mkdtempSync(join(tmpdir(), 'zer0bot-kb-'));
+    writeFileSync(join(dir, 'launch.md'), 'The launch code name is Pendulum and it ships in spring.');
+    await ctx.k.add(project.id, dir, 'folder');
+    await ctx.k.add(ctx.botId, sampleFolder(), 'folder');
+    await ctx.k.idle();
+    expect(await ctx.k.search(ctx.botId, 'launch code name Pendulum')).not.toContainEqual(expect.objectContaining({ name: 'launch.md' }));
+    const names = (await ctx.k.search([ctx.botId, project.id], 'launch code name Pendulum')).map((h) => h.name);
+    expect(names[0]).toBe('launch.md');
+    expect((await ctx.k.search([ctx.botId, project.id], 'refund within 30 days'))[0]!.name).toBe('refunds.md');
+
+    ctx.bots.deleteProject(project.id); // e.g. deleted on another device and synced here
+    ctx.k.init();
+    expect(ctx.k.list(project.id)).toEqual([]);
+    expect(ctx.k.list(ctx.botId)).toHaveLength(1);
+  });
+});
+
+describe('knowledge_sources owner migration', () => {
+  it('keeps already-indexed files (the table rebuild must not cascade-delete them)', () => {
+    const all = join(import.meta.dirname, '../../drizzle');
+    const before = mkdtempSync(join(tmpdir(), 'zer0bot-mig-'));
+    cpSync(all, before, { recursive: true });
+    const journal = JSON.parse(readFileSync(join(before, 'meta/_journal.json'), 'utf8')) as { entries: { tag: string }[] };
+    journal.entries = journal.entries.filter((e) => e.tag < '0006');
+    writeFileSync(join(before, 'meta/_journal.json'), JSON.stringify(journal));
+    const file = join(mkdtempSync(join(tmpdir(), 'zer0bot-db-')), 'z.db');
+    const old = openDatabase(file, before);
+    old.sqlite.exec(`INSERT INTO personas (id, name, color, system_prompt) VALUES ('b1', 'Bot', '#000000', '');
+      INSERT INTO knowledge_sources (id, bot_id, kind, path, name) VALUES ('s1', 'b1', 'file', '/x.md', 'x.md');
+      INSERT INTO knowledge_files (id, source_id, path, mtime_ms, size) VALUES ('f1', 's1', '/x.md', 1, 1);`);
+    old.sqlite.close();
+    const db = openDatabase(file, all);
+    expect(db.sqlite.prepare('SELECT COUNT(*) AS n FROM knowledge_files').get()).toEqual({ n: 1 });
+    db.sqlite.close();
   });
 });

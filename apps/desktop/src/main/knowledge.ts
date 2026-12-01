@@ -161,6 +161,9 @@ export function createKnowledge(opts: {
   const service = {
     /** Starts watchers for watched folders and catches up on changes made while closed. */
     init() {
+      // Owners deleted elsewhere (e.g. by sync from another device) leave their files behind: drop them.
+      const orphans = raw.prepare('SELECT id FROM knowledge_sources WHERE bot_id NOT IN (SELECT id FROM personas) AND bot_id NOT IN (SELECT id FROM projects)').all() as { id: string }[];
+      for (const o of orphans) service.remove(o.id);
       for (const s of db.select().from(knowledgeSources).all()) {
         startWatching(s);
         if (s.status !== 'ready' || s.watched) void index(s.id);
@@ -225,24 +228,28 @@ export function createKnowledge(opts: {
     hasKnowledge: (botId: string) => !!db.select({ id: knowledgeChunks.id }).from(knowledgeChunks).where(eq(knowledgeChunks.botId, botId)).limit(1).get(),
 
     /** Hybrid search: FTS5 keyword ranking + sqlite-vec nearest neighbours, fused by rank. */
-    async search(botId: string, query: string, k = 6, opts: { semantic?: boolean } = {}): Promise<KnowledgeHit[]> {
+    /** Hybrid search over one owner's files, or several (a bot and its chat's project): all ranked lists fuse together. */
+    async search(owners: string | string[], query: string, k = 6, opts: { semantic?: boolean } = {}): Promise<KnowledgeHit[]> {
       const lists: number[][] = [];
       const q = ftsQuery(query);
-      if (q) {
-        lists.push(
-          (raw.prepare('SELECT rowid AS id FROM knowledge_fts WHERE knowledge_fts MATCH ? AND bot_id = ? ORDER BY bm25(knowledge_fts) LIMIT 24').all(q, botId) as { id: number }[]).map((r) => r.id),
-        );
-      }
       const model = embedder.model();
-      if (model && opts.semantic !== false && db.select({ id: knowledgeSources.id }).from(knowledgeSources).where(and(eq(knowledgeSources.botId, botId), eq(knowledgeSources.embedModel, model))).get()) {
-        try {
-          const [v] = await embedder.embed(model, [query], 'query');
-          const table = vecTable(v!.length);
+      let vector: number[] | null | undefined;
+      for (const botId of [owners].flat()) {
+        if (q) {
           lists.push(
-            (raw.prepare(`SELECT rowid AS id FROM ${table} WHERE embedding MATCH ? AND k = 24 AND bot_id = ?`).all(new Float32Array(v!), botId) as { id: number | bigint }[]).map((r) => Number(r.id)),
+            (raw.prepare('SELECT rowid AS id FROM knowledge_fts WHERE knowledge_fts MATCH ? AND bot_id = ? ORDER BY bm25(knowledge_fts) LIMIT 24').all(q, botId) as { id: number }[]).map((r) => r.id),
           );
-        } catch {
-          /* embedding model unavailable right now: keyword results still work */
+        }
+        if (model && opts.semantic !== false && db.select({ id: knowledgeSources.id }).from(knowledgeSources).where(and(eq(knowledgeSources.botId, botId), eq(knowledgeSources.embedModel, model))).get()) {
+          try {
+            if (vector === undefined) vector = (await embedder.embed(model, [query], 'query'))[0] ?? null;
+            if (!vector) continue;
+            lists.push(
+              (raw.prepare(`SELECT rowid AS id FROM ${vecTable(vector.length)} WHERE embedding MATCH ? AND k = 24 AND bot_id = ?`).all(new Float32Array(vector), botId) as { id: number | bigint }[]).map((r) => Number(r.id)),
+            );
+          } catch {
+            vector = null; // embedding model unavailable right now: keyword results still work
+          }
         }
       }
       const ranked = reciprocalRankFusion(lists).slice(0, k);

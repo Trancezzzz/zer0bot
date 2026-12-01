@@ -195,3 +195,5 @@
   search answering while it installs or if an engine is blocked.
 - **Projects group chats across bots** (folders, not separate bots): instructions append to the
   bot's own, and the project's default model beats the bot's but not an explicit pick.
+- **Knowledge has an owner id, not a bot FK**: `knowledge_sources.bot_id` holds a bot id or a project
+  id. Without the FK, files of owners deleted by sync on another device are swept at startup.
