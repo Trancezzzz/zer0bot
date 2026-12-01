@@ -11,6 +11,7 @@ export function buildMenu(actions: {
   screenshot: () => void;
   clipboard: () => void;
   zoom: (dir: 1 | -1 | 0) => void;
+  lock: () => void;
 }): void {
   const isMac = process.platform === 'darwin';
   const template: MenuItemConstructorOptions[] = [
@@ -21,6 +22,7 @@ export function buildMenu(actions: {
         { label: 'New Window', accelerator: 'CmdOrCtrl+Shift+N', click: actions.newWindow },
         { type: 'separator' },
         { label: 'Open Data Folder', click: () => void shell.openPath(app.getPath('userData')) },
+        { label: 'Lock zer0bot', accelerator: 'CmdOrCtrl+Shift+L', click: actions.lock },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit' },
       ],

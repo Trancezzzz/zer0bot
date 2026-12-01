@@ -209,6 +209,11 @@ export const ipcContract = {
     output: z.void(),
   },
 
+  /** App lock. Only these (and appearance:get) work while locked. */
+  'lock:status': { input: z.void(), output: out<{ enabled: boolean; locked: boolean; biometric: boolean }>() },
+  'lock:unlock': { input: z.object({ password: z.string().max(256).optional(), biometric: z.boolean().optional() }), output: out<{ ok: boolean; error?: string }>() },
+  'lock:set': { input: z.object({ password: z.string().min(4).max(256).nullable(), current: z.string().max(256).optional() }), output: out<{ ok: boolean; error?: string }>() },
+  'lock:lockNow': { input: z.void(), output: z.void() },
   /** Local OpenAI-compatible server (127.0.0.1 only). */
   'localApi:get': { input: z.void(), output: out<LocalApiStatus>() },
   'localApi:set': { input: z.object({ enabled: z.boolean(), port: z.number().int().min(1024).max(65535) }), output: out<LocalApiStatus>() },

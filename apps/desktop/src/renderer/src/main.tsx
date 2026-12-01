@@ -7,6 +7,7 @@ import { App } from './App';
 import { useAppearance } from './appearance';
 import { Capture } from './Capture';
 import { QuickAsk } from './QuickAsk';
+import { LockGate } from './LockScreen';
 
 // One renderer bundle, three windows: main app, Quick Ask (#quick) and the capture overlay (#capture).
 const view = location.hash.slice(1);
@@ -23,7 +24,11 @@ function Root() {
     const t = setTimeout(() => splash.remove(), 400);
     return () => clearTimeout(t);
   }, []);
-  return <View />;
+  return (
+    <LockGate>
+      <View />
+    </LockGate>
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

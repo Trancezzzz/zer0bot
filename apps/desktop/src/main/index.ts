@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { app, BrowserWindow, dialog, nativeTheme, protocol, safeStorage, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme, protocol, safeStorage, session, shell, systemPreferences } from 'electron';
 import { eq } from 'drizzle-orm';
 import { APP_NAME, appearanceSchema, botInputSchema, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
 import { createAttachmentStore } from './attachments';
@@ -33,6 +33,7 @@ import { toolInstructions, type Tool } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
+import { createAppLock } from './app-lock';
 import { randomBytes } from 'node:crypto';
 import { applyPendingRestore, chatFile, createBackup, decrypt, encrypt, insertChats, isEncrypted, packChat, parseImport, stageRestore } from './data-io';
 import {
@@ -148,6 +149,13 @@ void app.whenReady().then(() => {
   const apiStatus = () => ({ enabled: getSetting('localApiEnabled') === true, port: (getSetting('localApiPort') as number | null) ?? 4891, token: apiToken(), running: localApi.status().running, error: localApi.status().error });
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
   disposers.push(() => void localApi.stop());
+  const lock = createAppLock({ get: () => getSetting('appLock'), set: (v) => setSetting('appLock', v) });
+  const reloadAll = () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.reload());
+  const lockNow = () => {
+    if (!lock.enabled() || lock.isLocked()) return;
+    lock.lock();
+    reloadAll();
+  };
   const desktopSettings: SettingsStore = {
     get: (key) => (getSetting(key) ?? DEFAULT_DESKTOP_SETTINGS[key]) as never,
     set: (key, value) => setSetting(key, value),
@@ -560,6 +568,26 @@ void app.whenReady().then(() => {
       return { running: results.filter((id): id is string => id !== null) };
     },
 
+    'lock:status': () => ({ enabled: lock.enabled(), locked: lock.isLocked(), biometric: lock.enabled() && process.platform === 'darwin' && systemPreferences.canPromptTouchID() }),
+    'lock:unlock': async ({ password, biometric }) => {
+      if (!lock.isLocked()) return { ok: true };
+      if (biometric) {
+        if (process.platform !== 'darwin' || !systemPreferences.canPromptTouchID()) return { ok: false, error: 'Touch ID is not available.' };
+        try {
+          await systemPreferences.promptTouchID('unlock zer0bot');
+        } catch {
+          return { ok: false, error: 'Touch ID was cancelled.' };
+        }
+        lock.unlockTrusted();
+      } else {
+        const r = lock.unlock(password ?? '');
+        if (!r.ok) return r;
+      }
+      setTimeout(reloadAll, 50);
+      return { ok: true };
+    },
+    'lock:set': ({ password, current }) => lock.setPassword(password, current),
+    'lock:lockNow': () => lockNow(),
     'localApi:get': () => apiStatus(),
     'localApi:set': async ({ enabled, port }) => {
       setSetting('localApiEnabled', enabled);
@@ -584,7 +612,7 @@ void app.whenReady().then(() => {
           }
         }),
       ),
-    'settings:get': ({ key }) => getSetting(key),
+    'settings:get': ({ key }) => (key === 'appLock' ? null : getSetting(key)),
     'settings:set': ({ key, value }) => {
       if (key === 'theme') nativeTheme.themeSource = value;
       if (key === 'memoryEnabled') queueMicrotask(() => broadcast('memory:changed', {}));
@@ -706,7 +734,7 @@ void app.whenReady().then(() => {
     },
     'compare:pick': ({ winner, contenders }) => void bots.recordPick(winner, contenders),
     'compare:leaderboard': () => bots.leaderboard(),
-  });
+  }, (c) => !lock.isLocked() || c.startsWith('lock:') || c === 'appearance:get');
 
   /** Imports a chat file into `botId` (or the first bot) and returns the new conversation ids. */
   function importFile(path: string, botId?: string): string[] {
@@ -719,7 +747,7 @@ void app.whenReady().then(() => {
   }
   /** Double-clicked .zer0bot files (file association) open as a new chat. */
   const openChatFile = (path: string | undefined) => {
-    if (!path) return false;
+    if (!path || lock.isLocked()) return false;
     try {
       const [conversationId] = importFile(path);
       const bot = conversationId ? bots.botOf(conversationId) : null;
@@ -744,6 +772,7 @@ void app.whenReady().then(() => {
       const i = steps.findIndex((s) => s >= appearance().scale - 0.001);
       setAppearance({ scale: dir === 0 ? 1 : steps[Math.min(steps.length - 1, Math.max(0, (i < 0 ? 2 : i) + dir))]! });
     },
+    lock: lockNow,
   });
   newMain(!startHidden);
   quickWindow(); // pre-warm so the hotkey opens it instantly

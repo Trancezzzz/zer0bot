@@ -363,6 +363,28 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     ).json()) as { choices: { message: { content: string } }[] };
     expect(completion.choices[0]!.message.content.length).toBeGreaterThan(0);
     await shot('30-local-api');
+
+    // 21. App lock: enforced in main (IPC refused), wrong password rejected, right one unlocks.
+    await win.getByLabel('New lock password').fill('hunter22');
+    await win.getByRole('button', { name: 'Turn on' }).click();
+    await expect(win.getByText(/Password saved/)).toBeVisible();
+    await win.getByRole('button', { name: 'Close' }).click();
+    await clickMenu('Lock zer0bot');
+    await expect(win.getByRole('heading', { name: 'zer0bot is locked' })).toBeVisible();
+    const invoke = (c: string) => win.evaluate((ch) => (window as unknown as { zer0bot: { invoke: (c: string) => Promise<unknown> } }).zer0bot.invoke(ch).then(() => 'ok', (e: Error) => e.message), c);
+    expect(await invoke('bots:list')).toMatch(/locked/);
+    await shot('31-locked');
+    await win.getByLabel('Password').fill('wrong');
+    await win.keyboard.press('Enter');
+    await expect(win.getByRole('alert')).toHaveText('Wrong password.');
+    await win.getByLabel('Password').fill('hunter22');
+    await win.keyboard.press('Enter');
+    await expect(win.getByRole('navigation', { name: 'Bots' })).toBeVisible();
+    expect(await invoke('bots:list')).toBe('ok');
+    await clickMenu('Settings…');
+    await win.getByLabel('Current lock password').fill('hunter22');
+    await win.getByRole('button', { name: 'Turn off' }).click();
+    await expect(win.getByText('App lock turned off.')).toBeVisible();
     await win.getByText('Run the local API server').click();
     await expect(win.getByText('Off', { exact: true })).toBeVisible();
     await win.getByRole('button', { name: 'Close' }).click();
