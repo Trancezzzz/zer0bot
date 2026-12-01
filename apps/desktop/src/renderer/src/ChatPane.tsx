@@ -467,6 +467,14 @@ export function ChatPane(props: {
             picker={<ModelPicker models={models} value={activeRef} onChange={setModel} openSignal={props.modelPickerSignal + pickerSignal} />}
             canThink={active?.reasoning ?? false}
             research={research}
+            vision={{
+              ok: active?.vision ?? true,
+              model: active?.displayName ?? 'This model',
+              // Same provider first (keeps the chat local or on the same bill), then anything with vision.
+              switchTo: ((v) => (v ? { name: v.m.displayName, apply: () => setModel(v.ref) } : null))(
+                available.find((x) => x.m.vision && x.ref.split('/')[0] === activeRef.split('/')[0]) ?? available.find((x) => x.m.vision),
+              ),
+            }}
             talk={talk}
             think={think}
             memoryOn={memoryEnabled ? memoryOn : null}

@@ -3,7 +3,7 @@ import {
   ArrowUp, AtSign, AudioLines, BookOpen, Bot, Brain, Columns2, Cpu, FileDown, ImagePlus, NotebookPen, Paperclip, SquarePen, Square, Telescope, TriangleAlert, type LucideIcon,
 } from 'lucide-react';
 import type { BotSummary, SavedPrompt } from '@zer0bot/core';
-import { AttachmentTray, filesFrom, type Attachments } from './Attachments';
+import { AttachmentTray, filesFrom, type Attachments, type VisionCheck } from './Attachments';
 import { BotAvatar } from './BotAvatar';
 import { fuzzyScore } from './ModelPicker';
 import { MicButton, type TalkPhase } from './Voice';
@@ -63,6 +63,7 @@ export function Composer(props: {
   canThink: boolean;
   think: boolean;
   research: boolean;
+  vision?: VisionCheck;
   talk: { phase: TalkPhase; toggle: () => void };
   /** null = memory is off in Settings (no toggle shown). */
   memoryOn: boolean | null;
@@ -200,7 +201,7 @@ export function Composer(props: {
         </ul>
       )}
       <div className="z-composer rounded-[26px] border border-border bg-surface-2/90 p-2 backdrop-blur-xl transition-all duration-200 focus-within:border-accent/40">
-        <AttachmentTray a={a} />
+        <AttachmentTray a={a} vision={props.vision} />
         {mention && (
           <div className="z-pop-in flex items-center gap-1.5 px-3 pt-1 text-xs text-accent">
             <AtSign size={12} aria-hidden="true" /> This message goes to <strong>{mention.bot.name}</strong>
