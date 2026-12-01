@@ -154,7 +154,7 @@ export const ipcContract = {
   /** Stages a backup and restarts the app to apply it. */
   'data:restore': { input: z.object({ password: z.string().max(256).optional() }), output: z.object({ restarting: z.boolean() }) },
   /** Opens the bot's latest conversation, creating one if needed. */
-  'bots:open': { input: z.object({ id, fresh: z.boolean().optional() }), output: z.object({ conversationId: z.string() }) },
+  'bots:open': { input: z.object({ id, fresh: z.boolean().optional(), private: z.boolean().optional() }), output: z.object({ conversationId: z.string() }) },
 
   'conversations:messages': { input: z.object({ conversationId: id }), output: out<StoredMessage[]>() },
   'conversations:clear': { input: z.object({ conversationId: id }), output: z.void() },

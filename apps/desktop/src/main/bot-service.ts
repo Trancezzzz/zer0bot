@@ -98,7 +98,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
     return db
       .select()
       .from(conversations)
-      .where(and(eq(conversations.personaId, botId), eq(conversations.archived, false)))
+      .where(and(eq(conversations.personaId, botId), eq(conversations.archived, false), eq(conversations.isPrivate, false)))
       .orderBy(desc(conversations.updatedAt))
       .get();
   }
@@ -137,7 +137,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
   };
   const summarize = (c: typeof conversations.$inferSelect): ConversationSummary => {
     const p = projectFor(c);
-    return { id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly, archived: c.archived, project: p ? { id: p.id, name: p.name, defaultModel: p.defaultModel } : null };
+    return { id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly, archived: c.archived, isPrivate: c.isPrivate, project: p ? { id: p.id, name: p.name, defaultModel: p.defaultModel } : null };
   };
   /** Chats with at least one message, joined with their bot, newest first. */
   const hits = (where: ReturnType<typeof and>, limit: number): ChatHit[] =>
@@ -145,7 +145,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       .select({ id: conversations.id, title: conversations.title, botId: personas.id, botName: personas.name, updatedAt: conversations.updatedAt, projectId: conversations.projectId })
       .from(conversations)
       .innerJoin(personas, eq(conversations.personaId, personas.id))
-      .where(and(isNotNull(conversations.activeLeafId), eq(conversations.archived, false), where))
+      .where(and(isNotNull(conversations.activeLeafId), eq(conversations.archived, false), eq(conversations.isPrivate, false), where))
       .orderBy(desc(conversations.updatedAt))
       .limit(limit)
       .all()
@@ -301,12 +301,12 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       db.delete(personas).where(eq(personas.id, id)).run();
     },
 
-    open(botId: string, fresh = false): { conversationId: string } {
+    open(botId: string, fresh = false, isPrivate = false): { conversationId: string } {
       const bot = db.select().from(personas).where(eq(personas.id, botId)).get();
       if (!bot) throw new Error('Bot not found');
-      const existing = fresh ? undefined : latestConversation(botId);
+      const existing = fresh || isPrivate ? undefined : latestConversation(botId);
       if (existing) return { conversationId: existing.id };
-      const conv = db.insert(conversations).values({ personaId: botId, title: bot.name }).returning().get();
+      const conv = db.insert(conversations).values({ personaId: botId, title: isPrivate ? 'Private chat' : bot.name, isPrivate }).returning().get();
       return { conversationId: conv.id };
     },
 
@@ -375,7 +375,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
     },
 
     conversations(botId: string, archived = false): ConversationSummary[] {
-      return db.select().from(conversations).where(and(eq(conversations.personaId, botId), eq(conversations.archived, archived)))
+      return db.select().from(conversations).where(and(eq(conversations.personaId, botId), eq(conversations.archived, archived), eq(conversations.isPrivate, false)))
         .orderBy(desc(conversations.pinned), desc(conversations.updatedAt)).all()
         .filter((c) => c.activeLeafId)
         .map(summarize);
@@ -406,7 +406,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
     projects(): ProjectSummary[] {
       const counts = new Map(
         db.select({ id: conversations.projectId, n: sql<number>`count(*)` }).from(conversations)
-          .where(and(isNotNull(conversations.projectId), isNotNull(conversations.activeLeafId), eq(conversations.archived, false)))
+          .where(and(isNotNull(conversations.projectId), isNotNull(conversations.activeLeafId), eq(conversations.archived, false), eq(conversations.isPrivate, false)))
           .groupBy(conversations.projectId).all().map((r) => [r.id, r.n]),
       );
       return db.select().from(projects).orderBy(asc(projects.name)).all()
@@ -434,10 +434,17 @@ export function createBotService(db: Db, providers: ProviderService, attachments
         .select({ id: conversations.id, title: conversations.title, botName: personas.name })
         .from(conversations)
         .innerJoin(personas, eq(conversations.personaId, personas.id))
-        .where(and(eq(conversations.archived, false), isNotNull(conversations.activeLeafId)))
+        .where(and(eq(conversations.archived, false), eq(conversations.isPrivate, false), isNotNull(conversations.activeLeafId)))
         .orderBy(desc(conversations.updatedAt))
         .limit(limit)
         .all();
+    },
+
+    isPrivate: (conversationId: string) => db.select({ p: conversations.isPrivate }).from(conversations).where(eq(conversations.id, conversationId)).get()?.p ?? false,
+
+    /** Deletes every private chat (on start and quit). Triggers keep this out of sync. */
+    purgePrivate() {
+      db.delete(conversations).where(eq(conversations.isPrivate, true)).run();
     },
 
     /** The bot a conversation belongs to, or null. */

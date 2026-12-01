@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
+  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, EyeOff, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
 } from 'lucide-react';
 import { promptVariables, type BotSummary, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
 import { api, useConversation, useEvent, type LiveReply } from './api';
@@ -281,6 +281,11 @@ export function ChatPane(props: {
         >
           <BotAvatar bot={bot} size={22} pulse={busy} />
           {bot.name}
+          {info?.isPrivate && (
+            <span title="Private chat: not saved, synced or remembered. It’s deleted when zer0bot restarts or quits." className="flex items-center gap-1 rounded-full bg-fg/10 px-1.5 py-0.5 text-[0.625rem] font-medium">
+              <EyeOff size={10} aria-hidden="true" /> Private
+            </span>
+          )}
           {info?.localOnly && messages.length > 0 && (
             <span title="Local only: this chat never left your computer" className="flex items-center gap-1 rounded-full bg-accent/10 px-1.5 py-0.5 text-[0.625rem] font-medium text-accent">
               <House size={10} aria-hidden="true" /> Local

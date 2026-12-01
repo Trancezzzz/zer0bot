@@ -145,10 +145,13 @@ void app.whenReady().then(() => {
   engineRef = engine;
   const bots = createBotService(db, providers, attachments);
   bots.tidy();
+  bots.purgePrivate(); // left over from a crash
   const canvas = createCanvasService(db);
   const memory = createMemory(db);
   const sandboxOf = (botId: string | undefined) => (botId ? bots.list().find((b) => b.id === botId)?.sandbox : undefined);
-  const memoryOn = (perChat: boolean | undefined) => getSetting('memoryEnabled') === true && perChat !== false;
+  // Private chats never read or write memory.
+  const memoryOn = (perChat: boolean | undefined, conversationId?: string) =>
+    getSetting('memoryEnabled') === true && perChat !== false && !(conversationId && bots.isPrivate(conversationId));
   const promptLib = createPromptService(db);
   promptLib.seed();
 
@@ -265,7 +268,7 @@ void app.whenReady().then(() => {
     },
   });
   knowledge.init();
-  disposers.push(() => knowledge.dispose(), () => extractPool.dispose());
+  disposers.push(() => knowledge.dispose(), () => extractPool.dispose(), () => bots.purgePrivate());
 
   /** Excerpts for a message from the answering bot's files (local-only chats never use cloud embeddings). */
   /** Whose files a chat can search: the answering bot's plus the chat's project's shared files. */
@@ -540,7 +543,7 @@ void app.whenReady().then(() => {
       bots.delete(id);
       changed();
     },
-    'bots:open': ({ id, fresh }) => bots.open(id, fresh),
+    'bots:open': ({ id, fresh, private: isPrivate }) => bots.open(id, fresh, isPrivate),
     'bots:export': async ({ id }, e) => {
       const b = bots.list().find((x) => x.id === id);
       if (!b) throw new Error('Bot not found');
@@ -844,11 +847,11 @@ void app.whenReady().then(() => {
       const knowledgeBot = input.asBot ?? bots.botOf(input.conversationId)?.id;
       const kTool = [
         ...(useTools && knowledgeOwners(input.conversationId, input.asBot).length ? [knowledgeTool(knowledge, knowledgeOwners(input.conversationId, input.asBot))] : []),
-        ...(useTools && memoryOn(input.memory) ? [memory.tool() as Tool] : []),
+        ...(useTools && memoryOn(input.memory, input.conversationId) ? [memory.tool() as Tool] : []),
         ...(useTools && sandboxOf(knowledgeBot)?.enabled && (await sandboxes.available()) ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess) : []),
       ];
-      const memoryBlock = memoryOn(input.memory) ? memory.block() : null;
-      const proposal = memoryOn(input.memory) ? memory.proposalFrom(input.text) : null;
+      const memoryBlock = memoryOn(input.memory, input.conversationId) ? memory.block() : null;
+      const proposal = memoryOn(input.memory, input.conversationId) ? memory.proposalFrom(input.text) : null;
       if (proposal) e.sender.send('memory:proposal', { conversationId: input.conversationId, content: proposal });
       const allowed = bots.list().find((b) => b.id === knowledgeBot)?.enabledTools ?? null;
       const hasBox = kTool.some((t) => t.name === 'sandbox_run');

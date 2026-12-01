@@ -47,6 +47,8 @@ export const conversations = sqliteTable(
     pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
     archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
     localOnly: integer('local_only', { mode: 'boolean' }).notNull().default(false),
+    /** Private chat: never listed, synced or used for memory; deleted when the app starts or quits. */
+    isPrivate: integer('private', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

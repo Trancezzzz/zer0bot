@@ -17,7 +17,7 @@ const AboutDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m
 import { Sidebar } from './Sidebar';
 import {
   Bot, BookOpen, Brain, ChartColumn, Cloud, Columns2, Cpu, DatabaseBackup, FolderPlus, HardDrive, Info, Keyboard, Lock, Palette, PanelLeft, PanelRight, Pencil, Plus, RefreshCw,
-  Settings, SquarePen, SunMoon, Upload, Wrench,
+  EyeOff, Settings, SquarePen, SunMoon, Upload, Wrench,
 } from 'lucide-react';
 import { t } from './i18n';
 
@@ -73,6 +73,12 @@ export function App() {
   };
 
   const openChat = (botId: string, conversationId: string) => setSel({ botId, conversationId });
+  /** Not saved, listed, synced or remembered; deleted when zer0bot restarts or quits. */
+  const newPrivateChat = async () => {
+    if (!bot) return;
+    const r = await api.invoke('bots:open', { id: bot.id, private: true });
+    setSel({ botId: bot.id, conversationId: r.conversationId });
+  };
   /** A fresh chat with the current bot, filed under a project. */
   const newChatIn = async (projectId: string) => {
     if (!bot) return;
@@ -89,6 +95,7 @@ export function App() {
   const settingsTab = (tab: SettingsTab) => () => setSettingsOpen(tab);
   const commands: PaletteCommand[] = [
     { id: 'new-chat', label: 'New chat', shortcut: 'Ctrl+N', Icon: SquarePen, run: () => void newChat() },
+    { id: 'new-private', label: 'New private chat', keywords: 'incognito temporary secret', Icon: EyeOff, run: () => void newPrivateChat() },
     { id: 'new-bot', label: 'New bot', keywords: 'create persona assistant', Icon: Bot, run: () => setEditing('new') },
     { id: 'new-project', label: 'New project', keywords: 'folder group', Icon: FolderPlus, run: () => setNewProject(true) },
     { id: 'model', label: 'Choose model', keywords: 'switch model picker', shortcut: 'Ctrl+/', Icon: Cpu, run: () => setModelPickerSignal((n) => n + 1) },

@@ -98,3 +98,26 @@ describe('sync between two devices', () => {
     expect(b.bots.conversation(conversationId)).toBeNull();
   });
 });
+
+describe('private chats', () => {
+  it('are never listed, logged for sync or kept', async () => {
+    const server = fakeServer();
+    const { key } = newKeyMaterial('pass phrase one');
+    const a = device(server.remote);
+    const bot = a.bots.create({ name: 'Coder', color: '#123456', systemPrompt: 'x' });
+    await a.sync.sync(key);
+    const { conversationId } = a.bots.open(bot.id, false, true);
+    a.db.sqlite.prepare("INSERT INTO messages (id, conversation_id, parent_id, role, content, created_at) VALUES ('p1', ?, NULL, 'user', '[{\"type\":\"text\",\"text\":\"secret\"}]', 1)").run(conversationId);
+    a.db.sqlite.prepare("UPDATE conversations SET active_leaf_id = 'p1' WHERE id = ?").run(conversationId);
+    expect(a.bots.isPrivate(conversationId)).toBe(true);
+    expect(a.bots.conversation(conversationId)?.isPrivate).toBe(true);
+    expect(a.sync.pending()).toBe(0);
+    expect(a.bots.conversations(bot.id).map((c) => c.id)).not.toContain(conversationId);
+    expect(a.bots.open(bot.id).conversationId).not.toBe(conversationId); // reopening the bot never lands in it
+    a.bots.purgePrivate();
+    expect(a.bots.conversation(conversationId)).toBeNull();
+    const logged = (a.db.sqlite.prepare('SELECT entity_id AS id FROM sync_changes').all() as { id: string }[]).map((r) => r.id);
+    expect(logged).not.toContain(conversationId); // not even a deletion
+  });
+});
+

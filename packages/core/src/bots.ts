@@ -85,6 +85,8 @@ export interface ConversationSummary {
   updatedAt: number;
   localOnly: boolean;
   archived: boolean;
+  /** Never listed, synced or used for memory; gone when the app restarts. */
+  isPrivate: boolean;
   /** The project this chat is filed under: its instructions and default model apply. */
   project: { id: string; name: string; defaultModel: string | null } | null;
 }
