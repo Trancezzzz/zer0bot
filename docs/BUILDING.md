@@ -52,8 +52,8 @@ local models are downloaded separately and are never in the installer.
 
 **Why no universal macOS build:** pnpm installs native binaries for the current CPU only, and
 `node-llama-cpp` ships separate per-arch packages, so `lipo`-merging them isn't possible. The
-release workflow builds arm64 on `macos-14` and x64 on `macos-13`; electron-updater picks the
-right one.
+release workflow builds arm64 on `macos-latest`. Intel Macs: the `macos-13` runner never started for
+this repo, so build `--mac --x64` on an Intel Mac by hand if you need it.
 
 ## Signing and notarization
 

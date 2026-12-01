@@ -14,7 +14,7 @@ Get the latest installer from [GitHub Releases](https://github.com/Trancezzzz/ze
 
 | Windows | macOS | Linux |
 |---|---|---|
-| `zer0bot-<version>-setup-x64.exe` | `zer0bot-<version>-arm64.dmg` (Apple silicon) · `-x64.dmg` (Intel) | `.AppImage` · `.deb` |
+| `zer0bot-<version>-setup-x64.exe` | `zer0bot-<version>-arm64.dmg` (Apple silicon) | `.AppImage` · `.deb` |
 
 The app updates itself in the background and asks before restarting.
 

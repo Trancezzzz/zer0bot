@@ -16,9 +16,8 @@ jobs:
       matrix:
         include:
           - { name: windows-x64, os: windows-latest, args: --win }
-          - { name: macos-arm64, os: macos-14, args: --mac --arm64 }
-          - { name: macos-x64, os: macos-13, args: --mac --x64 }
-          - { name: linux-x64, os: ubuntu-22.04, args: --linux }
+          - { name: macos-arm64, os: macos-latest, args: --mac --arm64 }
+          - { name: linux-x64, os: ubuntu-latest, args: --linux }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     environment: release

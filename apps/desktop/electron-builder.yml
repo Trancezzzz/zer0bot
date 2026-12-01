@@ -78,6 +78,8 @@ dmg:
   artifactName: zer0bot-${version}-${arch}.${ext}
 
 linux:
+  # The package name (@zer0bot/desktop) isn't a valid file name.
+  executableName: zer0bot
   icon: resources/icon.png
   category: Utility
   synopsis: zero lock-in. every model. one chat.
