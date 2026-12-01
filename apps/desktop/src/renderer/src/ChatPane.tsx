@@ -11,7 +11,6 @@ import { Composer } from './Composer';
 import { PromptFill } from './PromptLibrary';
 import { ApprovalCard, Sources, stripToolBlocks, ToolCallCard, useApprovals } from './Tools';
 import { BotAvatar } from './BotAvatar';
-import { HistoryMenu } from './HistoryMenu';
 import { Markdown } from './Markdown';
 import { ModelPicker } from './ModelPicker';
 import { Ring, Skeleton } from './Ring';
@@ -56,8 +55,6 @@ export function ChatPane(props: {
   onToggleSidebar: () => void;
   onEditBot: () => void;
   onNewChat: () => void;
-  onOpenConversation: (id: string) => void;
-  onCurrentDeleted: () => void;
   onOpenSettings: () => void;
 }) {
   const { bot, conversationId, models } = props;
@@ -151,7 +148,9 @@ export function ChatPane(props: {
   };
 
   const available = models.flatMap((g) => g.models.map((m) => ({ ref: `${g.providerId}/${m.id}`, m })));
-  const fallbackRef = (bot.defaultModel && available.some((a) => a.ref === bot.defaultModel) ? bot.defaultModel : available[0]?.ref) ?? '';
+  // Project default, then the bot's, then the first connected model.
+  const preferred = [info?.project?.defaultModel, bot.defaultModel].find((r) => r && available.some((a) => a.ref === r));
+  const fallbackRef = preferred ?? available[0]?.ref ?? '';
   const activeRef = available.some((a) => a.ref === model) ? model : fallbackRef;
   const active = available.find((a) => a.ref === activeRef)?.m;
   const busy = bot.streaming || live !== null;
@@ -304,7 +303,6 @@ export function ChatPane(props: {
         <HeaderButton label={compareOn ? 'Leave compare mode (Ctrl+Shift+C)' : 'Compare models (Ctrl+Shift+C)'} onClick={() => setCompareOn((on) => !on)} pressed={compareOn}>
           <Columns2 size={16} />
         </HeaderButton>
-        <HistoryMenu botId={bot.id} currentId={conversationId} onOpen={props.onOpenConversation} onCurrentDeleted={props.onCurrentDeleted} />
         <HeaderButton label="New chat (Ctrl+N)" onClick={props.onNewChat}>
           <SquarePen size={16} />
         </HeaderButton>

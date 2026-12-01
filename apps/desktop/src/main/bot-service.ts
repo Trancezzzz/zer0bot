@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import {
   costUsd,
   LEGACY_AVATARS,
@@ -6,7 +6,9 @@ import {
   toModelRef,
   type BotInput,
   type BotSummary,
+  type ChatHit,
   type ConversationSummary,
+  type ProjectSummary,
   type AttachmentInput,
   type ContentPart,
   type StoredMessage,
@@ -17,7 +19,7 @@ import {
 } from '@zer0bot/core';
 import { lookupModel } from '@zer0bot/providers';
 import type { Db } from './db';
-import { conversations, messages, personas, settings, usage } from './db/schema';
+import { conversations, messages, personas, projects, settings, usage } from './db/schema';
 import type { AttachmentStore } from './attachments';
 import type { ProviderService } from './providers-service';
 
@@ -126,6 +128,28 @@ export function createBotService(db: Db, providers: ProviderService, attachments
 
   const botFor = (conv: typeof conversations.$inferSelect) =>
     conv.personaId ? db.select().from(personas).where(eq(personas.id, conv.personaId)).get() : undefined;
+  const projectFor = (conv: typeof conversations.$inferSelect) =>
+    conv.projectId ? db.select().from(projects).where(eq(projects.id, conv.projectId)).get() : undefined;
+  /** Bot instructions, then the project's shared instructions (if the chat is in a project). */
+  const systemFor = (bot: { systemPrompt: string } | undefined, conv: typeof conversations.$inferSelect, extra?: string) => {
+    const p = projectFor(conv);
+    return [bot?.systemPrompt, p?.instructions?.trim() && `Project "${p.name}" instructions:\n${p.instructions.trim()}`, extra].filter(Boolean).join('\n\n') || undefined;
+  };
+  const summarize = (c: typeof conversations.$inferSelect): ConversationSummary => {
+    const p = projectFor(c);
+    return { id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly, archived: c.archived, project: p ? { id: p.id, name: p.name, defaultModel: p.defaultModel } : null };
+  };
+  /** Chats with at least one message, joined with their bot, newest first. */
+  const hits = (where: ReturnType<typeof and>, limit: number): ChatHit[] =>
+    db
+      .select({ id: conversations.id, title: conversations.title, botId: personas.id, botName: personas.name, updatedAt: conversations.updatedAt, projectId: conversations.projectId })
+      .from(conversations)
+      .innerJoin(personas, eq(conversations.personaId, personas.id))
+      .where(and(isNotNull(conversations.activeLeafId), eq(conversations.archived, false), where))
+      .orderBy(desc(conversations.updatedAt))
+      .limit(limit)
+      .all()
+      .map((h) => ({ ...h, updatedAt: h.updatedAt.getTime() }));
 
   function checkVision(providerId: string, modelId: string, atts?: AttachmentInput[]) {
     if (atts?.some((a) => a.type === 'image') && lookupModel(providerId, modelId)?.capabilities.vision === false) {
@@ -350,17 +374,59 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       db.update(conversations).set({ activeLeafId: leaf }).where(eq(conversations.id, conversationId)).run();
     },
 
-    conversations(botId: string): ConversationSummary[] {
-      return db.select().from(conversations).where(and(eq(conversations.personaId, botId), eq(conversations.archived, false)))
+    conversations(botId: string, archived = false): ConversationSummary[] {
+      return db.select().from(conversations).where(and(eq(conversations.personaId, botId), eq(conversations.archived, archived)))
         .orderBy(desc(conversations.pinned), desc(conversations.updatedAt)).all()
         .filter((c) => c.activeLeafId)
-        .map((c) => ({ id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly }));
+        .map(summarize);
     },
 
     conversation(id: string): ConversationSummary | null {
       const c = db.select().from(conversations).where(eq(conversations.id, id)).get();
-      return c ? { id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly } : null;
+      return c ? summarize(c) : null;
     },
+
+    archiveConversation(id: string, archived: boolean) {
+      db.update(conversations).set({ archived }).where(eq(conversations.id, id)).run();
+    },
+
+    setProject(conversationId: string, projectId: string | null) {
+      db.update(conversations).set({ projectId }).where(eq(conversations.id, conversationId)).run();
+    },
+
+    /** Title or message-text match across all bots (case-insensitive); empty query = most recent. */
+    search(query: string, limit = 20): ChatHit[] {
+      const q = query.trim();
+      if (!q) return hits(undefined, limit);
+      const pattern = `%${q.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
+      const inMessages = sql`exists (select 1 from ${messages} where ${messages.conversationId} = ${conversations.id} and ${messages.content} like ${pattern} escape '\\')`;
+      return hits(or(sql`${conversations.title} like ${pattern} escape '\\'`, inMessages), limit);
+    },
+
+    projects(): ProjectSummary[] {
+      const counts = new Map(
+        db.select({ id: conversations.projectId, n: sql<number>`count(*)` }).from(conversations)
+          .where(and(isNotNull(conversations.projectId), isNotNull(conversations.activeLeafId), eq(conversations.archived, false)))
+          .groupBy(conversations.projectId).all().map((r) => [r.id, r.n]),
+      );
+      return db.select().from(projects).orderBy(asc(projects.name)).all()
+        .map((p) => ({ id: p.id, name: p.name, instructions: p.instructions ?? '', defaultModel: p.defaultModel, chatCount: counts.get(p.id) ?? 0, updatedAt: p.updatedAt.getTime() }));
+    },
+
+    saveProject(input: { id?: string; name: string; instructions: string; defaultModel: string | null }): { id: string } {
+      const row = { name: input.name, instructions: input.instructions, defaultModel: input.defaultModel, updatedAt: new Date() };
+      if (input.id) {
+        db.update(projects).set(row).where(eq(projects.id, input.id)).run();
+        return { id: input.id };
+      }
+      return db.insert(projects).values(row).returning({ id: projects.id }).get();
+    },
+
+    deleteProject(id: string) {
+      db.delete(projects).where(eq(projects.id, id)).run(); // chats are unfiled (FK: set null)
+    },
+
+    projectChats: (projectId: string): ChatHit[] => hits(eq(conversations.projectId, projectId), 200),
 
     /** Most recently active chats across all bots (tray "Recent chats"). */
     recent(limit = 5) {
@@ -447,7 +513,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       const mentioned = input.asBot ? db.select().from(personas).where(eq(personas.id, input.asBot)).get() : undefined;
       if (input.asBot && !mentioned) throw new Error('Mentioned bot not found');
       const bot = mentioned ?? botFor(conv);
-      const ref = await resolveModel(mentioned?.defaultModel ?? input.model, bot?.defaultModel ?? null);
+      const ref = await resolveModel(mentioned?.defaultModel ?? input.model, projectFor(conv)?.defaultModel ?? bot?.defaultModel ?? null);
       const { providerId, modelId } = parseModelRef(ref)!;
       checkVision(providerId, modelId, input.attachments);
 
@@ -472,7 +538,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
         providerId,
         request: {
           model: modelId,
-          system: [bot?.systemPrompt, input.systemExtra].filter(Boolean).join('\n\n') || undefined,
+          system: systemFor(bot, conv, input.systemExtra),
           messages: history,
           reasoning: input.reasoning,
           ...sampling(bot),
@@ -507,7 +573,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
           assistantMessageId: assistant.id,
           model: t.ref,
           providerId: t.providerId,
-          request: { model: t.modelId, system: bot?.systemPrompt || undefined, messages: history, reasoning: input.reasoning, ...sampling(bot) },
+          request: { model: t.modelId, system: systemFor(bot, conv), messages: history, reasoning: input.reasoning, ...sampling(bot) },
           run: makeRun(conv.id, assistant.id, t.providerId, t.modelId),
         };
       });
@@ -534,7 +600,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       if (!conv) throw new Error('Conversation not found');
       const mentioned = asBot ? db.select().from(personas).where(eq(personas.id, asBot)).get() : undefined;
       const bot = mentioned ?? botFor(conv);
-      return resolveModel(mentioned?.defaultModel ?? explicit, bot?.defaultModel ?? null);
+      return resolveModel(mentioned?.defaultModel ?? explicit, projectFor(conv)?.defaultModel ?? bot?.defaultModel ?? null);
     },
 
     /** Keeps a conversation marked busy across all steps of an agent turn. */

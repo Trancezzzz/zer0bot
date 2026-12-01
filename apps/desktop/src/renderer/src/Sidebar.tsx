@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { Plus, Search, Settings, X } from 'lucide-react';
-import type { BotSummary } from '@zer0bot/core';
+import { useState } from 'react';
+import { Plus, Search, Settings } from 'lucide-react';
+import type { BotSummary, ModelGroup } from '@zer0bot/core';
+import { BotChats, ProjectsSection } from './SidebarChats';
 import { BotAvatar } from './BotAvatar';
 import { setAppearance } from './appearance';
 
@@ -21,76 +22,45 @@ export function Sidebar({
   onSelect,
   onNewBot,
   onSettings,
-  searchSignal,
+  onSearch,
+  conversationId,
+  models,
+  onOpenChat,
+  onNewChat,
+  onNewChatIn,
+  onCurrentDeleted,
 }: {
   bots: BotSummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
   onNewBot: () => void;
   onSettings: () => void;
-  /** Increments when the "search" command fires. */
-  searchSignal: number;
+  /** Opens the command palette (Ctrl+K). */
+  onSearch: () => void;
+  conversationId: string | null;
+  models: ModelGroup[];
+  onOpenChat: (botId: string, id: string) => void;
+  onNewChat: () => void;
+  onNewChatIn: (projectId: string) => void;
+  onCurrentDeleted: () => void;
 }) {
-  const [query, setQuery] = useState('');
-  const [searching, setSearching] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-
-  // Ctrl+K: open search (or refocus it if already open).
-  const [seenSignal, setSeenSignal] = useState(searchSignal);
-  if (searchSignal !== seenSignal) {
-    setSeenSignal(searchSignal);
-    setSearching(true);
-  }
-  useEffect(() => {
-    if (searchSignal) input.current?.focus();
-  }, [searchSignal]);
-
-  const q = query.trim().toLowerCase();
-  const matches = q
-    ? bots.filter((b) => b.name.toLowerCase().includes(q) || b.lastMessage?.toLowerCase().includes(q))
-    : bots;
-  const pinned = q ? [] : matches.filter((b) => b.pinned);
-  const rest = q ? matches : matches.filter((b) => !b.pinned);
-
-  const closeSearch = () => {
-    setSearching(false);
-    setQuery('');
-  };
+  const pinned = bots.filter((b) => b.pinned);
+  const rest = bots.filter((b) => !b.pinned);
+  const selected = bots.find((b) => b.id === selectedId);
 
   return (
     <nav aria-label="Bots" className="relative flex h-full shrink-0 flex-col border-r border-border bg-bg" style={{ width: 'var(--z-sidebar-w, 288px)' }}>
       <ResizeHandle />
       <div className={`drag flex h-12 shrink-0 items-center gap-1 pr-3 ${isMac ? 'pl-20' : 'pl-4'}`}>
-        {searching ? (
-          <div className="no-drag flex flex-1 items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5">
-            <Search size={14} className="text-muted" aria-hidden="true" />
-            <input
-              ref={input}
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && closeSearch()}
-              placeholder="Search bots and chats"
-              aria-label="Search bots and chats"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
-            />
-            <button type="button" onClick={closeSearch} aria-label="Close search" className="text-muted hover:text-fg">
-              <X size={14} />
-            </button>
-          </div>
-        ) : (
-          <>
-            <span className="flex-1 text-sm font-semibold tracking-tight">
-              zer<span className="text-accent">0</span>bot
-            </span>
-            <IconButton label="Search (Ctrl+K)" onClick={() => setSearching(true)}>
-              <Search size={16} />
-            </IconButton>
-            <IconButton label="New bot" onClick={onNewBot}>
-              <Plus size={18} />
-            </IconButton>
-          </>
-        )}
+        <span className="flex-1 text-sm font-semibold tracking-tight">
+          zer<span className="text-accent">0</span>bot
+        </span>
+        <IconButton label="Search and commands (Ctrl+K)" onClick={onSearch}>
+          <Search size={16} />
+        </IconButton>
+        <IconButton label="New bot" onClick={onNewBot}>
+          <Plus size={18} />
+        </IconButton>
       </div>
 
       <div className="z-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-3">
@@ -116,7 +86,12 @@ export function Sidebar({
           </ul>
         )}
 
-        <ul className="flex flex-col gap-0.5" aria-label={q ? 'Search results' : 'All bots'}>
+        {selected && (
+          <BotChats botId={selected.id} botName={selected.name} currentId={conversationId} onOpen={(id) => onOpenChat(selected.id, id)} onNewChat={onNewChat} onCurrentDeleted={onCurrentDeleted} />
+        )}
+        <ProjectsSection currentId={conversationId} models={models} onOpenChat={onOpenChat} onNewChatIn={onNewChatIn} />
+        {rest.length > 0 && <h3 className="px-2 pb-1 pt-3 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">Bots</h3>}
+        <ul className="flex flex-col gap-0.5" aria-label="All bots">
           {rest.map((b, i) => (
             <li key={b.id} className="z-fade-up" style={{ animationDelay: `${i * 30}ms` }}>
               <button
@@ -148,7 +123,6 @@ export function Sidebar({
               </button>
             </li>
           ))}
-          {q && rest.length === 0 && <li className="px-2 py-6 text-center text-sm text-muted">No bots match “{query}”.</li>}
         </ul>
       </div>
 

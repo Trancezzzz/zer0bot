@@ -35,6 +35,7 @@ import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
 import { createAppLock } from './app-lock';
 import { createSandboxes } from './sandbox';
+import { createSearchEngine, SEARCH_URL } from './search-engine';
 import { createMedia } from './media';
 import { startUpdater } from './updater';
 import { redact, startLogging } from './logs';
@@ -272,11 +273,30 @@ void app.whenReady().then(() => {
   const mcp = createMcp({ servers: mcpServers, secretsFor: mcpSecrets, onChange: () => broadcast('mcp:changed', {}), version: app.getVersion() });
   disposers.push(() => void mcp.dispose());
 
+  const searchEngine = createSearchEngine(sandboxes, (s) => broadcast('search:status', s));
+  disposers.push(() => searchEngine.stop());
   const toolHost = createToolHost({
     settings: toolSettings,
     searchKey: () => secrets.get('search'),
+    // Tests never touch the machine-wide search box.
+    localSearch: process.env['ZER0BOT_E2E'] ? undefined : {
+      url: SEARCH_URL,
+      ensure: async () => {
+        // First install takes a minute or two: fall through to the next source instead of waiting.
+        if (searchEngine.status().state === 'installing') throw new Error('still installing');
+        await searchEngine.ensure();
+      },
+      usable: () => searchEngine.status().state !== 'unavailable',
+    },
     sources: [{ tools: () => [codeRunner as Tool] }, mcp],
   });
+  if (!getSetting('searchLocalDefault')) {
+    if (toolSettings().search?.kind === 'free') saveToolSettings({ search: { kind: 'local' } });
+    setSetting('searchLocalDefault', true);
+  }
+  if (toolSettings().search?.kind === 'local' && !getSetting('searchEngineInstalled') && !process.env['ZER0BOT_E2E']) {
+    void searchEngine.ensure().then(() => setSetting('searchEngineInstalled', true), (err: unknown) => console.warn('[search] setup failed', err));
+  }
   const changed = () => {
     broadcast('data:changed', { scope: 'bots' });
     desktop.refreshTray();
@@ -348,7 +368,8 @@ void app.whenReady().then(() => {
     'tools:setSearch': ({ kind, apiKey, baseUrl }) => {
       if (apiKey) secrets.set('search', apiKey);
       saveToolSettings({ search: kind ? { kind, ...(kind === 'searxng' && { baseUrl }) } : null });
-      if (!kind || kind === 'free') secrets.delete('search');
+      if (kind === 'local') void searchEngine.ensure().catch(() => {});
+      if (!kind || kind === 'free' || kind === 'local') secrets.delete('search');
     },
     'tools:addFolder': async (_input, e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
@@ -592,7 +613,27 @@ void app.whenReady().then(() => {
     'conversations:clear': ({ conversationId }) => bots.clear(conversationId),
     'conversations:get': ({ conversationId }) => bots.conversation(conversationId),
     'conversations:messagesById': ({ conversationId, ids }) => bots.messagesByIds(conversationId, ids),
-    'conversations:list': ({ botId }) => bots.conversations(botId),
+    'conversations:list': ({ botId, archived }) => bots.conversations(botId, archived),
+    'conversations:archive': ({ conversationId, archived }) => {
+      bots.archiveConversation(conversationId, archived);
+      changed();
+    },
+    'conversations:setProject': ({ conversationId, projectId }) => {
+      bots.setProject(conversationId, projectId);
+      changed();
+    },
+    'conversations:search': ({ query, limit }) => bots.search(query, limit),
+    'projects:list': () => bots.projects(),
+    'projects:save': (input) => {
+      const r = bots.saveProject(input);
+      changed();
+      return r;
+    },
+    'projects:delete': ({ id }) => {
+      bots.deleteProject(id);
+      changed();
+    },
+    'projects:conversations': ({ projectId }) => bots.projectChats(projectId),
     'conversations:rename': ({ conversationId, title }) => bots.renameConversation(conversationId, title),
     'conversations:pin': ({ conversationId, pinned }) => bots.pinConversation(conversationId, pinned),
     'conversations:delete': ({ conversationId }) => {
@@ -635,6 +676,11 @@ void app.whenReady().then(() => {
     },
     'update:install': () => updater.install(),
     'update:pending': () => pendingUpdate,
+    'search:status': () => searchEngine.status(),
+    'search:repair': async () => {
+      await searchEngine.remove().catch(() => {});
+      void searchEngine.ensure().catch(() => {});
+    },
     'sandbox:status': ({ botId }) => sandboxes.status(botId),
     'sandbox:activity': ({ botId }) => sandboxes.activity(botId),
     'sandbox:list': ({ botId, path }) => sandboxes.list(botId, path),

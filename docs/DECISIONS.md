@@ -184,3 +184,14 @@
   bots act without interrupting; MCP tools and non-full-access sandboxes still ask, and local-only
   chats always ask before anything leaves the computer. Callers can still opt out with
   `tools: false` (no UI uses it).
+
+- **Web search runs on the user's own SearXNG.** The keyless Wikipedia/DuckDuckGo-answers source was
+  not web search ("best laptop 2026" returned an article on a music genre). Free web-search APIs with
+  real coverage don't exist, and zer0bot itself still never scrapes result pages: it installs
+  SearXNG, open-source meta-search software, on the user's computer (WSL distro or Docker container,
+  bound to 127.0.0.1). The user's own engine queries Google, Bing, Brave and others, like a browser
+  would. The server runs as a foreground child process zer0bot owns, because WSL kills background
+  jobs when their wsl.exe exits. A fallback chain (local engine, key provider, free sources) keeps
+  search answering while it installs or if an engine is blocked.
+- **Projects group chats across bots** (folders, not separate bots): instructions append to the
+  bot's own, and the project's default model beats the bot's but not an explicit pick.

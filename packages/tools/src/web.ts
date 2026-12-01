@@ -177,65 +177,110 @@ export const readUrl: Tool<{ url: string }> = {
   },
 };
 
-export type SearchConfig = { kind: 'free'; lang?: string } | { kind: 'tavily'; apiKey: string } | { kind: 'brave'; apiKey: string } | { kind: 'searxng'; baseUrl: string };
+export type SearchConfig =
+  | { kind: 'free'; lang?: string }
+  | { kind: 'tavily'; apiKey: string }
+  | { kind: 'brave'; apiKey: string }
+  /** `ensure` starts a local engine first (zer0bot's built-in SearXNG) and resolves when it answers. */
+  | { kind: 'searxng'; baseUrl: string; ensure?: () => Promise<void>; label?: string };
+
+export type Recency = 'day' | 'week' | 'month' | 'year';
 
 interface Hit {
   title: string;
   url: string;
   snippet: string;
+  date?: string;
 }
 
-async function search(cfg: SearchConfig, query: string, ctx: ToolContext): Promise<Hit[]> {
+const RESULTS = 8;
+const BRAVE_FRESHNESS: Record<Recency, string> = { day: 'pd', week: 'pw', month: 'pm', year: 'py' };
+const TAVILY_DAYS: Record<Recency, number> = { day: 1, week: 7, month: 31, year: 365 };
+
+/** Same page (ignoring scheme, www., trailing slash and #fragment) counts once. */
+const urlKey = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase();
+const dedupe = (hits: Hit[]) => {
+  const seen = new Set<string>();
+  return hits.filter((h) => h.url && !seen.has(urlKey(h.url)) && seen.add(urlKey(h.url)));
+};
+const day = (d: unknown) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : undefined);
+
+async function search(cfg: SearchConfig, query: string, recency: Recency | undefined, ctx: ToolContext): Promise<Hit[]> {
   const f = ctx.fetch ?? fetch;
-  const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(20_000)]);
+  const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(25_000)]);
   if (cfg.kind === 'free') return freeSearch(query, cfg.lang ?? 'en', f, signal);
   if (cfg.kind === 'tavily') {
     const res = await f('https://api.tavily.com/search', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.apiKey}` },
-      body: JSON.stringify({ query, max_results: 6 }),
+      body: JSON.stringify({ query, max_results: RESULTS, ...(recency && { days: TAVILY_DAYS[recency], topic: recency === 'day' || recency === 'week' ? 'news' : 'general' }) }),
       signal,
     });
     if (!res.ok) throw new Error(`Tavily search failed: HTTP ${res.status}`);
-    const j = (await res.json()) as { results: { title: string; url: string; content: string }[] };
-    return j.results.map((r) => ({ title: r.title, url: r.url, snippet: r.content }));
+    const j = (await res.json()) as { results: { title: string; url: string; content: string; published_date?: string }[] };
+    return j.results.map((r) => ({ title: r.title, url: r.url, snippet: r.content, date: day(r.published_date) }));
   }
   if (cfg.kind === 'brave') {
-    const res = await f(`https://api.search.brave.com/res/v1/web/search?${new URLSearchParams({ q: query, count: '6' })}`, {
+    const res = await f(`https://api.search.brave.com/res/v1/web/search?${new URLSearchParams({ q: query, count: String(RESULTS), ...(recency && { freshness: BRAVE_FRESHNESS[recency] }) })}`, {
       headers: { accept: 'application/json', 'x-subscription-token': cfg.apiKey },
       signal,
     });
     if (!res.ok) throw new Error(`Brave search failed: HTTP ${res.status}`);
-    const j = (await res.json()) as { web?: { results: { title: string; url: string; description: string }[] } };
-    return (j.web?.results ?? []).map((r) => ({ title: r.title, url: r.url, snippet: htmlToText(r.description).text }));
+    const j = (await res.json()) as { web?: { results: { title: string; url: string; description: string; page_age?: string }[] } };
+    return (j.web?.results ?? []).map((r) => ({ title: r.title, url: r.url, snippet: htmlToText(r.description).text, date: day(r.page_age) }));
   }
-  const res = await f(`${cfg.baseUrl.replace(/\/+$/, '')}/search?${new URLSearchParams({ q: query, format: 'json' })}`, { signal });
+  await cfg.ensure?.();
+  const params = new URLSearchParams({ q: query, format: 'json', ...(recency && { time_range: recency }) });
+  const res = await f(`${cfg.baseUrl.replace(/\/+$/, '')}/search?${params}`, { signal });
   if (!res.ok) throw new Error(`SearXNG search failed: HTTP ${res.status} (is the JSON format enabled?)`);
-  const j = (await res.json()) as { results: { title: string; url: string; content?: string }[] };
-  return j.results.slice(0, 6).map((r) => ({ title: r.title, url: r.url, snippet: r.content ?? '' }));
+  const j = (await res.json()) as { results: { title: string; url: string; content?: string; publishedDate?: string | null }[] };
+  return j.results.map((r) => ({ title: r.title, url: r.url, snippet: r.content ?? '', date: day(r.publishedDate) }));
 }
 
-export function webSearch(cfg: SearchConfig): Tool<{ query: string }> {
+const SOURCE: Record<SearchConfig['kind'], string> = { free: 'Wikipedia + DuckDuckGo answers', tavily: 'Tavily', brave: 'Brave Search', searxng: 'SearXNG' };
+
+/**
+ * web_search over a chain of backends: the first that returns results wins, so search keeps
+ * working while the local engine installs or a key runs out.
+ */
+export function webSearch(cfg: SearchConfig | SearchConfig[]): Tool<{ query: string; recency?: Recency }> {
+  const chain = Array.isArray(cfg) ? cfg : [cfg];
+  const onlyFree = chain.every((c) => c.kind === 'free');
   return {
     name: 'web_search',
     title: 'Search the web',
     risk: 'external',
-    description:
-      cfg.kind === 'free'
-        ? 'Look up facts, people, places and concepts (Wikipedia and DuckDuckGo answers). Returns titles, URLs and snippets; use read_url to read one in full. Not for breaking news.'
-        : 'Search the web for current information. Returns titles, URLs and snippets; use read_url to read a result in full.',
-    parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
-    async run({ query }, ctx) {
-      try {
-        const hits = await search(cfg, String(query), ctx);
-        if (!hits.length) return { content: 'No results.' };
-        return {
-          content: hits.map((h, i) => `[${i + 1}] ${h.title}\n${h.url}\n${h.snippet}`).join('\n\n'),
-          citations: hits.map((h) => ({ url: h.url, title: h.title })),
-        };
-      } catch (err) {
-        return { content: err instanceof Error ? err.message : String(err), isError: true };
+    description: onlyFree
+      ? 'Look up facts, people, places and concepts (Wikipedia and DuckDuckGo answers). Returns titles, URLs and snippets; use read_url to read one in full. Not for breaking news.'
+      : 'Search the web for current information. Returns titles, URLs, dates and snippets; use read_url to read the best results in full before answering. Set recency for news and recent events.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search terms, like you would type into a search engine' },
+        recency: { type: 'string', enum: ['day', 'week', 'month', 'year'], description: 'Only results from this period (for news and recent events)' },
+      },
+      required: ['query'],
+    },
+    async run({ query, recency }, ctx) {
+      const errors: string[] = [];
+      for (const c of chain) {
+        try {
+          const hits = dedupe(await search(c, String(query), recency, ctx)).slice(0, RESULTS);
+          if (!hits.length) {
+            errors.push(`${c.kind === 'searxng' ? (c.label ?? SOURCE.searxng) : SOURCE[c.kind]}: no results`);
+            continue;
+          }
+          const note = errors.length ? `(Searched with ${c.kind === 'searxng' ? (c.label ?? SOURCE.searxng) : SOURCE[c.kind]}; ${errors.join('; ')}.)\n\n` : '';
+          return {
+            content: note + hits.map((h, i) => `[${i + 1}] ${h.title}${h.date ? ` (${h.date})` : ''}\n${h.url}\n${h.snippet}`).join('\n\n'),
+            citations: hits.map((h) => ({ url: h.url, title: h.title })),
+          };
+        } catch (err) {
+          if (ctx.signal.aborted) throw err;
+          errors.push(`${c.kind === 'searxng' ? (c.label ?? SOURCE.searxng) : SOURCE[c.kind]}: ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
+      return { content: errors.length ? `Search failed. ${errors.join('; ')}` : 'No results.', isError: errors.some((e) => !e.endsWith('no results')) };
     },
   };
 }

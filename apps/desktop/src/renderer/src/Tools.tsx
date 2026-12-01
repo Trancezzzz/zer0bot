@@ -102,12 +102,12 @@ export function Sources({ citations }: { citations: { url: string; title?: strin
         if (c.url.startsWith('file:')) {
           return (
             <span key={c.url} className="z-fade-up flex max-w-64 items-center overflow-hidden rounded-xl border border-border bg-surface-2/50 text-xs text-muted" style={{ animationDelay: `${i * 30}ms` }}>
-              <button type="button" onClick={() => void api.invoke('knowledge:open', { url: c.url })} title={`Open ${c.title ?? 'file'}`} aria-label={`Open source ${i + 1}: ${c.title ?? 'file'}`} className="flex min-w-0 items-center gap-1.5 px-2 py-1 hover:text-fg">
+              <button type="button" onClick={() => void api.invoke('knowledge:open', { url: c.url })} title={`Open ${c.title ?? 'file'}`} className="flex min-w-0 items-center gap-1.5 px-2 py-1 hover:text-fg">
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-accent/15 text-[0.625rem] font-semibold text-accent">{i + 1}</span>
                 <FileText size={11} className="shrink-0" aria-hidden="true" />
                 <span className="truncate">{c.title}</span>
               </button>
-              <button type="button" onClick={() => void api.invoke('knowledge:open', { url: c.url, reveal: true })} aria-label={`Show ${c.title ?? 'file'} in folder`} title="Show in folder" className="border-l border-border px-1.5 py-1 hover:text-fg">
+              <button type="button" onClick={() => void api.invoke('knowledge:open', { url: c.url, reveal: true })} aria-label={`Show ${c.title ?? 'file'} in folder`} title="Show in folder" className="flex min-h-[24px] min-w-[28px] items-center justify-center border-l border-border hover:text-fg">
                 <FolderOpen size={11} />
               </button>
             </span>
@@ -179,7 +179,7 @@ export function ApprovalCard({ a }: { a: Approval }) {
 /** Settings → Tools: web search provider, shared folders, trusted tools, agent step limit. */
 export function ToolsSettings() {
   const [cfg, setCfg] = useState<ToolsConfig | null>(null);
-  const [kind, setKind] = useState<'free' | 'tavily' | 'brave' | 'searxng' | ''>('');
+  const [kind, setKind] = useState<'local' | 'free' | 'tavily' | 'brave' | 'searxng' | ''>('');
   const [key, setKey] = useState('');
   const [url, setUrl] = useState('');
   const [saved, setSaved] = useState(false);
@@ -209,8 +209,9 @@ export function ToolsSettings() {
           {(
             [
               ['', 'Off'],
-              ['free', 'Free (no key)'],
-              ['searxng', 'SearXNG (free, self-hosted)'],
+              ['local', 'zer0bot search (free, private)'],
+              ['free', 'Wikipedia only'],
+              ['searxng', 'My SearXNG'],
               ['brave', 'Brave Search'],
               ['tavily', 'Tavily'],
             ] as const
@@ -227,9 +228,10 @@ export function ToolsSettings() {
             </button>
           ))}
         </div>
+        {kind === 'local' && <LocalSearchStatus />}
         {kind === 'free' && (
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">
-            Wikipedia and DuckDuckGo instant answers through their official public APIs: no account, no cost. Best for facts and explanations. For news and the whole web, run SearXNG or add a key.
+            Wikipedia and DuckDuckGo instant answers through their official APIs. Good for facts, not for news or the wider web. zer0bot search covers the whole web, also free.
           </p>
         )}
         {(kind === 'tavily' || kind === 'brave') && (
@@ -241,7 +243,7 @@ export function ToolsSettings() {
           </Field>
         )}
         {kind === 'searxng' && (
-          <Field label="SearXNG URL" htmlFor="searx-url" hint="Free, private meta-search you run yourself: docker run -p 8888:8080 searxng/searxng, then add json to search.formats in its settings.yml.">
+          <Field label="SearXNG URL" htmlFor="searx-url" hint="A SearXNG instance you already run elsewhere. Add json to search.formats in its settings.yml.">
             <input id="searx-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://127.0.0.1:8888" className={inputClass} />
           </Field>
         )}
@@ -319,3 +321,41 @@ export function ToolsSettings() {
   );
 }
 
+
+const ENGINE_TEXT = {
+  absent: 'Not set up yet.',
+  installing: 'Setting up (first time only, about 1–2 minutes)…',
+  starting: 'Starting…',
+  ready: 'Ready.',
+  error: 'Something went wrong.',
+  unavailable: 'Can’t run on this computer.',
+} as const;
+
+/** zer0bot's own search engine: live status and a repair button. */
+function LocalSearchStatus() {
+  const [st, setSt] = useState<IpcEvents['search:status'] | null>(null);
+  useEffect(() => {
+    void api.invoke('search:status').then(setSt);
+  }, []);
+  useEvent('search:status', setSt);
+  if (!st) return null;
+  const busy = st.state === 'installing' || st.state === 'starting';
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">
+      <p>
+        A private search engine (SearXNG) running on this computer. It searches Google, Bing, Brave, DuckDuckGo and more with no account, key or cost.
+        Until it’s ready, searches use Wikipedia and DuckDuckGo answers.
+      </p>
+      <p role="status" className="flex items-center gap-1.5 text-fg">
+        {busy ? <Loader2 size={12} className="animate-spin text-accent" aria-hidden="true" /> : st.state === 'ready' ? <ShieldCheck size={12} className="text-green-400" aria-hidden="true" /> : <ShieldAlert size={12} className="text-amber-400" aria-hidden="true" />}
+        {ENGINE_TEXT[st.state]}
+        {st.message && <span className="text-muted">{st.message}</span>}
+      </p>
+      {!busy && st.state !== 'unavailable' && (
+        <button type="button" onClick={() => void api.invoke('search:repair')} className="w-fit rounded-full border border-border px-3 py-1 text-fg hover:border-accent">
+          {st.state === 'ready' ? 'Reinstall' : st.state === 'absent' ? 'Set up now' : 'Repair'}
+        </button>
+      )}
+    </div>
+  );
+}

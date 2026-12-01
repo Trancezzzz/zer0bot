@@ -261,6 +261,22 @@ Mermaid, date-grouped chat history, onboarding, fuzzy model picker with capabili
 - Published at github.com/Trancezzzz/zer0bot; Windows installer and auto-update feed on GitHub
   Releases.
 
+## v0.1.3: navigation, projects, real web search (2026-12-01)
+
+- Command palette (Ctrl/⌘+K): jump to any action, bot, project or chat; chats are searched by title
+  and message text across all bots.
+- Sidebar: the current bot's chats grouped Today / Yesterday / Last 7 days / Older, with pin, rename,
+  move to project, archive (and an Archived list) and delete. Replaces the History popup.
+- Projects (spec §8): folders of chats from any bot, with shared instructions added to the system
+  prompt and an optional default model.
+- Web search that actually searches the web: zer0bot sets up its own SearXNG (open-source
+  meta-search) in a private box on this computer, in the background, about 50 s the first time. No
+  account, key or per-query cost. web_search falls back to your key (Brave/Tavily) and then to
+  Wikipedia + DuckDuckGo answers, so it always answers; new recency filter (day/week/month/year),
+  dates on results, de-duplication. Settings → Tools shows its status with Repair.
+- Not yet: project shared files (knowledge is per bot today); online accounts and sync (needs a
+  hosted backend; see the proposal in the reply).
+
 ### Still to do
 
 - Move the remaining renderer strings and the main-process strings (menus, dialogs,

@@ -49,7 +49,7 @@ export function buildMenu(actions: {
       submenu: [
         { label: 'New Chat', accelerator: 'CmdOrCtrl+N', click: () => command('newChat') },
         { label: 'New Bot…', accelerator: 'CmdOrCtrl+Shift+B', click: () => command('newBot') },
-        { label: 'Search Bots', accelerator: 'CmdOrCtrl+K', click: () => command('search') },
+        { label: 'Search and Commands…', accelerator: 'CmdOrCtrl+K', click: () => command('search') },
         { label: 'Choose Model', accelerator: 'CmdOrCtrl+/', click: () => command('modelPicker') },
         { label: 'Compare Models', accelerator: 'CmdOrCtrl+Shift+C', click: () => command('compare') },
         { label: 'Prompt Library', accelerator: 'CmdOrCtrl+Shift+P', click: () => command('prompts') },

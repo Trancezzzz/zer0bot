@@ -24,6 +24,8 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     colorScheme: null, // don't emulate: the app's own theme setting decides
   });
   const win = await mainWindow(app);
+  // Message checks are scoped to the conversation: chat titles and previews in the sidebar repeat the same text.
+  const chatPane = win.locator('section[aria-label^="Chat with"]');
   win.on('pageerror', (e) => console.log('PAGEERROR', e.message));
   win.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text()));
   await app.evaluate(({ BrowserWindow }) => {
@@ -127,10 +129,9 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('listbox', { name: 'Models' })).toBeVisible();
     await shot('09-model-picker');
     await win.keyboard.press('Escape');
-    await win.getByRole('button', { name: 'Chat history' }).click();
-    await expect(win.getByRole('button', { name: /palindrome checker/ })).toBeVisible();
+    // The current bot's chats are listed in the sidebar, grouped by date.
+    await expect(win.getByRole('region', { name: 'Chats with Coder' }).getByRole('button', { name: /palindrome checker/ }).first()).toBeVisible();
     await shot('10-history');
-    await win.keyboard.press('Escape');
 
     // 7. Sidebar shows the conversation preview for a non-pinned bot after chatting with it.
     await sidebar.getByRole('button', { name: /Tutor/ }).click();
@@ -174,7 +175,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(quick.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
     await shot('13-quick-ask', quick);
     await quick.getByRole('button', { name: /Open in full window/ }).click();
-    await expect(win.getByText('Hello from Quick Ask')).toBeVisible();
+    await expect(chatPane.getByText('Hello from Quick Ask')).toBeVisible();
     // Quick Ask answers as the bot you last used in the main window.
     await expect(win.getByRole('button', { name: 'Edit bot' }).or(win.getByTitle('Edit bot'))).toContainText('Analyst');
     await shot('14-quick-to-main');
@@ -222,7 +223,6 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     // 13. Tools are always on: the model uses them by itself. The calculator and the sandboxed code
     // runner run without asking; the system prompt explains the available tools.
     // Scope to the conversation: an unpinned bot's sidebar row previews the same reply text.
-    const chatPane = win.locator('section[aria-label^="Chat with"]');
     await box.fill('please calculate 6 times 7');
     await box.press('Enter');
     await expect(chatPane.getByText('The tool returned 42.')).toBeVisible({ timeout: 30_000 });
@@ -255,7 +255,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     const withKnowledge = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
     expect(withKnowledge.messages[0]!.content).toContain('[1] refunds.md, Refund policy');
     expect(withKnowledge.messages[0]!.content).toContain('30 days');
-    await expect(win.getByRole('button', { name: /Open source 1: refunds.md/ }).last()).toBeVisible();
+    await expect(chatPane.getByRole('button', { name: /^1\s*refunds\.md/ }).last()).toBeVisible();
     await shot('21-knowledge-citations');
     rmSync(kb, { recursive: true, force: true });
 
@@ -289,7 +289,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByRole('tab', { name: 'Tools' }).click();
     await win.getByRole('button', { name: 'Add MCP server' }).click();
     await win.getByLabel('Name', { exact: true }).fill('Adder');
-    await win.getByLabel('Command').fill(`node "${join(appDir, 'e2e/fixtures/mcp-add-server.mjs')}"`);
+    await win.getByLabel('Command', { exact: true }).fill(`node "${join(appDir, 'e2e/fixtures/mcp-add-server.mjs')}"`);
     await win.getByRole('button', { name: 'Add and connect' }).click();
     await expect(win.getByText('1 tools')).toBeVisible({ timeout: 30_000 });
     await shot('25-mcp');
@@ -422,6 +422,29 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('button', { name: 'Read aloud' }).first()).toBeAttached();
     await expect(win.getByRole('button', { name: 'Voice input' })).toBeVisible();
     await shot('32-image');
+
+    // 22b. Command palette (Ctrl+K) and Projects: search finds chats by message text across bots;
+    // a project's instructions reach the model; archived chats leave the list but stay findable.
+    await clickMenu('Search and Commands…');
+    const palette = win.getByRole('dialog', { name: 'Command palette' });
+    await palette.getByLabel('Search chats, bots, projects and actions').fill('recursion');
+    await expect(palette.getByRole('option', { name: /Tutor/ }).first()).toBeVisible();
+    await shot('35-palette');
+    await palette.getByLabel('Search chats, bots, projects and actions').fill('new project');
+    await win.keyboard.press('Enter');
+    await win.getByLabel('Name').fill('Launch');
+    await win.getByLabel('Shared instructions').fill('We ship on Friday.');
+    await win.getByRole('button', { name: 'Create project' }).click();
+    const projects = win.getByRole('region', { name: 'Projects' });
+    await projects.getByRole('button', { name: 'New chat in Launch' }).click();
+    await box.fill('what is the deadline?');
+    await box.press('Enter');
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    const inProject = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
+    expect(inProject.messages[0]!.content).toContain('Project "Launch" instructions:\nWe ship on Friday.');
+    await projects.getByRole('button', { name: /Launch/ }).first().click();
+    await expect(projects.getByRole('button', { name: /what is the deadline/ })).toBeVisible();
+    await shot('36-projects');
 
     // 23. Accessibility audit (axe, WCAG 2.2 A/AA): the chat view and every Settings tab.
     const audit = async (where: string) => {

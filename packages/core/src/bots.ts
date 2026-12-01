@@ -84,6 +84,29 @@ export interface ConversationSummary {
   pinned: boolean;
   updatedAt: number;
   localOnly: boolean;
+  archived: boolean;
+  /** The project this chat is filed under: its instructions and default model apply. */
+  project: { id: string; name: string; defaultModel: string | null } | null;
+}
+
+/** A chat found by search or listed in a project, across bots. */
+export interface ChatHit {
+  id: string;
+  title: string;
+  botId: string;
+  botName: string;
+  updatedAt: number;
+  projectId: string | null;
+}
+
+/** Projects group chats (from any bot) with shared instructions and a default model. */
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  instructions: string;
+  defaultModel: string | null;
+  chatCount: number;
+  updatedAt: number;
 }
 
 export type ThemeSetting = 'system' | 'dark' | 'light';

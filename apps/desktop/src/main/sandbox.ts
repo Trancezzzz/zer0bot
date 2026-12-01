@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -297,6 +297,17 @@ export function createSandboxes(dir: string, onActivity: (botId: string, entry: 
       }
     },
     tools: (botId: string, autoApprove: boolean): Tool[] => sandboxTools(botId, autoApprove, exec),
+    /**
+     * Starts a long-running command in the box and returns its process. It runs in the foreground of a
+     * wsl.exe/docker exec zer0bot owns, because WSL ends background jobs once their wsl.exe exits.
+     */
+    async daemon(botId: string, command: string): Promise<ChildProcess> {
+      const b = await ensure(botId);
+      const name = nameOf(botId);
+      return b === 'wsl'
+        ? spawn('wsl.exe', ['-d', name, '-u', 'root', '--exec', 'sh', '-c', command], { windowsHide: true, env: { ...process.env, ...WSL_ENV }, stdio: 'ignore' })
+        : spawn(b, ['exec', name, 'sh', '-c', command], { windowsHide: true, stdio: 'ignore' });
+    },
   };
 }
 

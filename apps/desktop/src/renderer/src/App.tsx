@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import type { SavedPrompt } from '@zer0bot/core';
+import type { ProjectSummary, SavedPrompt } from '@zer0bot/core';
+import { CommandPalette, type PaletteCommand } from './CommandPalette';
+import { ProjectDialog } from './SidebarChats';
 import { api, useBots, useEvent, useModels } from './api';
 import { ChatPane } from './ChatPane';
 import { Ring, Skeleton } from './Ring';
@@ -13,7 +15,10 @@ const SettingsDialog = lazy(() => import('./SettingsDialog').then((m) => ({ defa
 const ShortcutsDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m.ShortcutsDialog })));
 const AboutDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m.AboutDialog })));
 import { Sidebar } from './Sidebar';
-import { Plus, RefreshCw, Upload } from 'lucide-react';
+import {
+  Bot, BookOpen, Brain, ChartColumn, Cloud, Columns2, Cpu, DatabaseBackup, FolderPlus, HardDrive, Info, Keyboard, Lock, Palette, PanelLeft, PanelRight, Pencil, Plus, RefreshCw,
+  Settings, SquarePen, SunMoon, Upload, Wrench,
+} from 'lucide-react';
 import { t } from './i18n';
 
 const LAST_BOT = 'zer0bot.lastBot';
@@ -31,7 +36,8 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [editing, setEditing] = useState<'new' | string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
-  const [searchSignal, setSearchSignal] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [newProject, setNewProject] = useState(false);
   const [modelPickerSignal, setModelPickerSignal] = useState(0);
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null);
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
@@ -66,6 +72,45 @@ export function App() {
     reloadBots();
   };
 
+  const openChat = (botId: string, conversationId: string) => setSel({ botId, conversationId });
+  /** A fresh chat with the current bot, filed under a project. */
+  const newChatIn = async (projectId: string) => {
+    if (!bot) return;
+    const r = await api.invoke('bots:open', { id: bot.id, fresh: true });
+    await api.invoke('conversations:setProject', { conversationId: r.conversationId, projectId });
+    setSel({ botId: bot.id, conversationId: r.conversationId });
+  };
+  /** Opens a project's latest chat, or starts one. */
+  const openProject = async (p: ProjectSummary) => {
+    const [latest] = await api.invoke('projects:conversations', { projectId: p.id });
+    if (latest) openChat(latest.botId, latest.id);
+    else await newChatIn(p.id);
+  };
+  const settingsTab = (tab: SettingsTab) => () => setSettingsOpen(tab);
+  const commands: PaletteCommand[] = [
+    { id: 'new-chat', label: 'New chat', shortcut: 'Ctrl+N', Icon: SquarePen, run: () => void newChat() },
+    { id: 'new-bot', label: 'New bot', keywords: 'create persona assistant', Icon: Bot, run: () => setEditing('new') },
+    { id: 'new-project', label: 'New project', keywords: 'folder group', Icon: FolderPlus, run: () => setNewProject(true) },
+    { id: 'model', label: 'Choose model', keywords: 'switch model picker', shortcut: 'Ctrl+/', Icon: Cpu, run: () => setModelPickerSignal((n) => n + 1) },
+    { id: 'compare', label: 'Compare models', shortcut: 'Ctrl+Shift+C', Icon: Columns2, run: () => setCompareSignal((n) => n + 1) },
+    { id: 'canvas', label: 'Toggle Canvas', shortcut: 'Ctrl+.', Icon: PanelRight, run: () => setCanvasSignal((n) => n + 1) },
+    { id: 'prompts', label: 'Prompt library', keywords: 'saved prompts templates', Icon: BookOpen, run: () => setPromptsOpen(true) },
+    { id: 'sidebar', label: 'Toggle sidebar', shortcut: 'Ctrl+B', Icon: PanelLeft, run: () => setSidebarOpen((o) => !o) },
+    ...(bot ? [{ id: 'edit-bot', label: `Edit ${bot.name}`, keywords: 'bot settings instructions sandbox', Icon: Pencil, run: () => setEditing(bot.id) }] : []),
+    { id: 'settings', label: 'Settings', keywords: 'preferences options', shortcut: 'Ctrl+,', Icon: Settings, run: settingsTab('general') },
+    { id: 'providers', label: 'Settings: Providers', keywords: 'api keys connect openai anthropic', Icon: Cloud, run: settingsTab('providers') },
+    { id: 'local', label: 'Settings: Local models', keywords: 'download offline gguf ollama', Icon: HardDrive, run: settingsTab('local') },
+    { id: 'appearance', label: 'Settings: Appearance', keywords: 'theme colours font size', Icon: Palette, run: settingsTab('appearance') },
+    { id: 'tools', label: 'Settings: Tools', keywords: 'search mcp folders approvals', Icon: Wrench, run: settingsTab('tools') },
+    { id: 'memory', label: 'Settings: Memory', Icon: Brain, run: settingsTab('memory') },
+    { id: 'usage', label: 'Settings: Usage', keywords: 'cost tokens budget spend', Icon: ChartColumn, run: settingsTab('usage') },
+    { id: 'data', label: 'Settings: Data & backup', keywords: 'export import restore', Icon: DatabaseBackup, run: settingsTab('data') },
+    { id: 'theme', label: 'Toggle light / dark', keywords: 'theme mode', Icon: SunMoon, run: () => void api.invoke('settings:set', { key: 'theme', value: matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' }) },
+    { id: 'lock', label: 'Lock zer0bot', keywords: 'password', shortcut: 'Ctrl+Shift+L', Icon: Lock, run: () => void api.invoke('lock:lockNow') },
+    { id: 'shortcuts', label: 'Keyboard shortcuts', keywords: 'help keys', shortcut: 'F1', Icon: Keyboard, run: () => setHelp('shortcuts') },
+    { id: 'about', label: 'About zer0bot', keywords: 'version diagnostics', Icon: Info, run: () => setHelp('about') },
+  ];
+
   useEvent('menu:command', ({ command }) => {
     if (command === 'newChat') void newChat();
     else if (command === 'newBot') setEditing('new');
@@ -77,10 +122,7 @@ export function App() {
     else if (command === 'prompts') setPromptsOpen(true);
     else if (command === 'appearance') setSettingsOpen('appearance');
     else if (command === 'shortcuts' || command === 'about') setHelp(command);
-    else if (command === 'search') {
-      setSidebarOpen(true);
-      setSearchSignal((n) => n + 1);
-    }
+    else if (command === 'search') setPaletteOpen(true);
   });
 
   // Tray "Recent chats", notifications, deep links and Quick Ask → "Open in full window".
@@ -105,7 +147,13 @@ export function App() {
           onSelect={selectBot}
           onNewBot={() => setEditing('new')}
           onSettings={() => setSettingsOpen('general')}
-          searchSignal={searchSignal}
+          onSearch={() => setPaletteOpen(true)}
+          conversationId={conversationId}
+          models={models}
+          onOpenChat={openChat}
+          onNewChat={() => void newChat()}
+          onNewChatIn={(id) => void newChatIn(id)}
+          onCurrentDeleted={() => setSel({ botId: bot.id, conversationId: null })}
         />
       )}
       {bot && (
@@ -124,14 +172,23 @@ export function App() {
         canvasSignal={canvasSignal}
         onSelectBot={selectBot}
         onToggleSidebar={() => setSidebarOpen(true)}
-        onOpenConversation={(id) => setSel({ botId: bot.id, conversationId: id })}
-        onCurrentDeleted={() => setSel({ botId: bot.id, conversationId: null })}
         onEditBot={() => setEditing(bot.id)}
         onNewChat={() => void newChat()}
         onOpenSettings={() => setSettingsOpen('providers')}
       />
       )}
       <UpdateBanner />
+      {paletteOpen && (
+        <CommandPalette
+          commands={commands}
+          bots={bots}
+          onClose={() => setPaletteOpen(false)}
+          onSelectBot={selectBot}
+          onOpenChat={openChat}
+          onOpenProject={(p) => void openProject(p)}
+        />
+      )}
+      {newProject && <ProjectDialog project={null} models={models} onClose={() => setNewProject(false)} />}
       <Suspense fallback={null}>
       {help === 'shortcuts' && <ShortcutsDialog onClose={() => setHelp(null)} />}
       {help === 'about' && <AboutDialog onClose={() => setHelp(null)} />}

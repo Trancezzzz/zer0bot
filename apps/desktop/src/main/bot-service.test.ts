@@ -152,3 +152,39 @@ describe('bot service', () => {
     expect(preview([{ type: 'text', text }])).toBe("Hi Here's a bold link and code: const a = 1;");
   });
 });
+
+describe('projects, archive and search', () => {
+  it('applies project instructions and default model, and unfiles chats when a project is deleted', async () => {
+    const ctx = setup();
+    const coder = ctx.bots.list()[0]!;
+    const { conversationId } = ctx.bots.open(coder.id);
+    const { id: projectId } = ctx.bots.saveProject({ name: 'Launch', instructions: 'Ship by Friday.', defaultModel: 'ollama/tiny' });
+    ctx.bots.setProject(conversationId, projectId);
+    const prep = await send(ctx, conversationId, 'plan it');
+    expect(prep.model).toBe('ollama/tiny');
+    expect(ctx.seen.at(-1)!.system).toBe('You are Coder.\n\nProject "Launch" instructions:\nShip by Friday.');
+    expect(ctx.bots.conversation(conversationId)!.project).toEqual({ id: projectId, name: 'Launch', defaultModel: 'ollama/tiny' });
+    expect(ctx.bots.projects()).toMatchObject([{ name: 'Launch', chatCount: 1 }]);
+    expect(ctx.bots.projectChats(projectId).map((c) => c.botName)).toEqual(['Coder']);
+    ctx.bots.deleteProject(projectId);
+    expect(ctx.bots.conversation(conversationId)!.project).toBeNull();
+    expect(ctx.bots.messages(conversationId)).toHaveLength(2);
+  });
+
+  it('archives chats and searches titles and message text across bots', async () => {
+    const ctx = setup();
+    const coder = ctx.bots.list()[0]!;
+    const a = ctx.bots.open(coder.id).conversationId;
+    await send(ctx, a, 'tune the 100% rollout');
+    const b = ctx.bots.open(coder.id, true).conversationId;
+    await send(ctx, b, 'something else');
+    expect(ctx.bots.search('rollout').map((h) => h.id)).toEqual([a]);
+    expect(ctx.bots.search('100%').map((h) => h.id)).toEqual([a]); // % is matched literally
+    expect(ctx.bots.search('%').map((h) => h.id)).toEqual([a]);
+    expect(ctx.bots.search('').length).toBe(2);
+    ctx.bots.archiveConversation(a, true);
+    expect(ctx.bots.conversations(coder.id).map((c) => c.id)).toEqual([b]);
+    expect(ctx.bots.conversations(coder.id, true).map((c) => c.id)).toEqual([a]);
+    expect(ctx.bots.search('rollout')).toEqual([]);
+  });
+});

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appearanceSchema, attachmentInputSchema, botInputSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
-import type { SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
+import type { ChatHit, ProjectSummary, SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -73,8 +73,12 @@ export const ipcContract = {
   'compare:leaderboard': { input: z.void(), output: out<Record<string, { wins: number; rounds: number }>>() },
 
   'tools:config': { input: z.void(), output: out<ToolsConfig>() },
+  /** zer0bot's own search engine (SearXNG on this computer). */
+  'search:status': { input: z.void(), output: out<{ state: 'absent' | 'installing' | 'starting' | 'ready' | 'error' | 'unavailable'; message: string | null }>() },
+  /** Reinstalls the search engine from scratch. */
+  'search:repair': { input: z.void(), output: z.void() },
   'tools:setSearch': {
-    input: z.object({ kind: z.enum(['free', 'tavily', 'brave', 'searxng']).nullable(), apiKey: z.string().max(512).optional(), baseUrl: z.url().max(2048).optional() }),
+    input: z.object({ kind: z.enum(['local', 'free', 'tavily', 'brave', 'searxng']).nullable(), apiKey: z.string().max(512).optional(), baseUrl: z.url().max(2048).optional() }),
     output: z.void(),
   },
   'tools:addFolder': { input: z.void(), output: z.object({ added: z.string().nullable() }) },
@@ -147,7 +151,21 @@ export const ipcContract = {
   'conversations:clear': { input: z.object({ conversationId: id }), output: z.void() },
   'conversations:messagesById': { input: z.object({ conversationId: id, ids: z.array(id).max(8) }), output: out<StoredMessage[]>() },
   'conversations:get': { input: z.object({ conversationId: id }), output: out<ConversationSummary | null>() },
-  'conversations:list': { input: z.object({ botId: id }), output: out<ConversationSummary[]>() },
+  /** A bot's chats; archived: true lists only its archived ones. */
+  'conversations:list': { input: z.object({ botId: id, archived: z.boolean().optional() }), output: out<ConversationSummary[]>() },
+  'conversations:archive': { input: z.object({ conversationId: id, archived: z.boolean() }), output: z.void() },
+  /** Files a chat under a project (null = no project). */
+  'conversations:setProject': { input: z.object({ conversationId: id, projectId: id.nullable() }), output: z.void() },
+  /** Chats across all bots by title or message text; an empty query returns the most recent. */
+  'conversations:search': { input: z.object({ query: z.string().max(200), limit: z.number().int().min(1).max(50).optional() }), output: out<ChatHit[]>() },
+  'projects:list': { input: z.void(), output: out<ProjectSummary[]>() },
+  'projects:save': {
+    input: z.object({ id: id.optional(), name: z.string().trim().min(1).max(60), instructions: z.string().max(20_000), defaultModel: modelRefSchema.nullable() }),
+    output: z.object({ id: z.string() }),
+  },
+  /** Deletes the project; its chats stay, unfiled. */
+  'projects:delete': { input: z.object({ id }), output: z.void() },
+  'projects:conversations': { input: z.object({ projectId: id }), output: out<ChatHit[]>() },
   'conversations:rename': { input: z.object({ conversationId: id, title: z.string().trim().min(1).max(120) }), output: z.void() },
   'conversations:pin': { input: z.object({ conversationId: id, pinned: z.boolean() }), output: z.void() },
   'conversations:delete': { input: z.object({ conversationId: id }), output: z.void() },
@@ -318,15 +336,16 @@ export interface IpcEvents {
   'memory:proposal': { conversationId: string; content: string };
   'update:ready': { version: string };
   'sandbox:activity': { botId: string; entry: SandboxActivity };
+  'search:status': { state: 'absent' | 'installing' | 'starting' | 'ready' | 'error' | 'unavailable'; message: string | null };
   'memory:changed': Record<string, never>;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
 export type MenuCommand = 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance' | 'canvas';
 export type IpcEvent = keyof IpcEvents;
-export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed', 'update:ready', 'sandbox:activity'];
+export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed', 'update:ready', 'sandbox:activity', 'search:status'];
 
 export interface ToolsConfig {
-  search: { kind: 'free' | 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;
+  search: { kind: 'local' | 'free' | 'tavily' | 'brave' | 'searxng'; baseUrl?: string; masked: string | null } | null;
   grantedFolders: string[];
   trustedTools: string[];
   stepLimit: number;

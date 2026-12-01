@@ -199,3 +199,49 @@ describe('tool guide (system prompt)', () => {
     expect(g).toContain('Also available: mcp_jira_create');
   });
 });
+
+describe('web_search chain, recency and de-duplication', () => {
+  it('falls through to the next backend when one fails, and says so', async () => {
+    let ensured = 0;
+    server.use(
+      http.get('http://127.0.0.1:47719/search', () => new HttpResponse(null, { status: 502 })),
+      http.get('https://api.duckduckgo.com/', () => HttpResponse.json({ Heading: 'TS', AbstractText: 'A language.', AbstractURL: 'https://en.wikipedia.org/wiki/TypeScript' })),
+      http.get('https://en.wikipedia.org/w/rest.php/v1/search/page', () => HttpResponse.json({ pages: [] })),
+    );
+    const tool = webSearch([{ kind: 'searxng', baseUrl: 'http://127.0.0.1:47719', label: 'zer0bot search', ensure: async () => void ensured++ }, { kind: 'free', lang: 'en' }]);
+    const r = await tool.run({ query: 'typescript' }, ctx());
+    expect(ensured).toBe(1);
+    expect(r.isError).toBeFalsy();
+    expect(r.content).toMatch(/^\(Searched with Wikipedia \+ DuckDuckGo answers; zer0bot search: SearXNG search failed: HTTP 502/);
+    expect(r.content).toContain('[1] TS');
+  });
+
+  it('passes recency to each backend and drops duplicate pages', async () => {
+    const seen: Record<string, string | null> = {};
+    server.use(
+      http.get('https://searx.example/search', ({ request }) => {
+        seen['searxng'] = new URL(request.url).searchParams.get('time_range');
+        return HttpResponse.json({ results: [
+          { title: 'A', url: 'https://a.example/post/', content: 'x', publishedDate: '2026-11-30T10:00:00' },
+          { title: 'A again', url: 'http://www.a.example/post#top', content: 'y' },
+          { title: 'B', url: 'https://b.example', content: 'z' },
+        ] });
+      }),
+      http.get('https://api.search.brave.com/res/v1/web/search', ({ request }) => {
+        seen['brave'] = new URL(request.url).searchParams.get('freshness');
+        return HttpResponse.json({ web: { results: [{ title: 'Brave', url: 'https://c.example', description: 'n' }] } });
+      }),
+      http.post('https://api.tavily.com/search', async ({ request }) => {
+        seen['tavily'] = String(((await request.json()) as { days?: number }).days);
+        return HttpResponse.json({ results: [{ title: 'T', url: 'https://t.example', content: 'c' }] });
+      }),
+    );
+    const s = await webSearch({ kind: 'searxng', baseUrl: 'https://searx.example' }).run({ query: 'q', recency: 'week' }, ctx());
+    expect(s.content).toContain('[1] A (2026-11-30)');
+    expect(s.content).not.toContain('A again');
+    expect(s.citations).toHaveLength(2);
+    await webSearch({ kind: 'brave', apiKey: 'k' }).run({ query: 'q', recency: 'day' }, ctx());
+    await webSearch({ kind: 'tavily', apiKey: 'k' }).run({ query: 'q', recency: 'month' }, ctx());
+    expect(seen).toEqual({ searxng: 'week', brave: 'pd', tavily: '31' });
+  });
+});
