@@ -56,15 +56,16 @@ export function AccountSettings() {
 
       {!signedIn ? (
         <section className="flex flex-col gap-3" aria-label="Sign in">
-          <button type="button" disabled={busy} onClick={() => void run(() => api.invoke('account:signInProvider', { provider: 'google' }))} className={btn}>
-            Continue with Google
-          </button>
-          <button type="button" disabled={busy} onClick={() => void run(() => api.invoke('account:signInProvider', { provider: 'github' }))} className={btn}>
-            Continue with GitHub
-          </button>
-          <div className="flex items-center gap-3 text-xs text-muted">
-            <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
-          </div>
+          {s.socialSignIn.map((p) => (
+            <button key={p} type="button" disabled={busy} onClick={() => void run(() => api.invoke('account:signInProvider', { provider: p }))} className={btn}>
+              Continue with {p === 'google' ? 'Google' : 'GitHub'}
+            </button>
+          ))}
+          {s.socialSignIn.length > 0 && (
+            <div className="flex items-center gap-3 text-xs text-muted">
+              <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
+            </div>
+          )}
           <form
             className="flex gap-2"
             onSubmit={(e) => {
@@ -81,7 +82,7 @@ export function AccountSettings() {
             </button>
           </form>
           {sent && <p role="status" className="text-xs text-muted">Check your inbox and open the link on this computer; it brings you back to zer0bot signed in.</p>}
-          <p className="text-xs text-muted">Google and GitHub open in your browser and return here.</p>
+          {s.socialSignIn.length > 0 && <p className="text-xs text-muted">{s.socialSignIn.length > 1 ? 'Google and GitHub open' : 'It opens'} in your browser and return{s.socialSignIn.length > 1 ? '' : 's'} here.</p>}
         </section>
       ) : (
         <section className="flex flex-col gap-3" aria-label="Your account">

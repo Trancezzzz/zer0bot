@@ -78,8 +78,16 @@ export function createAccount(opts: {
     return k ? Buffer.from(k, 'base64') : null;
   };
 
+  // Which social sign-ins the server has turned on (public endpoint). Retried on failure, e.g. offline.
+  let social: Promise<AccountStatus['socialSignIn']> | null = null;
+  const socialSignIn = () =>
+    (social ??= fetch(`${opts.url}/auth/v1/settings`, { headers: { apikey: opts.publishableKey ?? '' }, signal: AbortSignal.timeout(5000) })
+      .then((r) => r.json() as Promise<{ external?: Record<string, boolean> }>)
+      .then((d) => (['google', 'github'] as const).filter((p) => d.external?.[p]))
+      .catch(() => ((social = null), []))) as Promise<AccountStatus['socialSignIn']>;
+
   async function status(): Promise<AccountStatus> {
-    if (!client) return { configured: false, user: null, sync: 'off', lastSync: null, pending: 0, message: null };
+    if (!client) return { configured: false, user: null, sync: 'off', lastSync: null, pending: 0, message: null, socialSignIn: [] };
     const { data } = await client.auth.getSession();
     const user = data.session?.user ?? null;
     return {
@@ -89,6 +97,7 @@ export function createAccount(opts: {
       lastSync: (opts.getSetting('lastSync') as number | null) ?? null,
       pending: sync.pending(),
       message,
+      socialSignIn: user ? [] : await socialSignIn(),
     };
   }
   const emit = async () => opts.onChange(await status());

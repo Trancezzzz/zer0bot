@@ -270,6 +270,8 @@ export interface AccountStatus {
   /** Local changes not uploaded yet. */
   pending: number;
   message: string | null;
+  /** Social sign-ins the server has enabled (email links always work when configured). */
+  socialSignIn: ('google' | 'github')[];
 }
 
 /** One command in a bot's sandbox activity log. */
