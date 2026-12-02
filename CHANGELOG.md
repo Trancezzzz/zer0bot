@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.14
+- **"Always allow" now sticks**: in chats with local models it kept asking every time. It's now remembered there too.
+- Removing one MCP server no longer resets trust for every other server's tools.
+- **Location is automatic**: detected from your connection and refreshed every few hours, with °F or °C picked from your country. Type a city to set it yourself, or clear it to turn it off.
+
 ## 0.1.13
 - **Attach zip files**: a zipped project or folder arrives as its file tree plus the text of every readable file. Dependencies (node_modules, .git, build output) are skipped and oversized files are listed only. Bots can unpack it into their Linux computer to run and test it.
 - **Any code or config file**: 140+ file types (Zig, Elixir, Scala, Terraform, Prisma, GraphQL, shell scripts and more), files like Dockerfile, Makefile and LICENSE, and any other file that is plain text.

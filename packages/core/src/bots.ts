@@ -334,6 +334,8 @@ export interface UserLocation {
   longitude: number;
   timezone: string;
   units?: 'metric' | 'imperial';
+  /** Detected from the internet connection (kept up to date) rather than typed by the user. */
+  auto?: boolean;
 }
 
 export interface AccountStatus {

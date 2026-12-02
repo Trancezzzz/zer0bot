@@ -31,16 +31,17 @@ export function LocationSettings() {
   return (
     <section aria-labelledby="loc-title" className="flex flex-col gap-2">
       <h3 id="loc-title" className="text-sm font-semibold">Your location</h3>
-      <p className="text-xs text-muted">
-        Bots use it for weather, local time and “near me” questions; ask about another city and they answer for that one. It’s stored on this computer and sent to the model
-        only as the place name and timezone.
-      </p>
       {place ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <MapPin size={15} className="text-accent" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">
             {place.name} <span className="text-muted">({place.timezone})</span>
           </span>
+          {place.auto && (
+            <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-[0.6875rem] text-accent" title="Detected from your internet connection and kept up to date. Type a city to set it yourself.">
+              Automatic
+            </span>
+          )}
           <select
             aria-label="Units"
             value={place.units ?? 'metric'}
@@ -71,12 +72,12 @@ export function LocationSettings() {
         </button>
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || !!place?.auto}
           onClick={() => void run(() => api.invoke('location:detect'))}
-          title="Approximate, from your internet connection (asks ipapi.co once)"
+          title={place?.auto ? 'Detected automatically' : 'Detect it automatically from your internet connection and keep it up to date'}
           className="flex shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm hover:border-accent disabled:opacity-50"
         >
-          {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <LocateFixed size={14} aria-hidden="true" />} Detect
+          {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <LocateFixed size={14} aria-hidden="true" />} Auto-detect
         </button>
       </form>
       {error && <p role="alert" className="text-xs text-red-400">{error}</p>}

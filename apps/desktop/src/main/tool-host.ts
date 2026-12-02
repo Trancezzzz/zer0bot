@@ -6,6 +6,8 @@ export interface ToolSettings {
   search: { kind: 'local' | 'free' | 'tavily' | 'brave' | 'searxng'; baseUrl?: string } | null;
   grantedFolders: string[];
   trustedTools: string[];
+  /** Tools the user chose "Always allow" for inside local-only chats (where sending data out asks by default). */
+  trustedLocalTools?: string[];
   stepLimit: number;
 }
 

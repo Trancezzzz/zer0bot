@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { app, BrowserWindow, type IpcMainInvokeEvent, dialog, nativeTheme, protocol, safeStorage, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, type IpcMainInvokeEvent, dialog, nativeTheme, powerMonitor, protocol, safeStorage, session, shell, systemPreferences } from 'electron';
 import { eq } from 'drizzle-orm';
 import { APP_NAME, HOUSE_STYLE, appearanceSchema, botInputSchema, canvasRunner, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
 import { createAttachmentStore } from './attachments';
@@ -29,7 +29,7 @@ import { AUTO_TRUSTED_TOOLS, createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSet
 import { createExtractPool } from './extract-pool';
 import { createKnowledge, knowledgeContext, type Knowledge } from './knowledge';
 import { fileURLToPath } from 'node:url';
-import { geocode, RESEARCH_GUIDE, toolGuide, toolInstructions, type Tool, type UserPlace } from '@zer0bot/tools';
+import { geocode, RESEARCH_GUIDE, safeToolName, toolGuide, toolInstructions, type Tool, type UserPlace } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
@@ -298,6 +298,29 @@ void app.whenReady().then(() => {
 
   // Where the user is: weather/time default to it, and every chat knows their local time.
   const userPlace = () => (getSetting('userLocation') as UserPlace | null) ?? null;
+  /** auto (default): detected and kept current; manual: a city the user typed; off: the user cleared it. */
+  const locationMode = () => (getSetting('locationMode') as 'auto' | 'manual' | 'off' | null) ?? (userPlace() && !userPlace()!.auto ? 'manual' : 'auto');
+  const IMPERIAL = new Set(['US', 'LR', 'MM']);
+  /** Approximate place from the internet connection (city level), via ipapi.co. */
+  async function detectPlace(): Promise<UserPlace> {
+    const r = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(15_000) });
+    const j = (await r.json()) as { city?: string; region?: string; country_name?: string; country_code?: string; latitude?: number; longitude?: number; timezone?: string; error?: boolean; reason?: string };
+    if (!r.ok || j.error || typeof j.latitude !== 'number' || typeof j.longitude !== 'number' || !j.timezone) throw new Error(j.reason ?? 'Couldn’t detect your location. Type your city instead.');
+    const prev = userPlace();
+    const units = getSetting('unitsChosen') && prev?.units ? prev.units : IMPERIAL.has(j.country_code ?? '') ? 'imperial' : 'metric';
+    const place: UserPlace = { name: [j.city, j.region, j.country_name].filter(Boolean).join(', '), latitude: j.latitude, longitude: j.longitude, timezone: j.timezone, units, auto: true };
+    setSetting('userLocation', place);
+    setSetting('locationCheckedAt', Date.now());
+    return place;
+  }
+  /** In auto mode, refresh at most every 6 hours (so it follows you when you travel). Failures are silent. */
+  const refreshLocation = () => {
+    if (process.env['ZER0BOT_E2E'] || locationMode() !== 'auto') return;
+    if (userPlace() && Date.now() - Number(getSetting('locationCheckedAt') ?? 0) < 6 * 3_600_000) return;
+    void detectPlace().catch((err: unknown) => console.warn('[location] auto-detect failed', err instanceof Error ? err.message : err));
+  };
+  setTimeout(refreshLocation, 5_000);
+  powerMonitor.on('resume', () => setTimeout(refreshLocation, 15_000));
   /** "Now" and "here" for the system prompt, so relative questions get local answers. */
   const userContext = () => {
     const p = userPlace();
@@ -433,7 +456,8 @@ void app.whenReady().then(() => {
       const set = new Set(toolSettings().trustedTools);
       if (trusted) set.add(name);
       else set.delete(name);
-      saveToolSettings({ trustedTools: [...set] });
+      // Turning trust off in Settings also stops "Always allow" from local-only chats.
+      saveToolSettings({ trustedTools: [...set], ...(!trusted && { trustedLocalTools: (toolSettings().trustedLocalTools ?? []).filter((t) => t !== name) }) });
     },
     'tools:setStepLimit': ({ limit }) => saveToolSettings({ stepLimit: limit }),
     'tool:respond': ({ requestId, decision }) => respondToApproval(requestId, decision),
@@ -491,10 +515,14 @@ void app.whenReady().then(() => {
       return { id };
     },
     'mcp:remove': async ({ id }) => {
+      const gone = mcpServers().find((s) => s.id === id);
       await mcp.disconnect(id);
       setSetting('mcpServers', mcpServers().filter((s) => s.id !== id));
       secrets.delete(`mcp:${id}`);
-      saveToolSettings({ trustedTools: toolSettings().trustedTools.filter((t) => !t.startsWith('mcp_')) });
+      // Only this server's tools lose their trust (names are mcp_<server>_<tool>).
+      const prefix = gone ? safeToolName(`mcp_${gone.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 20)}_`) : null;
+      const keep = (t: string) => (prefix ? !t.startsWith(prefix) : !t.startsWith('mcp_'));
+      saveToolSettings({ trustedTools: toolSettings().trustedTools.filter(keep), trustedLocalTools: (toolSettings().trustedLocalTools ?? []).filter(keep) });
       broadcast('mcp:changed', {});
     },
     'mcp:reconnect': ({ id }) => mcp.reconnect(id),
@@ -683,18 +711,18 @@ void app.whenReady().then(() => {
       if (!p?.timezone) throw new Error(`Couldn’t find “${query}”. Try a city name, optionally with the country.`);
       const place: UserPlace = { name: [p.name, p.admin1, p.country].filter(Boolean).join(', '), latitude: p.latitude, longitude: p.longitude, timezone: p.timezone, units: userPlace()?.units };
       setSetting('userLocation', place);
+      setSetting('locationMode', 'manual'); // a typed city stays until changed
       return place;
     },
-    'location:detect': async () => {
-      const r = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(15_000) });
-      const j = (await r.json()) as { city?: string; region?: string; country_name?: string; latitude?: number; longitude?: number; timezone?: string; error?: boolean; reason?: string };
-      if (!r.ok || j.error || typeof j.latitude !== 'number' || typeof j.longitude !== 'number' || !j.timezone) throw new Error(j.reason ?? 'Couldn’t detect your location. Type your city instead.');
-      const place: UserPlace = { name: [j.city, j.region, j.country_name].filter(Boolean).join(', '), latitude: j.latitude, longitude: j.longitude, timezone: j.timezone, units: userPlace()?.units };
-      setSetting('userLocation', place);
-      return place;
+    'location:detect': () => (setSetting('locationMode', 'auto'), detectPlace()),
+    'location:clear': () => {
+      setSetting('locationMode', 'off'); // forgotten on purpose: don't detect it again
+      setSetting('userLocation', null);
     },
-    'location:clear': () => void setSetting('userLocation', null),
-    'location:setUnits': ({ units }) => void setSetting('userLocation', userPlace() && { ...userPlace()!, units }),
+    'location:setUnits': ({ units }) => {
+      setSetting('unitsChosen', true);
+      setSetting('userLocation', userPlace() && { ...userPlace()!, units });
+    },
     'tasks:list': () => taskList(),
     'tasks:save': (input) => ({ id: upsertTask(input) }),
     'tasks:delete': ({ id }) => void saveTasks(taskList().filter((t) => t.id !== id)),
@@ -937,6 +965,7 @@ void app.whenReady().then(() => {
         const ref = await bots.resolveModelFor(input.conversationId, input.model, input.asBot);
         const { ctx } = await knowledgeFor(input.conversationId, input.text, input.asBot, ref);
         const [pid = '', ...rest] = ref.split('/');
+        const localOnly = bots.isLocalOnly(input.conversationId);
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
         const systemExtra = [HOUSE_STYLE, userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
@@ -945,9 +974,16 @@ void app.whenReady().then(() => {
         void runAgentTurn({
           bots, providers, host: toolHost, tools, native, conversationId: input.conversationId, sender: e.sender,
           stepLimit: input.research ? Math.max(toolSettings().stepLimit, 30) : toolSettings().stepLimit, // research reads many sources
-          trust: (name) => saveToolSettings({ trustedTools: [...new Set([...toolSettings().trustedTools, name])] }),
-          // Privacy rule: in a local-only chat, anything that would leave this computer still asks first.
-          requireApproval: bots.isLocalOnly(input.conversationId) ? (t) => t.risk === 'external' : undefined,
+          trust: (name) => {
+            const s = toolSettings();
+            saveToolSettings({
+              trustedTools: [...new Set([...s.trustedTools, name])],
+              ...(localOnly && { trustedLocalTools: [...new Set([...(s.trustedLocalTools ?? []), name])] }),
+            });
+          },
+          // Privacy rule: in a local-only chat, anything that would leave this computer asks first,
+          // unless the user picked "Always allow" for that tool in a local-only chat.
+          requireApproval: localOnly ? (t) => t.risk === 'external' && !(toolSettings().trustedLocalTools ?? []).includes(t.name) : undefined,
           first: { ...prep, modelId: rest.join('/') },
         })
           .then((r) => {
