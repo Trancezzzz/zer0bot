@@ -2,7 +2,7 @@
 
 ## 0.1.13
 - **Attach zip files**: a zipped project or folder arrives as its file tree plus the text of every readable file. Dependencies (node_modules, .git, build output) are skipped and oversized files are listed only. Bots can unpack it into their Linux computer to run and test it.
-- **Any code or config file**: 150+ file types (Zig, Elixir, Scala, Terraform, Prisma, GraphQL, shell scripts and more), files like Dockerfile, Makefile and LICENSE, and any other file that is plain text.
+- **Any code or config file**: 140+ file types (Zig, Elixir, Scala, Terraform, Prisma, GraphQL, shell scripts and more), files like Dockerfile, Makefile and LICENSE, and any other file that is plain text.
 - **Jupyter notebooks** (.ipynb): read cell by cell, code included.
 - Knowledge folders index zips, notebooks and the new code file types too.
 
