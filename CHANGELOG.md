@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.19
+- **zer0 command fixes**: installing it now puts zer0bot's version first on your PATH, ahead of other `zer0` commands (for example an old npm package), and Settings warns if another `zer0` would still run instead. PATH entries that use variables like `%USERPROFILE%` are kept intact.
+
 ## 0.1.18
 - **zer0 opens a full-screen terminal app** (like opencode): conversation with diffs of every edit, a sidebar with model, context, changed files and permissions, and a prompt with @file and !command.
 - **Build and Plan agents** (Tab): Plan only reads and proposes a plan; Build edits and runs.

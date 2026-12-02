@@ -94,7 +94,7 @@ export function LocalApiSettings() {
 
 /** The `zer0` terminal agent: install the command, then use it in any project folder. */
 function CliSection({ apiOn, onTurnOn }: { apiOn: boolean; onTurnOn: () => void }) {
-  const [cli, setCli] = useState<{ launcher: string; installed: boolean; onPath: boolean } | null>(null);
+  const [cli, setCli] = useState<{ launcher: string; installed: boolean; onPath: boolean; shadowedBy: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => void api.invoke('cli:status').then(setCli), []);
@@ -123,6 +123,12 @@ function CliSection({ apiOn, onTurnOn }: { apiOn: boolean; onTurnOn: () => void 
         <p className="text-xs text-muted">
           Installed. Open a {cli.onPath ? 'new ' : ''}terminal in a project and run <code>zer0</code>, or <code>zer0 "fix the failing test"</code>.
           {!cli.onPath && <> Add <code>{cli.launcher.replace(/[\\/][^\\/]+$/, '')}</code> to your PATH first.</>}
+        </p>
+      )}
+      {cli?.shadowedBy && (
+        <p role="alert" className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1.5 text-xs text-amber-200">
+          Another <code>zer0</code> runs instead of this one: <code className="break-all">{cli.shadowedBy}</code>. Click Reinstall to put zer0bot&apos;s first, or remove the other one
+          {/[\\/]npm[\\/]/i.test(cli.shadowedBy) ? <> (for an npm package: <code>npm rm -g zer0</code>)</> : null}. Then open a new terminal.
         </p>
       )}
       {!apiOn && (

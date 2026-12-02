@@ -14,6 +14,8 @@ export interface CliInstall {
   installed: boolean;
   /** The launcher's folder is on PATH (a new terminal may be needed to see it). */
   onPath: boolean;
+  /** Another `zer0` that a new terminal would run instead (e.g. an old npm package). */
+  shadowedBy: string | null;
 }
 
 /** Windows launcher: setlocal keeps ELECTRON_RUN_AS_NODE out of the user's own shell. */
@@ -34,12 +36,50 @@ const pathHas = (pathVar: string | undefined, dir: string) => (pathVar ?? '').sp
 
 export async function cliStatus(): Promise<CliInstall> {
   const { dir, launcher } = cliPaths();
-  return { launcher, installed: existsSync(launcher), onPath: pathHas(process.env['PATH'], dir) || (process.platform === 'win32' && pathHas(await userPathWindows(), dir)) };
+  const first = await firstOnPath();
+  return {
+    launcher,
+    installed: existsSync(launcher),
+    onPath: pathHas(process.env['PATH'], dir) || (process.platform === 'win32' && pathHas(await userPathWindows(), dir)),
+    shadowedBy: first && existsSync(launcher) && !samePath(first, launcher) ? first : null,
+  };
 }
 
+const samePath = (a: string, b: string) => a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase();
+const run = (cmd: string, args: string[]) =>
+  promisify(execFile)(cmd, args, { windowsHide: true }).then(
+    (r) => r.stdout.trim(),
+    () => '',
+  );
+
+/** The user PATH exactly as stored, with %VARIABLES% left unexpanded. */
 async function userPathWindows(): Promise<string> {
-  const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "[Environment]::GetEnvironmentVariable('Path','User')"], { windowsHide: true }).catch(() => ({ stdout: '' }));
-  return stdout.trim();
+  return run('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    "(Get-Item 'HKCU:\\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')",
+  ]);
+}
+
+/** Which `zer0` a new terminal would run (fresh PATH, not this app's possibly stale copy). */
+async function firstOnPath(): Promise<string | null> {
+  const out =
+    process.platform === 'win32'
+      ? await run('powershell.exe', [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); (Get-Command zer0 -All -ErrorAction SilentlyContinue | Select-Object -First 1).Source",
+        ])
+      : await run('sh', ['-lc', 'command -v zer0']);
+  return out.split(/\r?\n/)[0]?.trim() || null;
+}
+
+/** The user PATH with `dir` first (moved there if it was further back), so this zer0 wins. */
+export function withDirFirst(userPath: string, dir: string): string {
+  const rest = userPath.split(';').filter((p) => p && !samePath(p.replace(/[\\/]+$/, ''), dir));
+  return [dir, ...rest].join(';');
 }
 
 export async function installCli(exe: string, script: string): Promise<CliInstall> {
@@ -48,9 +88,17 @@ export async function installCli(exe: string, script: string): Promise<CliInstal
   mkdirSync(dir, { recursive: true });
   if (process.platform === 'win32') {
     writeFileSync(launcher, windowsLauncher(exe, script));
-    // Add the folder to the user PATH (not the system one: no admin needed).
-    if (!pathHas(await userPathWindows(), dir)) {
-      const ps = `$d='${dir.replace(/'/g, "''")}'; $p=[Environment]::GetEnvironmentVariable('Path','User'); if (-not $p) { $p='' }; [Environment]::SetEnvironmentVariable('Path', (($p.TrimEnd(';') + ';' + $d).TrimStart(';')), 'User')`;
+    // First in the user PATH (not the system one: no admin needed), ahead of e.g. npm's global folder.
+    const current = await userPathWindows();
+    const next = withDirFirst(current, dir);
+    if (next !== current) {
+      // Written as REG_EXPAND_SZ so entries like %USERPROFILE%\bin keep working; setting (and
+      // clearing) a dummy variable makes Windows tell running programs that the environment changed.
+      const ps = [
+        `Set-ItemProperty -Path 'HKCU:\\Environment' -Name Path -Type ExpandString -Value '${next.replace(/'/g, "''")}'`,
+        "[Environment]::SetEnvironmentVariable('ZER0BOT_PATH_REFRESH', '1', 'User')",
+        "[Environment]::SetEnvironmentVariable('ZER0BOT_PATH_REFRESH', $null, 'User')",
+      ].join('; ');
       await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true });
     }
   } else {
