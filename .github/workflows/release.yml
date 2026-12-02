@@ -11,7 +11,9 @@ permissions:
   contents: write
 
 jobs:
-  # Create the release once, up front: when each build job created it, two jobs could race and
+  # Create the release once, up front, as a draft (publish job below makes it public once every
+  # build has uploaded, so installed copies never see a release missing their platform's files).
+  # Created once: when each build job created it, two jobs could race and
   # split the files across two releases with the same tag (v0.1.5 lost its Windows installer that way).
   release:
     runs-on: ubuntu-latest
@@ -23,7 +25,7 @@ jobs:
           v=$(node -p "require('./apps/desktop/package.json').version")
           # Patch notes: this version's section of CHANGELOG.md (also shown in the app).
           awk -v v="## $v" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
-          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --title "$v" --notes-file notes.md --verify-tag
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --title "$v" --notes-file notes.md --verify-tag --draft
   build:
     needs: release
     name: ${{ matrix.name }}
@@ -66,3 +68,15 @@ jobs:
           [ -n "$WIN_CSC_LINK" ] || unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
           [ -n "$APPLE_ID" ] || unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
           npx electron-builder ${{ matrix.args }} --publish always
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./apps/desktop/package.json').version")
+          gh release edit "v$v" --draft=false --latest
+
