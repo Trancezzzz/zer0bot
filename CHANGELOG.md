@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.20
+- **One-click zer0 setup**: "Install the zer0 command" also turns on the Local API server it needs.
+- zer0 explains how to connect to zer0bot in three steps when it can't reach it, instead of showing a technical error.
+
 ## 0.1.19
 - **zer0 command fixes**: installing it now puts zer0bot's version first on your PATH, ahead of other `zer0` commands (for example an old npm package), and Settings warns if another `zer0` would still run instead. PATH entries that use variables like `%USERPROFILE%` are kept intact.
 

@@ -103,7 +103,10 @@ function CliSection({ apiOn, onTurnOn }: { apiOn: boolean; onTurnOn: () => void 
     setError(null);
     void api
       .invoke('cli:install')
-      .then(setCli, (err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .then((c) => {
+        setCli(c);
+        if (!apiOn) onTurnOn(); // zer0 talks to zer0bot through the local API: one click sets up both
+      }, (err: unknown) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setBusy(false));
   };
   return (
