@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appearanceSchema, attachmentInputSchema, botInputSchema, chatSettingsSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
-import type { AccountStatus, ChatHit, ScheduledTask, UpdateState, ProjectSummary, SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
+import type { AccountStatus, ChatHit, ScheduledTask, UpdateState, UserLocation, ProjectSummary, SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
 
@@ -170,6 +170,13 @@ export const ipcContract = {
   /** Chats across all bots by title or message text; an empty query returns the most recent. */
   'conversations:search': { input: z.object({ query: z.string().max(200), limit: z.number().int().min(1).max(50).optional() }), output: out<ChatHit[]>() },
   'projects:list': { input: z.void(), output: out<ProjectSummary[]>() },
+  'location:get': { input: z.void(), output: out<UserLocation | null>() },
+  /** Looks a place up (Open-Meteo geocoding) and saves it. */
+  'location:find': { input: z.object({ query: z.string().trim().min(1).max(120) }), output: out<UserLocation>() },
+  /** Approximate location from this computer's public IP (ipapi.co), only when the user asks. */
+  'location:detect': { input: z.void(), output: out<UserLocation>() },
+  'location:clear': { input: z.void(), output: z.void() },
+  'location:setUnits': { input: z.object({ units: z.enum(['metric', 'imperial']) }), output: z.void() },
   'tasks:list': { input: z.void(), output: out<ScheduledTask[]>() },
   'tasks:save': {
     input: z.object({

@@ -29,7 +29,7 @@ import { AUTO_TRUSTED_TOOLS, createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSet
 import { createExtractPool } from './extract-pool';
 import { createKnowledge, knowledgeContext, type Knowledge } from './knowledge';
 import { fileURLToPath } from 'node:url';
-import { RESEARCH_GUIDE, toolGuide, toolInstructions, type Tool } from '@zer0bot/tools';
+import { geocode, RESEARCH_GUIDE, toolGuide, toolInstructions, type Tool, type UserPlace } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
@@ -293,10 +293,25 @@ void app.whenReady().then(() => {
   const mcp = createMcp({ servers: mcpServers, secretsFor: mcpSecrets, onChange: () => broadcast('mcp:changed', {}), version: app.getVersion() });
   disposers.push(() => void mcp.dispose());
 
+  // Where the user is: weather/time default to it, and every chat knows their local time.
+  const userPlace = () => (getSetting('userLocation') as UserPlace | null) ?? null;
+  /** "Now" and "here" for the system prompt, so relative questions get local answers. */
+  const userContext = () => {
+    const p = userPlace();
+    const tz = p?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const now = new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: tz }).format(new Date());
+    return [
+      `User's local date and time: ${now} (${tz}).`,
+      p
+        ? `The user is in ${p.name}. Questions about weather, time, "near me", local news or events without a place mean ${p.name}; if they name another city or country, answer for that place instead. Prefer ${p.units === 'imperial' ? 'imperial' : 'metric'} units.`
+        : 'The user hasn’t shared their location; if a question needs it, ask which place they mean.',
+    ].join(' ');
+  };
   const searchEngine = createSearchEngine(sandboxes, (s) => broadcast('search:status', s));
   disposers.push(() => searchEngine.stop());
   const toolHost = createToolHost({
     settings: toolSettings,
+    user: userPlace,
     searchKey: () => secrets.get('search'),
     // Tests never touch the machine-wide search box.
     localSearch: process.env['ZER0BOT_E2E'] ? undefined : {
@@ -659,6 +674,24 @@ void app.whenReady().then(() => {
     },
     'conversations:search': ({ query, limit }) => bots.search(query, limit),
     'projects:list': () => bots.projects(),
+    'location:get': () => userPlace(),
+    'location:find': async ({ query }) => {
+      const p = await geocode(query, { signal: AbortSignal.timeout(15_000) });
+      if (!p?.timezone) throw new Error(`Couldn’t find “${query}”. Try a city name, optionally with the country.`);
+      const place: UserPlace = { name: [p.name, p.admin1, p.country].filter(Boolean).join(', '), latitude: p.latitude, longitude: p.longitude, timezone: p.timezone, units: userPlace()?.units };
+      setSetting('userLocation', place);
+      return place;
+    },
+    'location:detect': async () => {
+      const r = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(15_000) });
+      const j = (await r.json()) as { city?: string; region?: string; country_name?: string; latitude?: number; longitude?: number; timezone?: string; error?: boolean; reason?: string };
+      if (!r.ok || j.error || typeof j.latitude !== 'number' || typeof j.longitude !== 'number' || !j.timezone) throw new Error(j.reason ?? 'Couldn’t detect your location. Type your city instead.');
+      const place: UserPlace = { name: [j.city, j.region, j.country_name].filter(Boolean).join(', '), latitude: j.latitude, longitude: j.longitude, timezone: j.timezone, units: userPlace()?.units };
+      setSetting('userLocation', place);
+      return place;
+    },
+    'location:clear': () => void setSetting('userLocation', null),
+    'location:setUnits': ({ units }) => void setSetting('userLocation', userPlace() && { ...userPlace()!, units }),
     'tasks:list': () => taskList(),
     'tasks:save': (input) => {
       const id = input.id ?? crypto.randomUUID();
@@ -907,7 +940,7 @@ void app.whenReady().then(() => {
         const [pid = '', ...rest] = ref.split('/');
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const systemExtra = [toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
+        const systemExtra = [userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
         const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: ctx?.citations });
         changed();
         void runAgentTurn({
@@ -926,7 +959,7 @@ void app.whenReady().then(() => {
       }
       const ref = input.replyTo ? null : await bots.resolveModelFor(input.conversationId, input.model, input.asBot).catch(() => null);
       const { ctx } = await knowledgeFor(input.conversationId, input.text, input.asBot, ref);
-      const systemExtra = [memoryBlock, ctx?.text].filter(Boolean).join('\n\n') || undefined;
+      const systemExtra = [userContext(), memoryBlock, ctx?.text].filter(Boolean).join('\n\n') || undefined;
       const prep = await bots.prepareSend({ ...input, systemExtra, ...(ctx && { citations: ctx.citations }) });
       const streamId = crypto.randomUUID();
       changed();

@@ -313,6 +313,15 @@ export interface UpdateState {
   checkedAt?: number;
 }
 
+/** The user's place, shared with bots for weather, time and "near me" questions. */
+export interface UserLocation {
+  name: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  units?: 'metric' | 'imperial';
+}
+
 export interface AccountStatus {
   /** False when this build has no account server configured. */
   configured: boolean;

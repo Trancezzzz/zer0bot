@@ -7,9 +7,19 @@ import type { ToolDef } from '@zer0bot/core';
  */
 export type ToolRisk = 'none' | 'external' | 'execute';
 
+/** Where the user is (Settings → General), so "the weather" and "what time is it" mean theirs. */
+export interface UserPlace {
+  name: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  units?: 'metric' | 'imperial';
+}
+
 export interface ToolContext {
   signal: AbortSignal;
   fetch?: typeof fetch;
+  user?: UserPlace | null;
 }
 
 export interface ToolResult {

@@ -2,6 +2,6 @@ export * from './types';
 export { calculator, evaluate } from './calculator';
 export { readUrl, webSearch, fetchReadable, htmlToText, robotsAllows, isPrivateAddress, type Recency, type SearchConfig } from './web';
 export { localFiles, resolveInside } from './files';
-export { currencyConvert, dateTime, weather } from './extras';
+export { currencyConvert, dateTime, geocode, weather, zone } from './extras';
 export { toolInstructions, parseTextToolCalls } from './fallback';
 export { RESEARCH_GUIDE, toolGuide } from './guide';

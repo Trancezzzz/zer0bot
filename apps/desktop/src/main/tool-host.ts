@@ -1,4 +1,4 @@
-import { calculator, currencyConvert, dateTime, localFiles, readUrl, weather, webSearch, type SearchConfig, type Tool, type ToolResult } from '@zer0bot/tools';
+import { calculator, currencyConvert, dateTime, localFiles, readUrl, weather, webSearch, type SearchConfig, type Tool, type ToolResult, type UserPlace } from '@zer0bot/tools';
 
 export interface ToolSettings {
   /** local = zer0bot's own SearXNG on this computer (the default). */
@@ -28,6 +28,8 @@ export function createToolHost(opts: {
   /** zer0bot's own search engine, when this computer can run it. */
   localSearch?: LocalSearch;
   sources?: ToolSource[];
+  /** The user's place (Settings → General), for weather and time with no place given. */
+  user?: () => UserPlace | null;
 }) {
   function builtins(): Tool[] {
     const s = opts.settings();
@@ -60,7 +62,7 @@ export function createToolHost(opts: {
         return { content: `Invalid JSON arguments for ${tool.name}: ${argsJson.slice(0, 200)}`, isError: true };
       }
       try {
-        return await tool.run(args, { signal });
+        return await tool.run(args, { signal, user: opts.user?.() ?? null });
       } catch (err) {
         return { content: err instanceof Error ? err.message : String(err), isError: true };
       }

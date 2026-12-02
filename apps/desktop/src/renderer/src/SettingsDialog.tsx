@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn, DatabaseBackup, UserRound, CalendarClock } from 'lucide-react';
 import { AccountSettings } from './AccountSettings';
 import { TasksSettings } from './TasksSettings';
+import { LocationSettings } from './LocationSettings';
 import { DataSettings } from './DataSettings';
 import { LocalApiSettings } from './LocalApiSettings';
 import { LockSettings } from './LockScreen';
@@ -155,6 +156,7 @@ export function SettingsDialog({
 
       {tab === 'general' && (
       <div role="tabpanel" id="panel-general" aria-labelledby="tab-general" className="z-fade-in flex flex-col gap-6">
+        <LocationSettings />
         {desktop && (
           <section className="flex flex-col gap-3">
             <h3 className="text-sm font-semibold">Desktop</h3>

@@ -181,6 +181,25 @@ describe('free search and everyday tools (no keys)', () => {
     expect(r.content).toContain('- 2026-12-01: overcast, -1–5°C, 40% chance of precipitation');
   });
 
+  it('knows where the user is: their timezone and weather by default, any other place on request', async () => {
+    const user = { name: 'Manchester, England, United Kingdom', latitude: 53.48, longitude: -2.24, timezone: 'Europe/London', units: 'imperial' as const };
+    expect((await dateTime.run({}, { ...ctx(), user })).content).toMatch(/GMT|BST/);
+    expect((await dateTime.run({ timezone: 'Tokyo' }, { ...ctx(), user })).content).toMatch(/GMT\+9|JST/);
+    expect((await dateTime.run({ timezone: 'new york' }, ctx())).content).toMatch(/GMT-[45]|E[SD]T/);
+    let asked = '';
+    server.use(
+      http.get('https://api.open-meteo.com/v1/forecast', ({ request }) => {
+        asked = request.url;
+        return HttpResponse.json({ current: { temperature_2m: 41, apparent_temperature: 37, relative_humidity_2m: 80, weather_code: 61, wind_speed_10m: 9, precipitation: 0 }, daily: { time: [], weather_code: [], temperature_2m_max: [], temperature_2m_min: [], precipitation_probability_max: [] } });
+      }),
+    );
+    const r = await weather.run({}, { ...ctx(), user });
+    expect(r.content).toContain('Weather for Manchester, England, United Kingdom');
+    expect(r.content).toContain('41°F');
+    expect(new URL(asked).searchParams.get('latitude')).toBe('53.48');
+    expect(await weather.run({}, ctx())).toMatchObject({ isError: true, content: expect.stringContaining('Which place?') });
+  });
+
   it('currency_convert uses ECB rates and checks codes', async () => {
     server.use(http.get('https://api.frankfurter.dev/v1/latest', () => HttpResponse.json({ date: '2026-11-30', rates: { EUR: 92.1 } })));
     expect((await currencyConvert.run({ amount: 100, from: 'usd', to: 'eur' }, ctx())).content).toContain('€92.10');

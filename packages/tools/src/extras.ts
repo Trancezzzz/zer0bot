@@ -11,14 +11,20 @@ const errorResult = (err: unknown) => ({ content: err instanceof Error ? err.mes
 
 // --- date_time ---------------------------------------------------------------------------
 
-/** Validates an IANA timezone name ("Europe/Lisbon"); throws a readable error otherwise. */
-function zone(tz: string | undefined): string | undefined {
+/**
+ * An IANA timezone from what a model passes: "Europe/Lisbon", or a city in the timezone database
+ * ("Tokyo", "new york", "Los Angeles"), matched offline. Throws a readable error otherwise.
+ */
+export function zone(tz: string | undefined): string | undefined {
   if (!tz) return undefined;
   try {
     new Intl.DateTimeFormat('en', { timeZone: tz });
     return tz;
   } catch {
-    throw new Error(`Unknown timezone "${tz}". Use an IANA name like "America/New_York" or "Asia/Tokyo".`);
+    const city = tz.split(',')[0]!.trim().toLowerCase().replace(/\s+/g, '_');
+    const hit = Intl.supportedValuesOf('timeZone').find((z) => z.toLowerCase().split('/').at(-1) === city);
+    if (hit) return hit;
+    throw new Error(`Unknown timezone "${tz}". Use an IANA name like "America/New_York" or "Asia/Tokyo" (for smaller places, the zone of the nearest big city).`);
   }
 }
 
@@ -34,15 +40,15 @@ export const dateTime: Tool<{ timezone?: string; date?: string; add_days?: numbe
   parameters: {
     type: 'object',
     properties: {
-      timezone: { type: 'string', description: 'IANA timezone, e.g. "Europe/London". Omit for the computer’s local time.' },
+      timezone: { type: 'string', description: 'IANA timezone ("Europe/London") or a major city ("Tokyo"). Omit for the user’s own local time.' },
       date: { type: 'string', description: 'Start date (YYYY-MM-DD). Omit for now.' },
       add_days: { type: 'number', description: 'Days to add (negative to subtract).' },
       until: { type: 'string', description: 'Target date (YYYY-MM-DD) to count days to.' },
     },
   },
-  async run({ timezone, date, add_days, until }) {
+  async run({ timezone, date, add_days, until }, ctx) {
     try {
-      const tz = zone(timezone);
+      const tz = zone(timezone) ?? ctx?.user?.timezone;
       const parse = (s: string) => {
         const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00` : s);
         if (Number.isNaN(d.getTime())) throw new Error(`Couldn't read the date "${s}". Use YYYY-MM-DD.`);
@@ -67,6 +73,17 @@ export const dateTime: Tool<{ timezone?: string; date?: string; add_days?: numbe
 
 // --- weather (Open-Meteo) ---------------------------------------------------------------
 
+export type Place = { name: string; latitude: number; longitude: number; country?: string; admin1?: string; timezone?: string };
+
+/** Place name → coordinates (Open-Meteo, free, no key). "Portland, Maine" prefers the matching region. */
+export async function geocode(location: string, ctx: ToolContext): Promise<Place | null> {
+  const f = ctx.fetch ?? fetch;
+  const name = location.split(',')[0]!.trim();
+  const geo = (await (await f(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name, count: '5', format: 'json' })}`, { signal: timeout(ctx) })).json()) as { results?: Place[] };
+  const hint = location.split(',').slice(1).join(',').trim().toLowerCase();
+  return geo.results?.find((r) => hint && `${r.admin1 ?? ''} ${r.country ?? ''}`.toLowerCase().includes(hint)) ?? geo.results?.[0] ?? null;
+}
+
 const WMO: Record<number, string> = {
   0: 'clear sky', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'freezing fog',
   51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 56: 'freezing drizzle', 57: 'heavy freezing drizzle',
@@ -75,31 +92,26 @@ const WMO: Record<number, string> = {
   85: 'snow showers', 86: 'heavy snow showers', 95: 'thunderstorm', 96: 'thunderstorm with hail', 99: 'severe thunderstorm with hail',
 };
 
-export const weather: Tool<{ location: string; units?: string }> = {
+export const weather: Tool<{ location?: string; units?: string }> = {
   name: 'weather',
   title: 'Weather',
   risk: 'external',
-  description: 'Current weather and a 7-day forecast for a place (city name, optionally with country). Free data from Open-Meteo.',
+  description: 'Current weather and a 7-day forecast for a place (city name, optionally with country). Omit location for the user’s own location. Free data from Open-Meteo.',
   parameters: {
     type: 'object',
     properties: {
-      location: { type: 'string', description: 'Place name, e.g. "Lisbon" or "Portland, Maine"' },
-      units: { type: 'string', enum: ['metric', 'imperial'], description: 'Defaults to metric.' },
+      location: { type: 'string', description: 'Place name, e.g. "Lisbon" or "Portland, Maine". Omit for where the user is.' },
+      units: { type: 'string', enum: ['metric', 'imperial'], description: 'Defaults to the user’s preference, else metric.' },
     },
-    required: ['location'],
   },
   async run({ location, units }, ctx) {
     const f = ctx.fetch ?? fetch;
     try {
-      const name = String(location).split(',')[0]!.trim();
-      const geo = (await (
-        await f(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name, count: '5', format: 'json' })}`, { signal: timeout(ctx) })
-      ).json()) as { results?: { name: string; latitude: number; longitude: number; country?: string; admin1?: string; timezone?: string }[] };
-      // "Portland, Maine": prefer the result whose region/country matches the part after the comma.
-      const hint = String(location).split(',').slice(1).join(',').trim().toLowerCase();
-      const place = geo.results?.find((r) => hint && `${r.admin1 ?? ''} ${r.country ?? ''}`.toLowerCase().includes(hint)) ?? geo.results?.[0];
+      const mine: Place | null = !location?.trim() && ctx.user ? { name: ctx.user.name, latitude: ctx.user.latitude, longitude: ctx.user.longitude, timezone: ctx.user.timezone } : null;
+      if (!location?.trim() && !mine) return { content: 'Which place? The user hasn’t set their location (Settings → General → Your location), so ask them.', isError: true };
+      const place = mine ?? (await geocode(String(location), ctx));
       if (!place) return { content: `Couldn't find a place called "${location}".`, isError: true };
-      const imperial = units === 'imperial';
+      const imperial = (units ?? ctx.user?.units) === 'imperial';
       const q = new URLSearchParams({
         latitude: String(place.latitude),
         longitude: String(place.longitude),
