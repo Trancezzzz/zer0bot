@@ -12,7 +12,7 @@ const WHEN: Record<string, string> = {
   code_runner: 'computing, transforming data or checking a JavaScript snippet (no network, no files)',
   sandbox_run:
     'your own Linux computer (Alpine, root, internet). Do your work here: run Python, shell or other code, install packages with apk or pip, download, convert and analyse files, and test anything before you claim it works',
-  sandbox_write_file: 'save files in your Linux computer’s /workspace (they persist between chats)',
+  sandbox_write_file: 'save files in your Linux computer’s /workspace (they persist between chats). To run or test an attached project or zip, write its files there first, then use sandbox_run',
   sandbox_read_file: 'read files from your Linux computer’s /workspace',
   local_files: 'read files in folders the user shared with you',
   knowledge_search: 'questions about the attached documents (this bot’s and this project’s); search them before answering from memory',

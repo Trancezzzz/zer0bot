@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.13
+- **Attach zip files**: a zipped project or folder arrives as its file tree plus the text of every readable file. Dependencies (node_modules, .git, build output) are skipped and oversized files are listed only. Bots can unpack it into their Linux computer to run and test it.
+- **Any code or config file**: 150+ file types (Zig, Elixir, Scala, Terraform, Prisma, GraphQL, shell scripts and more), files like Dockerfile, Makefile and LICENSE, and any other file that is plain text.
+- **Jupyter notebooks** (.ipynb): read cell by cell, code included.
+- Knowledge folders index zips, notebooks and the new code file types too.
+
 ## 0.1.12
 - **No more "out of device memory" crashes with local models**: if a model doesn't fit in your graphics memory, zer0bot automatically retries with a shorter context, then on the CPU, and remembers what worked. If it still can't fit, you get a clear explanation instead of a Vulkan error.
 - **Better answers from every bot**: a shared writing style. Answers lead with the point, skip filler and em dashes, use tables, steps and code blocks where they help, give clear recommendations, and reply in your language.

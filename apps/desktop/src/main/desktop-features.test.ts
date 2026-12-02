@@ -61,6 +61,33 @@ describe('extractText', () => {
     await expect(extractText('song.mp3', 'audio/mpeg', Buffer.from([1, 2, 3]))).rejects.toThrow(/Can't read/);
   });
 
+  it('reads code files of any kind, extensionless project files and notebooks', async () => {
+    expect((await extractText('Dockerfile', '', Buffer.from('FROM node:22'))).text).toBe('FROM node:22');
+    expect((await extractText('main.zig', 'application/octet-stream', Buffer.from('const std = @import("std");'))).text).toContain('@import');
+    expect((await extractText('notes.weird', '', Buffer.from('plain text, unknown extension'))).text).toBe('plain text, unknown extension');
+    await expect(extractText('blob.bin', '', Buffer.from([0, 1, 2, 3, 0, 255, 254]))).rejects.toThrow(/binary/);
+    const nb = JSON.stringify({ metadata: { kernelspec: { language: 'python' } }, cells: [{ cell_type: 'markdown', source: ['# Title'] }, { cell_type: 'code', source: 'x = 1\nprint(x)' }] });
+    expect((await extractText('analysis.ipynb', '', Buffer.from(nb))).text).toBe('# Title\n\n```python\nx = 1\nprint(x)\n```');
+  });
+
+  it('reads a zipped project: tree first, text files, skips dependencies and oversized files', async () => {
+    const zip = zipSync({
+      'app/src/index.ts': strToU8('export const answer = 42;'),
+      'app/README.md': strToU8('# My app'),
+      'app/node_modules/lib/index.js': strToU8('ignored'),
+      'app/logo.png': new Uint8Array([137, 80, 78, 71, 0, 0, 0, 13, 1, 2, 3]),
+      'app/package-lock.json': strToU8('{}'),
+      'app/huge.txt': new Uint8Array(2_000_000).fill(97),
+    });
+    const { text } = await extractText('project.zip', 'application/zip', Buffer.from(zip));
+    expect(text).toMatch(/^Zip archive: 5 files \(2 read as text, 2 binary or lock files listed only, 1 too large or too many to read\)\./);
+    expect(text).toContain('=== app/README.md ===\n# My app');
+    expect(text).toContain('=== app/src/index.ts ===\nexport const answer = 42;');
+    expect(text).toContain('app/logo.png'); // listed in the tree
+    expect(text).not.toContain('ignored');
+    expect(text.indexOf('app/README.md ===')).toBeLessThan(text.indexOf('app/src/index.ts ===')); // shallow files first
+  });
+
   it('reads PowerPoint slides and Excel sheets', async () => {
     const pptx = zipSync({
       'ppt/slides/slide2.xml': strToU8('<p:sld><a:p><a:r><a:t>Second</a:t></a:r></a:p></p:sld>'),
