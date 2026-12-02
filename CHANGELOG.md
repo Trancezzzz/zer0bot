@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.18
+- **zer0 opens a full-screen terminal app** (like opencode): conversation with diffs of every edit, a sidebar with model, context, changed files and permissions, and a prompt with @file and !command.
+- **Build and Plan agents** (Tab): Plan only reads and proposes a plan; Build edits and runs.
+- **Saved sessions** (Ctrl+X L), **undo** of zer0's file changes (Ctrl+X U), a **model switcher** (Ctrl+X M) and a **command palette** (Ctrl+P). Messages typed while zer0 works are queued.
+
 ## 0.1.17
 - **zer0 in your terminal**: a coding agent like the ones in Claude Code or Codex, using any model connected in zer0bot. It reads, searches, edits and runs code in your project, asks before changing anything (yes / always / no), and follows a ZER0.md, AGENTS.md or CLAUDE.md in the folder. Install it from Settings → General → Local API server; no Node.js needed. Run `zer0` for a session or `zer0 "fix the failing test"` for one task.
 
