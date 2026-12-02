@@ -21,6 +21,10 @@ files:
 electronLanguages: [en-US, en-GB, de, es, fr, it, ja, ko, pt-BR, zh-CN]
 asar: true
 # Native binaries can't load from inside an asar archive.
+# The zer0 CLI, run by this app's own executable in Node mode (outside the asar, as a plain file).
+extraResources:
+  - from: ../../packages/cli/dist/zer0.mjs
+    to: cli/zer0.mjs
 asarUnpack:
   - '**/*.node'
   - '**/node_modules/better-sqlite3/**'

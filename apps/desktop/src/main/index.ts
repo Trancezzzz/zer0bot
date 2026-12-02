@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { app, BrowserWindow, type IpcMainInvokeEvent, dialog, nativeTheme, powerMonitor, protocol, safeStorage, session, shell, systemPreferences } from 'electron';
 import { eq } from 'drizzle-orm';
 import { APP_NAME, HOUSE_STYLE, appearanceSchema, botInputSchema, canvasRunner, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type StoredMessage, type ThemeSetting } from '@zer0bot/core';
@@ -33,6 +33,7 @@ import { cleanSearchQuery, geocode, RESEARCH_GUIDE, safeToolName, wantsFreshInfo
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
+import { cliStatus, installCli } from './cli-install';
 import { createAppLock } from './app-lock';
 import { createSandboxes } from './sandbox';
 import { createAccount } from './account';
@@ -173,7 +174,18 @@ void app.whenReady().then(() => {
   // Locking zer0bot pauses its API too (lock is created below; this only runs per request).
   const localApi = createLocalApi({ providers, db, token: apiToken, locked: () => lock.isLocked() });
   const apiStatus = () => ({ enabled: getSetting('localApiEnabled') === true, port: (getSetting('localApiPort') as number | null) ?? 4891, token: apiToken(), running: localApi.status().running, error: localApi.status().error });
+  /**
+   * The `zer0` CLI finds the Local API through cli.json in this app's data folder (user-only
+   * permissions). It only exists while the server is on; the token works on 127.0.0.1 only.
+   */
+  const syncCliConfig = () => {
+    const file = join(userData, 'cli.json');
+    const s = apiStatus();
+    if (s.enabled) writeFileSync(file, JSON.stringify({ baseUrl: `http://127.0.0.1:${s.port}/v1`, token: s.token, defaultModel: getSetting('defaultModel') ?? null }, null, 2), { mode: 0o600 });
+    else rmSync(file, { force: true });
+  };
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
+  syncCliConfig();
   disposers.push(() => void localApi.stop());
   const updater = startUpdater((s) => broadcast('update:state', s), () => getSetting('autoUpdate') !== false, () => getSetting('installOnQuit') !== false);
   // Activity streams to every window so the Computer panel can show commands as they run.
@@ -943,16 +955,21 @@ void app.whenReady().then(() => {
     },
     'lock:set': ({ password, current }) => lock.setPassword(password, current),
     'lock:lockNow': () => lockNow(),
+    'cli:status': () => cliStatus(),
+    'cli:install': () =>
+      installCli(process.execPath, app.isPackaged ? join(process.resourcesPath, 'cli', 'zer0.mjs') : join(app.getAppPath(), '../../packages/cli/dist/zer0.mjs')),
     'localApi:get': () => apiStatus(),
     'localApi:set': async ({ enabled, port }) => {
       setSetting('localApiEnabled', enabled);
       setSetting('localApiPort', port);
       if (enabled) await localApi.start(port);
       else await localApi.stop();
+      syncCliConfig();
       return apiStatus();
     },
     'localApi:newToken': () => {
       setSetting('localApiToken', null);
+      syncCliConfig();
       return apiStatus();
     },
     'models:all': async () =>
@@ -976,6 +993,7 @@ void app.whenReady().then(() => {
       if (key === 'installOnQuit') updater.setInstallOnQuit(value);
       if (key === 'quickAskHotkey') return void desktop.registerHotkey(value);
       setSetting(key, value);
+      if (key === 'defaultModel') syncCliConfig();
     },
     'desktop:get': () => desktopAll(),
     'appearance:get': () => appearance(),

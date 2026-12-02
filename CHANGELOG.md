@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.17
+- **zer0 in your terminal**: a coding agent like the ones in Claude Code or Codex, using any model connected in zer0bot. It reads, searches, edits and runs code in your project, asks before changing anything (yes / always / no), and follows a ZER0.md, AGENTS.md or CLAUDE.md in the folder. Install it from Settings → General → Local API server; no Node.js needed. Run `zer0` for a session or `zer0 "fix the failing test"` for one task.
+
 ## 0.1.16
 - **New Answers settings** (Settings → General): answer length (Concise, Balanced, Detailed), always reply in a chosen language, and an on/off switch for automatic web searches.
 - **Better update window**: shows the version you're moving to, formatted release notes, and what "Later" does. New setting: install downloaded updates when you quit.

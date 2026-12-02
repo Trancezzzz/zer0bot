@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, RefreshCw } from 'lucide-react';
+import { Check, Copy, RefreshCw, SquareTerminal } from 'lucide-react';
 import type { LocalApiStatus } from '@zer0bot/core';
 import { api } from './api';
 import { inputClass, Toggle } from './Dialog';
@@ -78,6 +78,7 @@ export function LocalApiSettings() {
           </>
         )}
       </div>
+      <CliSection apiOn={s.enabled && s.running} onTurnOn={() => portOk && void api.invoke('localApi:set', { enabled: true, port: portNum }).then(setS)} />
       {s.enabled && (
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
@@ -88,5 +89,51 @@ export function LocalApiSettings() {
         </div>
       )}
     </section>
+  );
+}
+
+/** The `zer0` terminal agent: install the command, then use it in any project folder. */
+function CliSection({ apiOn, onTurnOn }: { apiOn: boolean; onTurnOn: () => void }) {
+  const [cli, setCli] = useState<{ launcher: string; installed: boolean; onPath: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => void api.invoke('cli:status').then(setCli), []);
+  const install = () => {
+    setBusy(true);
+    setError(null);
+    void api
+      .invoke('cli:install')
+      .then(setCli, (err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <SquareTerminal size={15} className="text-accent" aria-hidden="true" /> zer0 in your terminal
+          </p>
+          <p className="text-xs text-muted">A coding agent that reads, edits and runs code in any project folder, with any model connected here.</p>
+        </div>
+        <button type="button" disabled={busy} onClick={install} className="shrink-0 rounded-full border border-border px-3 py-1.5 text-xs hover:border-accent disabled:opacity-50">
+          {busy ? 'Installing…' : cli?.installed ? 'Reinstall' : 'Install the zer0 command'}
+        </button>
+      </div>
+      {cli?.installed && (
+        <p className="text-xs text-muted">
+          Installed. Open a {cli.onPath ? 'new ' : ''}terminal in a project and run <code>zer0</code>, or <code>zer0 "fix the failing test"</code>.
+          {!cli.onPath && <> Add <code>{cli.launcher.replace(/[\\/][^\\/]+$/, '')}</code> to your PATH first.</>}
+        </p>
+      )}
+      {!apiOn && (
+        <p className="text-xs text-muted">
+          zer0 connects through the local API server.{' '}
+          <button type="button" onClick={onTurnOn} className="text-accent hover:underline">
+            Turn it on
+          </button>
+        </p>
+      )}
+      {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+    </div>
   );
 }

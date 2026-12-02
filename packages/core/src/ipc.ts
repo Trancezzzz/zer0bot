@@ -301,6 +301,9 @@ export const ipcContract = {
   'sandbox:runCode': { input: z.object({ botId: id, lang: z.string().max(40), code: z.string().max(500_000) }), output: z.object({ code: z.number().nullable(), output: z.string() }) },
   'sandbox:exec': { input: z.object({ botId: id, command: z.string().min(1).max(10_000) }), output: z.object({ code: z.number().nullable(), output: z.string() }) },
   /** Local OpenAI-compatible server (127.0.0.1 only). */
+  /** The `zer0` terminal command (bundled CLI): is it installed, and install it for this user. */
+  'cli:status': { input: z.void(), output: out<{ launcher: string; installed: boolean; onPath: boolean }>() },
+  'cli:install': { input: z.void(), output: out<{ launcher: string; installed: boolean; onPath: boolean }>() },
   'localApi:get': { input: z.void(), output: out<LocalApiStatus>() },
   'localApi:set': { input: z.object({ enabled: z.boolean(), port: z.number().int().min(1024).max(65535) }), output: out<LocalApiStatus>() },
   'localApi:newToken': { input: z.void(), output: out<LocalApiStatus>() },
