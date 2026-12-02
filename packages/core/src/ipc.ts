@@ -384,7 +384,7 @@ export interface IpcEvents {
   'memory:changed': Record<string, never>;
   'ollama:progress': { model: string; status: string; completed?: number; total?: number; done?: boolean; error?: string };
 }
-export type MenuCommand = 'checkUpdates' | 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance' | 'canvas';
+export type MenuCommand = 'checkUpdates' | 'whatsNew' | 'newPrivateChat' | 'newChat' | 'newBot' | 'search' | 'toggleSidebar' | 'settings' | 'modelPicker' | 'compare' | 'prompts' | 'shortcuts' | 'about' | 'appearance' | 'canvas';
 export type IpcEvent = keyof IpcEvents;
 export const IPC_EVENTS: IpcEvent[] = ['chat:chunks', 'data:changed', 'menu:command', 'navigate', 'quick:prefill', 'quick:shown', 'engine:changed', 'ollama:progress', 'tool:approval', 'tool:approval-done', 'knowledge:changed', 'appearance:changed', 'mcp:changed', 'memory:proposal', 'memory:changed', 'update:state', 'sandbox:activity', 'search:status', 'account:changed'];
 

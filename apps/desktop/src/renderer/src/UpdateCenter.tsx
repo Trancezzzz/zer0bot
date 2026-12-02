@@ -3,6 +3,7 @@ import { CheckCircle2, Download, Loader2, RefreshCw, TriangleAlert, X } from 'lu
 import type { UpdateState } from '@zer0bot/core';
 import { api, useEvent } from './api';
 import { Dialog } from './Dialog';
+import { notesFor } from './WhatsNew';
 
 const SNOOZED = 'zer0bot.updateSnoozed';
 /** Notes of the update being installed, shown once after the restart. */
@@ -44,7 +45,7 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
     if (!s?.current) return;
     const saved = JSON.parse(localStorage.getItem(JUST_UPDATED) ?? 'null') as { version: string; notes: string | null } | null;
     if (saved?.version === s.current) {
-      setUpdated(saved);
+      setUpdated({ ...saved, notes: notesFor(saved.version) ?? saved.notes });
       localStorage.removeItem(JUST_UPDATED);
     }
   }, [s?.current]);

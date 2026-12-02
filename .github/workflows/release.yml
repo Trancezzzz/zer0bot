@@ -21,7 +21,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=$(node -p "require('./apps/desktop/package.json').version")
-          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --title "$v" --notes "" --verify-tag
+          # Patch notes: this version's section of CHANGELOG.md (also shown in the app).
+          awk -v v="## $v" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --title "$v" --notes-file notes.md --verify-tag
   build:
     needs: release
     name: ${{ matrix.name }}

@@ -17,10 +17,11 @@ const AboutDialog = lazy(() => import('./HelpDialogs').then((m) => ({ default: m
 import { Sidebar } from './Sidebar';
 import {
   Bot, BookOpen, Brain, ChartColumn, Cloud, Columns2, Cpu, DatabaseBackup, FolderPlus, HardDrive, Info, Keyboard, Lock, Palette, PanelLeft, PanelRight, Pencil, Plus, RefreshCw,
-  CalendarClock, EyeOff, Settings, SquarePen, SunMoon, Upload, Wrench,
+  CalendarClock, EyeOff, Settings, Sparkles, SquarePen, SunMoon, Upload, Wrench,
 } from 'lucide-react';
 import { t } from './i18n';
 import { UpdateCenter } from './UpdateCenter';
+import { WhatsNew } from './WhatsNew';
 
 const LAST_BOT = 'zer0bot.lastBot';
 
@@ -46,7 +47,7 @@ export function App() {
   const [promptsOpen, setPromptsOpen] = useState(false);
   const [compareSignal, setCompareSignal] = useState(0);
   const [canvasSignal, setCanvasSignal] = useState(0);
-  const [help, setHelp] = useState<'shortcuts' | 'about' | null>(null);
+  const [help, setHelp] = useState<'shortcuts' | 'about' | 'whatsNew' | null>(null);
   const reloadPrompts = () => void api.invoke('prompts:list').then(setPrompts);
 
   useEffect(() => {
@@ -98,7 +99,7 @@ export function App() {
   const commands: PaletteCommand[] = [
     { id: 'new-chat', label: 'New chat', shortcut: 'Ctrl+N', Icon: SquarePen, run: () => void newChat() },
     { id: 'check-updates', label: 'Check for updates', keywords: 'upgrade version new release', Icon: RefreshCw, run: () => setUpdateCheck((n) => n + 1) },
-    { id: 'new-private', label: 'New private chat', keywords: 'incognito temporary secret', Icon: EyeOff, run: () => void newPrivateChat() },
+    { id: 'new-private', label: 'New private chat', shortcut: 'Ctrl+Shift+P', keywords: 'incognito temporary secret', Icon: EyeOff, run: () => void newPrivateChat() },
     { id: 'new-bot', label: 'New bot', keywords: 'create persona assistant', Icon: Bot, run: () => setEditing('new') },
     { id: 'new-project', label: 'New project', keywords: 'folder group', Icon: FolderPlus, run: () => setNewProject(true) },
     { id: 'model', label: 'Choose model', keywords: 'switch model picker', shortcut: 'Ctrl+/', Icon: Cpu, run: () => setModelPickerSignal((n) => n + 1) },
@@ -118,12 +119,14 @@ export function App() {
     { id: 'data', label: 'Settings: Data & backup', keywords: 'export import restore', Icon: DatabaseBackup, run: settingsTab('data') },
     { id: 'theme', label: 'Toggle light / dark', keywords: 'theme mode', Icon: SunMoon, run: () => void api.invoke('settings:set', { key: 'theme', value: matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark' }) },
     { id: 'lock', label: 'Lock zer0bot', keywords: 'password', shortcut: 'Ctrl+Shift+L', Icon: Lock, run: () => void api.invoke('lock:lockNow') },
+    { id: 'whats-new', label: 'What’s new', keywords: 'changelog patch notes release version', Icon: Sparkles, run: () => setHelp('whatsNew') },
     { id: 'shortcuts', label: 'Keyboard shortcuts', keywords: 'help keys', shortcut: 'F1', Icon: Keyboard, run: () => setHelp('shortcuts') },
     { id: 'about', label: 'About zer0bot', keywords: 'version diagnostics', Icon: Info, run: () => setHelp('about') },
   ];
 
   useEvent('menu:command', ({ command }) => {
     if (command === 'newChat') void newChat();
+    else if (command === 'newPrivateChat') void newPrivateChat();
     else if (command === 'newBot') setEditing('new');
     else if (command === 'toggleSidebar') setSidebarOpen((o) => !o);
     else if (command === 'settings') setSettingsOpen('general');
@@ -132,7 +135,7 @@ export function App() {
     else if (command === 'canvas') setCanvasSignal((n) => n + 1);
     else if (command === 'prompts') setPromptsOpen(true);
     else if (command === 'appearance') setSettingsOpen('appearance');
-    else if (command === 'shortcuts' || command === 'about') setHelp(command);
+    else if (command === 'shortcuts' || command === 'about' || command === 'whatsNew') setHelp(command);
     else if (command === 'search') setPaletteOpen(true);
   });
 
@@ -202,6 +205,7 @@ export function App() {
       {newProject && <ProjectDialog project={null} models={models} onClose={() => setNewProject(false)} />}
       <Suspense fallback={null}>
       {help === 'shortcuts' && <ShortcutsDialog onClose={() => setHelp(null)} />}
+      {help === 'whatsNew' && <WhatsNew onClose={() => setHelp(null)} />}
       {help === 'about' && <AboutDialog onClose={() => setHelp(null)} />}
       {editing && (
         <BotEditor

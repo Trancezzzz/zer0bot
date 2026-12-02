@@ -48,6 +48,7 @@ export function buildMenu(actions: {
       label: 'Chat',
       submenu: [
         { label: 'New Chat', accelerator: 'CmdOrCtrl+N', click: () => command('newChat') },
+        { label: 'New Private Chat', accelerator: 'CmdOrCtrl+Shift+P', click: () => command('newPrivateChat') },
         { label: 'New Bot…', accelerator: 'CmdOrCtrl+Shift+B', click: () => command('newBot') },
         { label: 'Search and Commands…', accelerator: 'CmdOrCtrl+K', click: () => command('search') },
         { label: 'Choose Model', accelerator: 'CmdOrCtrl+/', click: () => command('modelPicker') },
@@ -69,6 +70,7 @@ export function buildMenu(actions: {
         { label: 'Keyboard Shortcuts', accelerator: 'F1', click: () => command('shortcuts') },
         { label: 'Open Data Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { type: 'separator' },
+        { label: 'What’s New', click: () => command('whatsNew') },
         { label: 'Check for Updates…', click: () => command('checkUpdates') },
         { label: 'About zer0bot', click: () => command('about') },
       ],

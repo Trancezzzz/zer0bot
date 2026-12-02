@@ -13,6 +13,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
     'Chats',
     [
       [`${mod} N`, 'New chat'],
+      [`${mod} Shift P`, 'New private chat'],
       [`${mod} K`, 'Search bots and chats'],
       [`${mod} /`, 'Choose model'],
       [`${mod} Shift C`, 'Compare models'],
