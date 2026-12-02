@@ -170,7 +170,7 @@ void app.whenReady().then(() => {
   const apiStatus = () => ({ enabled: getSetting('localApiEnabled') === true, port: (getSetting('localApiPort') as number | null) ?? 4891, token: apiToken(), running: localApi.status().running, error: localApi.status().error });
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
   disposers.push(() => void localApi.stop());
-  const updater = startUpdater((s) => broadcast('update:state', s));
+  const updater = startUpdater((s) => broadcast('update:state', s), () => getSetting('autoUpdate') !== false);
   // Activity streams to every window so the Computer panel can show commands as they run.
   const sandboxes = createSandboxes(join(userData, 'sandboxes'), (botId, entry) => broadcast('sandbox:activity', { botId, entry }));
   disposers.push(() => void sandboxes.stopAll());
@@ -189,6 +189,7 @@ void app.whenReady().then(() => {
   const desktopAll = (): DesktopSettings =>
     Object.fromEntries(Object.keys(DEFAULT_DESKTOP_SETTINGS).map((k) => [k, desktopSettings.get(k as keyof DesktopSettings)])) as unknown as DesktopSettings;
   nativeTheme.themeSource = (getSetting('theme') as ThemeSetting | null) ?? 'system';
+  session.defaultSession.setSpellCheckerEnabled(getSetting('spellcheck') !== false);
 
   // Appearance: theme preset, accent, fonts, density, scale. Saved values are re-validated so a
   // bad row can never break the UI.
@@ -856,6 +857,7 @@ void app.whenReady().then(() => {
       if (key === 'theme') nativeTheme.themeSource = value;
       if (key === 'memoryEnabled') queueMicrotask(() => broadcast('memory:changed', {}));
       if (key === 'launchAtLogin') return desktop.setLaunchAtLogin(value);
+      if (key === 'spellcheck') session.defaultSession.setSpellCheckerEnabled(value);
       if (key === 'quickAskHotkey') return void desktop.registerHotkey(value);
       setSetting(key, value);
     },

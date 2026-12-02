@@ -175,7 +175,8 @@ export function ChatPane(props: {
 
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 240) el.scrollTop = el.scrollHeight;
+    // "Follow replies" off: stay where the reader is.
+    if (el && document.documentElement.dataset['follow'] !== 'off' && el.scrollHeight - el.scrollTop - el.clientHeight < 240) el.scrollTop = el.scrollHeight;
   });
 
   async function send(input: { text?: string; parentId?: string | null; replyTo?: string; asBot?: string }, withAttachments = false) {

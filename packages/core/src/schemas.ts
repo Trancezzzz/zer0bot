@@ -65,6 +65,8 @@ export const appearanceSchema = z.object({
   messageStyle: z.enum(['bubbles', 'plain']),
   sendKey: z.enum(['enter', 'mod-enter']),
   messageDetails: z.boolean(),
+  codeWrap: z.boolean(),
+  followReplies: z.boolean(),
 });
 
 export const mcpServerInputSchema = z

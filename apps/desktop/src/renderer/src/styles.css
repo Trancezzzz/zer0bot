@@ -216,6 +216,8 @@ body {
 [data-messages='plain'] .z-assistant-bubble { background: transparent; box-shadow: none; padding-inline: 0; }
 [data-messages='plain'] .z-user-bubble { background: var(--z-surface-2); color: var(--z-fg); box-shadow: none; }
 [data-details='off'] .z-msg-details { display: none; }
+[data-codewrap='on'] .shiki-wrap pre,
+[data-codewrap='on'] .markdown pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .z-composer { box-shadow: 0 14px 40px -18px rgb(0 0 0 / 0.55); }
 .z-composer:focus-within {
   box-shadow: 0 14px 40px -18px rgb(0 0 0 / 0.55), 0 0 0 4px color-mix(in oklab, var(--z-accent) 10%, transparent);

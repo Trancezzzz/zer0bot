@@ -3,6 +3,7 @@ import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Pal
 import { AccountSettings } from './AccountSettings';
 import { TasksSettings } from './TasksSettings';
 import { LocationSettings } from './LocationSettings';
+import { AboutSettings } from './AboutSettings';
 import { DataSettings } from './DataSettings';
 import { LocalApiSettings } from './LocalApiSettings';
 import { LockSettings } from './LockScreen';
@@ -173,6 +174,8 @@ export function SettingsDialog({
                 ['startMinimized', 'Start minimised to tray', 'Open in the background, ready for Quick Ask.'],
                 ['closeToTray', 'Keep running in the tray', 'Closing the window hides it instead of quitting.'],
                 ['notifications', 'Notifications', 'Tell me when a reply finishes while zer0bot is in the background.'],
+                ['spellcheck', 'Spell check', 'Underline misspellings while you type.'],
+                ['autoUpdate', 'Check for updates automatically', 'Look for new versions in the background and download them. You can always check from About below.'],
               ] as const
             ).map(([key, label, hint]) => (
               <Toggle
@@ -197,6 +200,8 @@ export function SettingsDialog({
         <LockSettings />
 
         <LocalApiSettings />
+
+        <AboutSettings />
 
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Default model</h3>

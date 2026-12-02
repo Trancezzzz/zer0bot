@@ -57,6 +57,10 @@ export interface DesktopSettings {
   startMinimized: boolean;
   closeToTray: boolean;
   notifications: boolean;
+  /** Underline misspellings while typing. */
+  spellcheck: boolean;
+  /** Check GitHub for updates in the background (a manual check always works). */
+  autoUpdate: boolean;
 }
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   quickAskHotkey: 'Alt+Space',
@@ -64,6 +68,8 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   startMinimized: false,
   closeToTray: false,
   notifications: true,
+  spellcheck: true,
+  autoUpdate: true,
 };
 
 
@@ -202,6 +208,10 @@ export interface Appearance {
   sendKey: 'enter' | 'mod-enter';
   /** Model name, tokens, latency and cost under replies. */
   messageDetails: boolean;
+  /** Wrap long lines in code blocks instead of scrolling sideways. */
+  codeWrap: boolean;
+  /** Keep scrolling to the bottom while a reply streams. */
+  followReplies: boolean;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -217,6 +227,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
   messageStyle: 'bubbles',
   sendKey: 'enter',
   messageDetails: true,
+  codeWrap: false,
+  followReplies: true,
 };
 
 

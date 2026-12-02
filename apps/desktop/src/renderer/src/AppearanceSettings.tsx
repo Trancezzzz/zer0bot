@@ -193,6 +193,12 @@ export function AppearanceSettings() {
         <Row title="Message details" hint="Model, tokens, time and cost under each reply.">
           <Segmented label="Message details" value={a.messageDetails ? 'on' : 'off'} onChange={(v) => set({ messageDetails: v === 'on' })} options={[{ value: 'on', label: 'Show' }, { value: 'off', label: 'Hide' }]} />
         </Row>
+        <Row title="Long code lines" hint="Wrap them, or scroll sideways to keep the layout.">
+          <Segmented label="Long code lines" value={a.codeWrap ? 'on' : 'off'} onChange={(v) => set({ codeWrap: v === 'on' })} options={[{ value: 'off', label: 'Scroll' }, { value: 'on', label: 'Wrap' }]} />
+        </Row>
+        <Row title="Follow replies" hint="Keep scrolling down as a reply streams in, unless you’ve scrolled up.">
+          <Segmented label="Follow replies" value={a.followReplies ? 'on' : 'off'} onChange={(v) => set({ followReplies: v === 'on' })} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+        </Row>
       </section>
 
       <section className="flex flex-col gap-4">

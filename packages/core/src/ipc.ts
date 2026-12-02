@@ -316,6 +316,8 @@ export const ipcContract = {
       z.object({ key: z.literal('startMinimized'), value: z.boolean() }),
       z.object({ key: z.literal('closeToTray'), value: z.boolean() }),
       z.object({ key: z.literal('notifications'), value: z.boolean() }),
+      z.object({ key: z.literal('spellcheck'), value: z.boolean() }),
+      z.object({ key: z.literal('autoUpdate'), value: z.boolean() }),
       z.object({ key: z.literal('memoryEnabled'), value: z.boolean() }),
     ]),
     output: z.void(),

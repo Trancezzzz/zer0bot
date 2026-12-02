@@ -24,7 +24,7 @@ export function plainNotes(notes: unknown): string | null {
  * download's SHA-512 and, on Windows/macOS, the code signature before installing. Every state
  * change goes to the UI, which offers "Restart now" once the download is ready.
  */
-export function startUpdater(onState: (s: UpdateState) => void): { state: () => UpdateState; check: () => void; install: () => void } {
+export function startUpdater(onState: (s: UpdateState) => void, automatic: () => boolean = () => true): { state: () => UpdateState; check: () => void; install: () => void } {
   let state: UpdateState = { status: 'idle', current: app.getVersion() };
   const set = (patch: Partial<UpdateState>) => {
     state = { ...state, ...patch, current: app.getVersion() };
@@ -50,8 +50,10 @@ export function startUpdater(onState: (s: UpdateState) => void): { state: () => 
     if (state.status === 'ready' || state.status === 'downloading') return onState(state);
     void autoUpdater.checkForUpdates().catch(() => {});
   };
-  setTimeout(check, 10_000);
-  setInterval(check, 4 * 60 * 60_000).unref();
+  // Background checks respect "Check for updates automatically"; Help → Check for Updates always works.
+  const scheduled = () => automatic() && check();
+  setTimeout(scheduled, 10_000);
+  setInterval(scheduled, 4 * 60 * 60_000).unref();
   return { state: () => state, check, install: () => autoUpdater.quitAndInstall(false, true) };
 }
 

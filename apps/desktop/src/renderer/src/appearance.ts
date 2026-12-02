@@ -18,6 +18,8 @@ export function applyAppearance(a: Appearance) {
   root.dataset['messages'] = a.messageStyle;
   root.dataset['sendKey'] = a.sendKey;
   root.dataset['details'] = a.messageDetails ? 'on' : 'off';
+  root.dataset['codewrap'] = a.codeWrap ? 'on' : 'off';
+  root.dataset['follow'] = a.followReplies ? 'on' : 'off';
 
   if (a.accent) {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches;

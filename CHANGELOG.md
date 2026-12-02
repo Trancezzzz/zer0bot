@@ -6,6 +6,7 @@
 - **New tools**: open links in your browser, read or copy to your clipboard, desktop notifications, and scheduling tasks straight from chat.
 - **Drafts**: unsent text stays in each chat when you switch away.
 - **What's new**: these notes, under Help → What's New.
+- **Settings**: an About section with the version, update status and diagnostics; new options for spell check, automatic update checks, wrapping long code lines and following replies as they stream.
 - Bot defaults for "remember the last N messages" and "Think by default". Bots can take up to 25 tool steps per reply.
 
 ## 0.1.5
