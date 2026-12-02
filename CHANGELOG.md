@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.22
+- **zer0 has a new look**, in the style of Claude Code and opencode: a welcome box with tips, your messages on a panel, steps like `Update(auth.ts)` with diffs on green and red bands, numbered "Do you want to make this edit?" questions with a preview, floating panels for commands and models, and a quiet status line.
+
 ## 0.1.21
 - **zer0 works on its own**, like opencode: connect Anthropic, OpenAI, OpenRouter, Gemini, xAI, Groq, Mistral, DeepSeek, Together or Fireworks right in the app (/connect, paste a key; it's checked before saving), or use keys already in your environment. Ollama and LM Studio are used automatically, and zer0bot stays optional. One model list across every provider, and your last model is remembered.
 
