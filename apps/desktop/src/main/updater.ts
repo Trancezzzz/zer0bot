@@ -51,9 +51,9 @@ export function startUpdater(onState: (s: UpdateState) => void, automatic: () =>
     void autoUpdater.checkForUpdates().catch(() => {});
   };
   // Background checks respect "Check for updates automatically"; Help → Check for Updates always works.
-  // Right after launch, then every 5 minutes; also on wake and when you come back to the app, at most
+  // Right after launch, then every hour; also on wake and when you come back to the app, at most
   // once every 2 minutes. Each check is two small requests to GitHub (release feed + latest.yml).
-  const POLL = 5 * 60_000;
+  const POLL = 60 * 60_000;
   const MIN_GAP = 2 * 60_000;
   let lastCheck = 0;
   const scheduled = (force = false) => {
