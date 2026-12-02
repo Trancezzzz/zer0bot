@@ -39,7 +39,10 @@ export function toolGuide(tools: ToolDef[]): string {
       ? ['Your internet access is already set up and working. Never test or check it (no test searches, pings, curl or connectivity checks); go straight to the actual task. If a real call fails, the error will say so.']
       : []),
     ...(names.has('web_search')
-      ? ['Never invent names, cast lists, quotes, dates, numbers or links. If you are not sure a specific fact is right, search first; if you still cannot verify it, say so. Say if the thing the user asked about does not exist or is something else (for example a game, not a show).']
+      ? [
+          'Never invent names, cast lists, quotes, dates, numbers or links. If you are not sure a specific fact is right, search first; if you still cannot verify it, say so. Say if the thing the user asked about does not exist or is something else (for example a game, not a show).',
+          'Your built-in knowledge stops at your training cutoff, which may be a year or more before today (the date is above). For anything that can have changed since (news, prices, versions and releases, who holds a role, sports, laws, products), search before answering, and when search results disagree with your memory, trust the results and say what changed. Web results already given to you below count as a search.',
+        ]
       : []),
     ...(names.has('sandbox_run')
       ? [

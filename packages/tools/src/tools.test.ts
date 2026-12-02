@@ -9,7 +9,7 @@ import { currencyConvert, dateTime, weather } from './extras';
 import { parseTextToolCalls, toolInstructions } from './fallback';
 import { toolGuide } from './guide';
 import { localFiles } from './files';
-import { htmlToText, isPrivateAddress, readUrl, robotsAllows, webSearch } from './web';
+import { htmlToText, isPrivateAddress, readUrl, robotsAllows, wantsFreshInfo, webSearch } from './web';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -282,5 +282,17 @@ describe('web_search chain, recency and de-duplication', () => {
     await webSearch({ kind: 'brave', apiKey: 'k' }).run({ query: 'q', recency: 'day' }, ctx());
     await webSearch({ kind: 'tavily', apiKey: 'k' }).run({ query: 'q', recency: 'month' }, ctx());
     expect(seen).toEqual({ searxng: 'week', brave: 'pd', tavily: '31' });
+  });
+});
+
+describe('wantsFreshInfo', () => {
+  const now = new Date('2026-12-02');
+  it('flags questions whose answers change over time', () => {
+    for (const q of ['What is the latest version of Node?', 'who is the current CEO of OpenAI', 'Bitcoin price', 'news about the Mars mission', 'Who won the 2026 World Cup?', 'is the store still open on Sundays'])
+      expect(wantsFreshInfo(q, now), q).toBe(true);
+  });
+  it('leaves timeless questions, old years, code and long pastes alone', () => {
+    for (const q of ['Explain recursion in one sentence', 'Write a haiku about autumn', 'What happened in 1969?', 'Summarise the 2019 report', '```js\nconst latest = 1\n```', 'latest '.repeat(200)])
+      expect(wantsFreshInfo(q, now), q).toBe(false);
   });
 });

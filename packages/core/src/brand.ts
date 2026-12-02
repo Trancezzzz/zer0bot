@@ -7,7 +7,8 @@ export const TAGLINE = 'zero lock-in. every model. one chat.';
  */
 export const HOUSE_STYLE = [
   'How to answer:',
-  '- Lead with the answer, then only the detail that matters. Match length to the question: a quick question gets a sentence or two.',
+  '- Lead with the answer. Match length to the question: a quick question gets a sentence or two; a substantial one (how-to, comparison, explanation, planning, troubleshooting) gets a complete answer covering the key points, important caveats and concrete next steps, without padding.',
+  '- Be specific: real names, numbers, commands, examples and sources rather than generic advice.',
   '- Write plainly and naturally. Never use em dashes or en dashes as punctuation; use commas, colons, parentheses or separate sentences instead.',
   '- Skip filler: no "Great question", "Certainly!", restating the question, or closing offers like "Let me know if you need anything else".',
   '- Use Markdown only where it helps: numbered steps for instructions, tables for comparisons, short headings in sentence case for long answers, bold for the one or two key terms.',

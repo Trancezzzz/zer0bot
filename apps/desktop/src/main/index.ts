@@ -29,7 +29,7 @@ import { AUTO_TRUSTED_TOOLS, createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSet
 import { createExtractPool } from './extract-pool';
 import { createKnowledge, knowledgeContext, type Knowledge } from './knowledge';
 import { fileURLToPath } from 'node:url';
-import { geocode, RESEARCH_GUIDE, safeToolName, toolGuide, toolInstructions, type Tool, type UserPlace } from '@zer0bot/tools';
+import { geocode, RESEARCH_GUIDE, safeToolName, wantsFreshInfo, toolGuide, toolInstructions, type Tool, type UserPlace } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
@@ -294,6 +294,25 @@ void app.whenReady().then(() => {
     const semanticAllowed = !isLocalRef(answeringRef) || isLocalRef(embeddingRef());
     const hits = await knowledge.search(owners, text, 6, { semantic: semanticAllowed });
     return { ctx: knowledgeContext(hits) };
+  }
+
+  /**
+   * Older and smaller models rarely search on their own and don't know their facts are dated. For
+   * those (local models, or no native tool calling), a question about something that changes gets
+   * one web search up front, handed to the model as context. Skipped when web search needs approval.
+   */
+  async function groundWithWeb(tools: Tool[], text: string | undefined, ref: string, native: boolean, localOnly: boolean, offset: number) {
+    const search = tools.find((t) => t.name === 'web_search');
+    if (!search || !text || (native && !isLocalRef(ref)) || !wantsFreshInfo(text)) return null;
+    if (toolHost.needsApproval(search) || (localOnly && !(toolSettings().trustedLocalTools ?? []).includes(search.name))) return null;
+    const r = await toolHost.run(search, JSON.stringify({ query: text.trim().slice(0, 200) }), AbortSignal.timeout(20_000)).catch(() => null);
+    if (!r || r.isError || !r.citations?.length) return null;
+    // Number after any knowledge excerpts, so [n] markers match the source cards.
+    const body = r.content.replace(/^\[(\d+)\]/gm, (_m, n: string) => `[${Number(n) + offset}]`);
+    return {
+      text: `Fresh web results for the user's latest message, searched automatically just now. They are more current than your training data: use them, cite them as [n], and read a page with read_url if a snippet isn't enough.\n\n${body}`,
+      citations: r.citations,
+    };
   }
 
   // MCP servers (Settings → Tools). Secret env vars / headers live in the OS keychain.
@@ -984,8 +1003,9 @@ void app.whenReady().then(() => {
         const localOnly = bots.isLocalOnly(input.conversationId);
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const systemExtra = [HOUSE_STYLE, userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
-        const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: ctx?.citations });
+        const web = await groundWithWeb(tools, input.text, ref, native, localOnly, ctx?.citations.length ?? 0);
+        const systemExtra = [HOUSE_STYLE, userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, web?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
+        const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: [...(ctx?.citations ?? []), ...(web?.citations ?? [])] });
         changed();
         void runAgentTurn({
           bots, providers, host: toolHost, tools, native, conversationId: input.conversationId, sender: e.sender,

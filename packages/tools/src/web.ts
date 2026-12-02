@@ -375,3 +375,19 @@ interface DdgAnswer {
   DefinitionSource?: string;
   RelatedTopics?: (DdgTopic | { Name: string; Topics: DdgTopic[] })[];
 }
+
+/**
+ * Does this message ask about something that changes over time (news, prices, versions, who holds
+ * a role, recent years)? Then a model's training data is likely stale, so search before answering.
+ * shortcut: English keywords only; extend per language if non-English users miss out.
+ */
+export function wantsFreshInfo(text: string, now = new Date()): boolean {
+  const t = text.trim();
+  if (!t || t.length > 600 || /```/.test(t)) return false; // code and long pastes are tasks, not look-ups
+  const year = now.getFullYear();
+  const recentYear = [...t.matchAll(/\b(20\d\d)\b/g)].some((m) => Number(m[1]) >= year - 1);
+  return (
+    recentYear ||
+    /\b(latest|newest|current(ly)?|today|tonight|yesterday|tomorrow|this (week|month|year|season)|right now|at the moment|recent(ly)?|news|headlines?|just (released|announced|happened)|upcoming|price|prices|cost|stock|shares|exchange rate|release date|released|new version|latest version|score|won|winner|standings|election|polls?|who is (the )?(current )?(ceo|president|prime minister|leader|owner|head)|still (alive|open|available|in)|anymore|is .* dead)\b/i.test(t)
+  );
+}
