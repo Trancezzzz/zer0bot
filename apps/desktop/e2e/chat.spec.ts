@@ -88,6 +88,17 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByRole('button', { name: 'Add endpoint' }).click();
     await expect(win.getByText('Demo server', { exact: true })).toBeVisible();
     await shot('05-settings');
+    // Cloud providers: grouped, searchable tiles; each opens a focused connect dialog.
+    await win.getByLabel('Search providers').scrollIntoViewIfNeeded();
+    await shot('05a-cloud-providers');
+    await win.getByLabel('Search providers').fill('claude');
+    await expect(win.getByRole('list', { name: 'Popular' }).getByRole('button')).toHaveCount(1);
+    await win.getByLabel('Search providers').fill('');
+    await win.getByRole('list', { name: 'Popular' }).getByRole('button', { name: /Anthropic/ }).click();
+    await expect(win.getByRole('dialog', { name: 'Connect Anthropic' })).toBeVisible();
+    await win.waitForTimeout(300); // let the dialog finish easing in
+    await shot('05b-connect-provider');
+    await win.getByRole('dialog', { name: 'Connect Anthropic' }).getByRole('button', { name: 'Done' }).click();
     await win.getByRole('button', { name: 'Close' }).click();
 
     // 4. Chat with Coder: streaming, code highlighting, table, math, diagram

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Cloud, Cpu, ExternalLink, FolderOpen, Loader2, LogIn, Palette, Settings2, Wrench, XCircle, Brain, ChartColumn, DatabaseBackup, UserRound, CalendarClock } from 'lucide-react';
 import { AccountSettings } from './AccountSettings';
 import { TasksSettings } from './TasksSettings';
+import { CloudProviderPicker } from './CloudProviderPicker';
 import { LocationSettings } from './LocationSettings';
 import { AboutSettings } from './AboutSettings';
 import { DataSettings } from './DataSettings';
@@ -68,7 +69,6 @@ export function SettingsDialog({
   };
 
   const all = providers ?? [];
-  const cloud = all.filter((p) => !p.local && !p.custom);
   const local = all.filter((p) => p.local && !p.custom && p.id !== 'builtin');
   const custom = all.filter((p) => p.custom);
 
@@ -229,12 +229,11 @@ export function SettingsDialog({
 
       {tab === 'providers' && (
       <div role="tabpanel" id="panel-providers" aria-labelledby="tab-providers" className="z-fade-in flex flex-col gap-6">
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">Cloud providers</h3>
-          <p className="text-xs text-muted">Keys are encrypted with your OS keychain and never leave this computer except to call that provider.</p>
-          {providers === null && [0, 1, 2].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}
-          {cloud.map((p) => <ProviderCard key={p.id} provider={p} onChanged={changed} />)}
-        </section>
+        {providers === null ? (
+          <div className="grid gap-2 sm:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-2xl" />)}</div>
+        ) : (
+          <CloudProviderPicker providers={providers} onChanged={changed} />
+        )}
 
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Local servers</h3>

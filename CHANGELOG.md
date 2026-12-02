@@ -4,6 +4,8 @@
 - **Chat settings**: give one chat its own instructions, creativity, reply length and memory window. Each chat remembers its model and Think / Research / Memory.
 - **Your location**: set it in Settings → General. Weather and time default to where you are; ask about anywhere else and the bot answers for that place.
 - **New tools**: open links in your browser, read or copy to your clipboard, desktop notifications, and scheduling tasks straight from chat.
+- **New local models**: Qwen 3.5 (0.8B to 9B), Gemma 4 E2B and E4B, and uncensored Qwen 3.5 2B, 4B and 9B, with filters for Fast, Coding and Uncensored.
+- **Cloud providers**: a searchable, grouped list; each opens its own connect window with Test and Disconnect.
 - **Drafts**: unsent text stays in each chat when you switch away.
 - **What's new**: these notes, under Help → What's New.
 - **Settings**: an About section with the version, update status and diagnostics; new options for spell check, automatic update checks, wrapping long code lines and following replies as they stream.

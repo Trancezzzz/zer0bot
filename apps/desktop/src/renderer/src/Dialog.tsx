@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 /** Native <dialog>: focus trapping, Esc to close, and inertness come from the platform. */
@@ -20,6 +20,7 @@ export function Dialog({
   bare?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId(); // unique, so a dialog opened over another keeps its own name
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -28,12 +29,12 @@ export function Dialog({
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current.close()}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       className={`m-auto max-h-[85vh] w-full ${xl ? 'h-[85vh] max-w-4xl' : wide ? 'max-w-2xl' : 'max-w-lg'} overflow-hidden rounded-2xl border border-border bg-surface p-0 text-fg backdrop:bg-black/60`}
     >
       <div className={`flex max-h-[85vh] flex-col ${xl ? 'h-full' : ''}`}>
         <header className="flex items-center justify-between border-b border-border px-5 py-3">
-          <h2 id="dialog-title" className="text-base font-semibold">{title}</h2>
+          <h2 id={titleId} className="text-base font-semibold">{title}</h2>
           <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full p-1 text-muted hover:bg-surface-2 hover:text-fg">
             <X size={16} />
           </button>
