@@ -197,3 +197,7 @@
   bot's own, and the project's default model beats the bot's but not an explicit pick.
 - **Knowledge has an owner id, not a bot FK**: `knowledge_sources.bot_id` holds a bot id or a project
   id. Without the FK, files of owners deleted by sync on another device are swept at startup.
+- **Default agent step limit is 25** (spec said 10): the user asked for a more autonomous, Grok-like
+  bot. Existing installs keep their saved limit; approval prompts still guard risky tools.
+- **Location is opt-in and coarse**: a typed city (Open-Meteo geocoding) or a one-off IP lookup
+  (ipapi.co) only when the user presses Detect. Only the place name and timezone reach the model.

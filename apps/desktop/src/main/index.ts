@@ -49,6 +49,7 @@ import {
   broadcast, createMainWindow, hideQuick, mainWindows, palette, quickWindow, resizeQuick, sendToMain, setAppearanceSource, setMainFactory, showMain,
 } from './windows';
 import { dueTasks } from './tasks';
+import { desktopTools } from './desktop-tools';
 
 app.setName(APP_NAME);
 // Isolated profile for e2e tests and demos, so they never touch the user's real data.
@@ -693,13 +694,7 @@ void app.whenReady().then(() => {
     'location:clear': () => void setSetting('userLocation', null),
     'location:setUnits': ({ units }) => void setSetting('userLocation', userPlace() && { ...userPlace()!, units }),
     'tasks:list': () => taskList(),
-    'tasks:save': (input) => {
-      const id = input.id ?? crypto.randomUUID();
-      const old = taskList().find((t) => t.id === id);
-      const task: ScheduledTask = { ...input, id, lastRun: old?.lastRun ?? null, createdAt: old?.createdAt ?? Date.now() };
-      saveTasks(old ? taskList().map((t) => (t.id === id ? task : t)) : [...taskList(), task]);
-      return { id };
-    },
+    'tasks:save': (input) => ({ id: upsertTask(input) }),
     'tasks:delete': ({ id }) => void saveTasks(taskList().filter((t) => t.id !== id)),
     'tasks:runNow': async ({ id }) => {
       const task = taskList().find((t) => t.id === id);
@@ -920,6 +915,7 @@ void app.whenReady().then(() => {
       const kTool = [
         ...(useTools && knowledgeOwners(input.conversationId, input.asBot).length ? [knowledgeTool(knowledge, knowledgeOwners(input.conversationId, input.asBot))] : []),
         ...(useTools && memoryOn(input.memory, input.conversationId) ? [memory.tool() as Tool] : []),
+        ...(useTools ? desktopTools({ botId: knowledgeBot ?? null, tasks: taskList, saveTask: upsertTask }) : []),
         ...(useTools && sandboxOf(knowledgeBot)?.enabled && (await sandboxes.available()) ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess) : []),
       ];
       const memoryBlock = memoryOn(input.memory, input.conversationId) ? memory.block() : null;
@@ -993,6 +989,14 @@ void app.whenReady().then(() => {
   // Scheduled tasks: checked every minute; each run is a new chat in the task's bot, then a notification.
   const taskList = () => (getSetting('scheduledTasks') as ScheduledTask[] | null) ?? [];
   const saveTasks = (list: ScheduledTask[]) => setSetting('scheduledTasks', list);
+  /** Create or update a task (Settings → Scheduled tasks, or a bot's schedule_task tool). */
+  function upsertTask(input: Omit<ScheduledTask, 'id' | 'lastRun' | 'createdAt'> & { id?: string }): string {
+    const id = input.id ?? crypto.randomUUID();
+    const old = taskList().find((t) => t.id === id);
+    const task: ScheduledTask = { ...input, id, lastRun: old?.lastRun ?? null, createdAt: old?.createdAt ?? Date.now() };
+    saveTasks(old ? taskList().map((t) => (t.id === id ? task : t)) : [...taskList(), task]);
+    return id;
+  }
   async function runTask(task: ScheduledTask): Promise<string> {
     const win = mainWindows()[0];
     if (!win) throw new Error('zer0bot’s window isn’t open'); // retried next minute; the slot stays due

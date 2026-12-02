@@ -330,7 +330,7 @@ export function ChatPane(props: {
         <HeaderButton label={compareOn ? 'Leave compare mode (Ctrl+Shift+C)' : 'Compare models (Ctrl+Shift+C)'} onClick={() => setCompareOn((on) => !on)} pressed={compareOn}>
           <Columns2 size={16} />
         </HeaderButton>
-        <HeaderButton label="Chat settings: instructions, creativity, length, memory window" onClick={() => setChatSettingsOpen(true)} pressed={!!info?.instructions || Object.keys(info?.settings ?? {}).some((k) => ['temperature', 'maxTokens', 'contextMessages'].includes(k) && info?.settings[k as keyof ChatSettings] != null)}>
+        <HeaderButton label="Chat settings" onClick={() => setChatSettingsOpen(true)} pressed={!!info?.instructions || Object.keys(info?.settings ?? {}).some((k) => ['temperature', 'maxTokens', 'contextMessages'].includes(k) && info?.settings[k as keyof ChatSettings] != null)}>
           <SlidersHorizontal size={16} />
         </HeaderButton>
         <HeaderButton label="New chat (Ctrl+N)" onClick={props.onNewChat}>

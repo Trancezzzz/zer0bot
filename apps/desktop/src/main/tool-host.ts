@@ -12,7 +12,7 @@ export interface ToolSettings {
 export const AUTO_TRUSTED_TOOLS = ['web_search', 'read_url', 'date_time', 'weather', 'currency_convert', 'calculator', 'code_runner'];
 
 /** Search works out of the box with the free, keyless sources. */
-export const DEFAULT_TOOL_SETTINGS: ToolSettings = { search: { kind: 'local' }, grantedFolders: [], trustedTools: [...AUTO_TRUSTED_TOOLS], stepLimit: 10 };
+export const DEFAULT_TOOL_SETTINGS: ToolSettings = { search: { kind: 'local' }, grantedFolders: [], trustedTools: [...AUTO_TRUSTED_TOOLS], stepLimit: 25 };
 
 /** Extra tool sources (code runner, knowledge, MCP) plug in here so the host stays testable. */
 export interface ToolSource {

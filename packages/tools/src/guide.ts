@@ -16,6 +16,12 @@ const WHEN: Record<string, string> = {
   local_files: 'read files in folders the user shared with you',
   knowledge_search: 'questions about the attached documents (this bot’s and this project’s); search them before answering from memory',
   remember: 'when the user asks you to remember something about them',
+  open_url: 'open a page in the user’s browser when they should see or do something there themselves',
+  clipboard_read: 'when the user refers to “this” or “what I copied” without pasting it',
+  clipboard_write: 'when the user wants text ready to paste elsewhere',
+  notify: 'alert the user when a long job finishes or something needs their attention',
+  schedule_task: 'when the user wants something done regularly (“every morning…”, “each Friday…”)',
+  list_tasks: 'see what is already scheduled before adding or describing tasks',
 };
 
 /**
@@ -34,7 +40,7 @@ export function toolGuide(tools: ToolDef[]): string {
     ...(names.has('sandbox_run') ? ['You have your own Linux computer. Prefer it for running code, working with files and multi-step jobs, and check results there before reporting them.'] : []),
     ...(hints.length ? ['When to use them:', ...hints] : []),
     ...(extra.length ? [`Also available: ${extra.join(', ')} (see their descriptions).`] : []),
-    'Chain tools when a task needs several steps. Tell the user what you found, not how the tools work. If a tool fails, try another way or say what went wrong. Never repeat the same line or list item over and over.',
+    'Be proactive: when a request needs several steps, plan them and carry them out yourself with your tools, without stopping to ask for permission at each step (tools that need approval will ask the user). Chain tools when a task needs several steps. Tell the user what you found, not how the tools work. If a tool fails, try another way or say what went wrong. Never repeat the same line or list item over and over.',
   ].join('\n');
 }
 
