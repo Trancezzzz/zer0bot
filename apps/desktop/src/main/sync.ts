@@ -7,7 +7,17 @@ import type { Db } from './db';
  * the trigger-filled `sync_changes` log, so nothing in the app has to remember to mark them.
  */
 
-export type SyncKind = 'bot' | 'conversation' | 'project' | 'prompt' | 'memory';
+export type SyncKind = 'bot' | 'conversation' | 'project' | 'prompt' | 'memory' | 'knowledge';
+
+/** A knowledge source as synced: its row, files and extracted text (no vectors; each device embeds its own). */
+export interface KnowledgeRecord {
+  row: Record<string, unknown>;
+  files: Record<string, unknown>[];
+  chunks: { file_id: string; location: string | null; text: string }[];
+}
+
+/** shortcut: knowledge text past this is left out of the synced copy; chunk it across records if people hit it. */
+const MAX_KNOWLEDGE_TEXT = 8_000_000;
 
 /** What the server stores per record (user_id is added by the server from the session). */
 export interface RemoteRecord {
@@ -69,13 +79,19 @@ export function unlock(passphrase: string, salt: string, check: string): Buffer 
 
 // --- Local state ---------------------------------------------------------------------------
 
-const TABLE: Record<SyncKind, string> = { bot: 'personas', conversation: 'conversations', project: 'projects', prompt: 'prompts', memory: 'memories' };
+const TABLE: Record<SyncKind, string> = { bot: 'personas', conversation: 'conversations', project: 'projects', prompt: 'prompts', memory: 'memories', knowledge: 'knowledge_sources' };
 /** Parents first, so foreign keys resolve when a batch is applied. */
-const ORDER: SyncKind[] = ['project', 'bot', 'prompt', 'memory', 'conversation'];
+const ORDER: SyncKind[] = ['project', 'bot', 'prompt', 'memory', 'conversation', 'knowledge'];
 
 type Row = Record<string, unknown>;
 
-export function createSync(db: Db, remote: SyncRemote, store: { cursor: () => string | null; setCursor: (c: string | null) => void }) {
+export function createSync(
+  db: Db,
+  remote: SyncRemote,
+  store: { cursor: () => string | null; setCursor: (c: string | null) => void },
+  /** Applies a knowledge source from another device (null = deleted there). Runs with change logging off. */
+  onKnowledge?: (id: string, data: KnowledgeRecord | null) => void,
+) {
   const sqlite = db.sqlite;
   const columns = new Map<string, Set<string>>();
   const colsOf = (table: string) => {
@@ -84,12 +100,20 @@ export function createSync(db: Db, remote: SyncRemote, store: { cursor: () => st
     return c;
   };
 
-  /** Current local state of an entity as plain JSON (null = gone). */
-  function snapshot(kind: SyncKind, id: string): string | null {
+  /** Current local state of an entity as plain JSON (null = gone, undefined = not ours to push). */
+  function snapshot(kind: SyncKind, id: string): string | null | undefined {
     const row = sqlite.prepare(`SELECT * FROM ${TABLE[kind]} WHERE id = ?`).get(id) as Row | undefined;
     if (!row) return null;
     const data: Row = { row };
     if (kind === 'conversation') data['messages'] = sqlite.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at').all(id);
+    if (kind === 'knowledge') {
+      if (row['synced']) return undefined; // another device's copy: that device owns it
+      data['files'] = sqlite.prepare('SELECT * FROM knowledge_files WHERE source_id = ?').all(id);
+      let total = 0;
+      data['chunks'] = (sqlite.prepare('SELECT c.file_id, c.location, c.text FROM knowledge_chunks c JOIN knowledge_files f ON f.id = c.file_id WHERE f.source_id = ? ORDER BY c.id').all(id) as KnowledgeRecord['chunks']).filter(
+        (c) => (total += c.text.length) <= MAX_KNOWLEDGE_TEXT,
+      );
+    }
     return JSON.stringify(data);
   }
 
@@ -114,6 +138,10 @@ export function createSync(db: Db, remote: SyncRemote, store: { cursor: () => st
       try {
         for (const r of sorted) {
           if (!TABLE[r.kind]) continue;
+          if (r.kind === 'knowledge') {
+            onKnowledge?.(r.id, r.deleted || !r.ciphertext ? null : (JSON.parse(open(key, r.ciphertext, `knowledge:${r.id}`)) as KnowledgeRecord));
+            continue;
+          }
           if (r.deleted || !r.ciphertext) {
             sqlite.prepare(`DELETE FROM ${TABLE[r.kind]} WHERE id = ?`).run(r.id);
             continue;
@@ -162,11 +190,21 @@ export function createSync(db: Db, remote: SyncRemote, store: { cursor: () => st
 
       const maxSeq = (sqlite.prepare('SELECT MAX(seq) AS s FROM sync_changes').get() as { s: number | null }).s;
       const changed = sqlite.prepare('SELECT kind, entity_id AS id, MAX(changed_at) AS at FROM sync_changes WHERE seq <= ? GROUP BY kind, entity_id').all(maxSeq ?? 0) as { kind: SyncKind; id: string; at: number }[];
-      const out: RemoteRecord[] = changed.map(({ kind, id, at }) => {
+      const out: RemoteRecord[] = changed.flatMap(({ kind, id, at }) => {
         const json = snapshot(kind, id);
-        return json ? { kind, id, updatedAt: at, deleted: false, ciphertext: seal(key, json, `${kind}:${id}`) } : { kind, id, updatedAt: at, deleted: true, ciphertext: null };
+        if (json === undefined) return [];
+        return [json ? { kind, id, updatedAt: at, deleted: false, ciphertext: seal(key, json, `${kind}:${id}`) } : { kind, id, updatedAt: at, deleted: true, ciphertext: null }];
       });
-      for (let i = 0; i < out.length; i += 100) await remote.push(out.slice(i, i + 100));
+      // Up to 100 records or ~8 MB per request (knowledge records can be large).
+      for (let batch: RemoteRecord[] = [], size = 0, i = 0; i < out.length; i++) {
+        batch.push(out[i]!);
+        size += out[i]!.ciphertext?.length ?? 0;
+        if (batch.length === 100 || size > 8_000_000 || i === out.length - 1) {
+          await remote.push(batch);
+          batch = [];
+          size = 0;
+        }
+      }
       if (maxSeq !== null) sqlite.prepare('DELETE FROM sync_changes WHERE seq <= ?').run(maxSeq);
       return { pushed: out.length, pulled: newer.length };
     },

@@ -99,7 +99,7 @@ function ChatMenu({ chat, projects, onRename, onDeleted }: { chat: ConversationS
             className={`${item} text-red-400`}
             onClick={() => {
               if (!confirm) return setConfirm(true);
-              run(() => api.invoke('conversations:delete', { conversationId: chat.id }).then(onDeleted));
+              run(() => api.invoke('conversations:delete', { conversationId: chat.id }).then(() => (localStorage.removeItem(`zer0bot.draft.${chat.id}`), onDeleted())));
             }}
           >
             <Trash2 size={14} /> {confirm ? 'Click again to delete' : 'Delete'}

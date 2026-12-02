@@ -52,6 +52,7 @@ export function SettingsDialog({
   const [providers, setProviders] = useState<ProviderSummary[] | null>(null);
   const [defaultModel, setDefaultModel] = useState('');
   const [desktop, setDesktop] = useState<DesktopSettings | null>(null);
+  const [accounts, setAccounts] = useState(false);
 
   const load = () => void api.invoke('providers:list').then(setProviders);
   useEffect(() => {
@@ -60,7 +61,6 @@ export function SettingsDialog({
     void api.invoke('desktop:get').then(setDesktop);
     void api.invoke('account:status').then((a) => setAccounts(a.configured));
   }, []);
-  const [accounts, setAccounts] = useState(false);
   const tabs = TABS.filter((t) => t.id !== 'account' || accounts); // hidden in builds without an account server
 
   const changed = () => {

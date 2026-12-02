@@ -47,9 +47,14 @@ export function KnowledgePanel({ botId, project }: { botId: string; project?: bo
         <div key={s.id} className="flex flex-col gap-1 rounded-xl border border-border bg-surface-2/50 px-3 py-2">
           <div className="flex items-center gap-2 text-sm">
             {s.kind === 'folder' ? <Folder size={14} className="shrink-0 text-muted" aria-hidden="true" /> : <FileText size={14} className="shrink-0 text-muted" aria-hidden="true" />}
-            <span className="min-w-0 flex-1 truncate" title={s.path}>
+            <span className="min-w-0 flex-1 truncate" title={s.synced ? `${s.path} (on another device)` : s.path}>
               {s.name}
             </span>
+            {s.synced && (
+              <span className="shrink-0 rounded-full bg-surface-2 px-1.5 py-0.5 text-[0.625rem] text-muted" title="Synced from another device. Edit or remove the files there; removing it here only affects this device.">
+                From another device
+              </span>
+            )}
             {s.watched && <Eye size={12} className="text-muted" aria-label="Watched for changes" />}
             <button type="button" aria-label={`Re-index ${s.name}`} title="Re-index" onClick={() => void api.invoke('knowledge:reindex', { sourceId: s.id })} className="rounded p-0.5 text-muted hover:text-fg">
               <RefreshCw size={12} />

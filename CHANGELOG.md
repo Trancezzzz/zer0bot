@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.10
+- **Knowledge syncs between your devices**: files and folders you give a bot or project now sync (end-to-end encrypted, text only). Other devices search them too and mark them "From another device".
+- Deleting a chat also deletes its unsent draft.
+- Fixed: stopping Talk mode while it was reading a reply could start listening again.
+- Under-the-hood fixes to how chats, drafts and update notices load.
+
 ## 0.1.9
 - **9 more local models**: Gemma 3 1B, Qwen 3 1.7B, Qwen 3 4B Instruct 2507, SmolLM3 3B, Phi 4 Mini, Qwen 2.5 Coder 3B, Mistral 7B v0.3, and DeepSeek R1 Distill 1.5B and 7B, plus a **Reasoning** filter.
 - **Local API server** settings are tidier: a status badge, labelled Base URL and token rows, and a ready-to-copy example request.

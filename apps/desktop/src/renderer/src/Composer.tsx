@@ -80,10 +80,10 @@ export function Composer(props: {
   // Drafts: restore when switching chats; save as you type. loadedKey stops one chat's text
   // being written under the next chat's key during the switch.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  useEffect(() => {
+  if ((props.draftKey ?? null) !== loadedKey) {
     setText(props.draftKey ? (localStorage.getItem(`zer0bot.draft.${props.draftKey}`) ?? '') : '');
     setLoadedKey(props.draftKey ?? null);
-  }, [props.draftKey]);
+  }
   useEffect(() => {
     if (!props.draftKey || loadedKey !== props.draftKey) return;
     const k = `zer0bot.draft.${props.draftKey}`;

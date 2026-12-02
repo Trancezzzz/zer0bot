@@ -135,13 +135,14 @@ export function ChatPane(props: {
   const [memoryOn, setMemoryOn] = useState(true);
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   // Each chat remembers its model and toggles; a new chat starts from the bot's defaults.
-  useEffect(() => {
+  const [settingsFor, setSettingsFor] = useState<string | undefined>();
+  if (info?.id !== settingsFor) {
+    setSettingsFor(info?.id);
     setModel(info?.settings.model ?? '');
     setThink(info?.settings.think ?? bot.think);
     setResearch(info?.settings.research ?? false);
     setMemoryOn(info?.settings.memory ?? true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when switching chats, not on every reload
-  }, [info?.id]);
+  }
   const saveChat = (settings: ChatSettings) => void (conversationId && api.invoke('conversations:setSettings', { conversationId, settings }));
   const chooseModel = (ref: string) => {
     setModel(ref);

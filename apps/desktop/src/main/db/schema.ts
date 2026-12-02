@@ -168,6 +168,8 @@ export const knowledgeSources = sqliteTable('knowledge_sources', {
   error: text('error'),
   /** Embedding model used for this source's vectors ("providerId/modelId"), or null = keyword only. */
   embedModel: text('embed_model'),
+  /** A read-only copy from another device (its files aren't here): never re-read from disk or synced back. */
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

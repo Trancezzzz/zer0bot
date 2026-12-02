@@ -168,6 +168,8 @@ export interface KnowledgeSourceSummary {
   /** The embedding model changed since indexing: re-index for best results. */
   stale: boolean;
   progress: { done: number; total: number } | null;
+  /** A read-only copy synced from another device (its files aren't on this one). */
+  synced: boolean;
 }
 
 export interface KnowledgeHit {

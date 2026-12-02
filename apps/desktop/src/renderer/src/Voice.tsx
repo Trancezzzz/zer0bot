@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Square, Volume2, VolumeX } from 'lucide-react';
 import { api } from './api';
 import { cleanError } from './ChatPane';
@@ -151,7 +151,10 @@ export type TalkPhase = 'off' | 'listening' | 'hearing' | 'thinking' | 'speaking
 export function useTalkMode(opts: { busy: boolean; lastReply: string; send: (text: string) => void; onError: (msg: string) => void }) {
   const [phase, setPhase] = useState<TalkPhase>('off');
   const o = useRef(opts);
-  o.current = opts;
+  useLayoutEffect(() => {
+    o.current = opts;
+  });
+  const speaking = useRef<SpeechSynthesisUtterance | null>(null);
   const stopRef = useRef<() => void>(() => {});
   const sentAt = useRef<string | null>(null);
 
@@ -174,7 +177,7 @@ export function useTalkMode(opts: { busy: boolean; lastReply: string; send: (tex
     let heard = 0;
     let quietSince = 0;
     let cancelled = false;
-    const started = Date.now();
+    let started = 0; // set on the first tick (Date.now() here trips the React purity lint)
     const cleanup = () => {
       clearInterval(timer);
       stream.getTracks().forEach((t) => t.stop());
@@ -184,6 +187,7 @@ export function useTalkMode(opts: { busy: boolean; lastReply: string; send: (tex
       analyser.getFloatTimeDomainData(buf);
       const rms = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length);
       const now = Date.now();
+      started ||= now;
       if (rms > 0.02) {
         if (!heard) setPhase('hearing');
         heard ||= now;
@@ -223,19 +227,36 @@ export function useTalkMode(opts: { busy: boolean; lastReply: string; send: (tex
     sentAt.current = null;
     const u = new SpeechSynthesisUtterance(speakable(opts.lastReply) || 'Done.');
     u.lang = navigator.language;
-    u.onend = u.onerror = () => setPhase((p) => (p === 'speaking' ? (void listen(), 'listening') : p));
+    // Stopping detaches these first, so only a reply that finished on its own listens again.
+    u.onend = u.onerror = () => {
+      speaking.current = null;
+      setPhase('listening');
+      void listen();
+    };
+    speaking.current = u;
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
     setPhase('speaking');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- listen reads the latest options via a ref
   }, [phase, opts.busy, opts.lastReply]);
 
-  useEffect(() => () => stopRef.current(), []);
+  const hush = () => {
+    if (speaking.current) speaking.current.onend = speaking.current.onerror = null;
+    speaking.current = null;
+    speechSynthesis.cancel();
+  };
+  useEffect(
+    () => () => {
+      stopRef.current();
+      if (speaking.current) hush(); // don't cut off other read-aloud
+    },
+    [],
+  );
 
   const toggle = () => {
     if (phase === 'off') return void listen();
     stopRef.current();
-    speechSynthesis.cancel();
+    hush();
     sentAt.current = null;
     setPhase('off');
   };

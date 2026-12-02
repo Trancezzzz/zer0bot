@@ -230,6 +230,7 @@ void app.whenReady().then(() => {
     setSetting,
     openExternal: (url) => void shell.openExternal(url),
     onChange: (s) => broadcast('account:changed', s),
+    onKnowledge: (id, data) => knowledge.applyRemote(id, data), // knowledge is created below; only called during a sync
   });
   desktop.onAuthLink((p) => void account.handleCallback(p).catch(() => {}));
   disposers.push(() => account.dispose());

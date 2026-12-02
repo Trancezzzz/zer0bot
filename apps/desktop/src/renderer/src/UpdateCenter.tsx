@@ -20,15 +20,34 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
   const [hiddenError, setHiddenError] = useState<string | null>(null);
   const [snoozed, setSnoozed] = useState(() => sessionStorage.getItem(SNOOZED));
 
-  useEffect(() => void api.invoke('update:state').then(setS), []);
+  const [updated, setUpdated] = useState<{ version: string; notes: string | null } | null>(null);
+  useEffect(
+    () =>
+      void api.invoke('update:state').then((v) => {
+        setS(v);
+        // Just restarted into the version we downloaded: say what changed.
+        const saved = JSON.parse(localStorage.getItem(JUST_UPDATED) ?? 'null') as { version: string; notes: string | null } | null;
+        if (v.current && saved?.version === v.current) {
+          setUpdated({ ...saved, notes: notesFor(saved.version) ?? saved.notes });
+          localStorage.removeItem(JUST_UPDATED);
+        }
+      }),
+    [],
+  );
   useEvent('update:state', setS);
   const check = () => {
     setManual(true);
     void api.invoke('update:check');
   };
   useEvent('menu:command', ({ command }) => command === 'checkUpdates' && check());
+  // Settings' "Check for updates" bumps checkSignal: show the result toast, then ask main to check.
+  const [seenSignal, setSeenSignal] = useState(checkSignal);
+  if (checkSignal !== seenSignal) {
+    setSeenSignal(checkSignal);
+    setManual(true);
+  }
   useEffect(() => {
-    if (checkSignal) check();
+    if (checkSignal) void api.invoke('update:check');
   }, [checkSignal]);
   // A finished manual check fades out on its own.
   useEffect(() => {
@@ -41,15 +60,6 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
   useEffect(() => {
     if (s?.status === 'ready' && s.version) localStorage.setItem(JUST_UPDATED, JSON.stringify({ version: s.version, notes: s.notes ?? null }));
   }, [s?.status, s?.version, s?.notes]);
-  const [updated, setUpdated] = useState<{ version: string; notes: string | null } | null>(null);
-  useEffect(() => {
-    if (!s?.current) return;
-    const saved = JSON.parse(localStorage.getItem(JUST_UPDATED) ?? 'null') as { version: string; notes: string | null } | null;
-    if (saved?.version === s.current) {
-      setUpdated({ ...saved, notes: notesFor(saved.version) ?? saved.notes });
-      localStorage.removeItem(JUST_UPDATED);
-    }
-  }, [s?.current]);
 
   if (!s) return null;
 

@@ -5,6 +5,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { KnowledgeHit, KnowledgeSourceSummary } from '@zer0bot/core';
 import { chunkText, ftsQuery, INDEXABLE, reciprocalRankFusion } from '@zer0bot/rag';
 import type { Db } from './db';
+import type { KnowledgeRecord } from './sync';
 import { knowledgeChunks, knowledgeFiles, knowledgeSources } from './db/schema';
 
 export interface Embedder {
@@ -73,6 +74,26 @@ export function createKnowledge(opts: {
     return out;
   }
 
+  async function embedRows(botId: string, rows: { id: number; text: string }[], model: string) {
+    for (let i = 0; i < rows.length; i += EMBED_BATCH) {
+      const batch = rows.slice(i, i + EMBED_BATCH);
+      const vectors = await embedder.embed(model, batch.map((r) => r.text), 'document');
+      const table = vecTable(vectors[0]!.length);
+      const insert = raw.prepare(`INSERT INTO ${table}(rowid, bot_id, embedding) VALUES (?, ?, ?)`);
+      raw.transaction(() => batch.forEach((r, j) => insert.run(BigInt(r.id), botId, new Float32Array(vectors[j]!))))();
+    }
+  }
+
+  /** A copy from another device has no files here: only (re)build its vectors from the synced text. */
+  async function embedSynced(source: typeof knowledgeSources.$inferSelect, model: string | null) {
+    if (source.embedModel === model) return;
+    const rows = raw
+      .prepare('SELECT c.id, c.text FROM knowledge_chunks c JOIN knowledge_files f ON f.id = c.file_id WHERE f.source_id = ? ORDER BY c.id')
+      .all(source.id) as { id: number; text: string }[];
+    raw.transaction(() => rows.forEach((r) => vecTables().forEach((t) => raw.prepare(`DELETE FROM ${t} WHERE rowid = ?`).run(BigInt(r.id)))))();
+    if (model) await embedRows(source.botId, rows, model);
+  }
+
   async function indexFile(source: typeof knowledgeSources.$inferSelect, path: string, model: string | null) {
     const info = await stat(path);
     const existing = db.select().from(knowledgeFiles).where(and(eq(knowledgeFiles.sourceId, source.id), eq(knowledgeFiles.path, path))).get();
@@ -93,15 +114,7 @@ export function createKnowledge(opts: {
           return { id: row.id, text: c.text };
         }),
       )();
-      if (model) {
-        for (let i = 0; i < rows.length; i += EMBED_BATCH) {
-          const batch = rows.slice(i, i + EMBED_BATCH);
-          const vectors = await embedder.embed(model, batch.map((r) => r.text), 'document');
-          const table = vecTable(vectors[0]!.length);
-          const insert = raw.prepare(`INSERT INTO ${table}(rowid, bot_id, embedding) VALUES (?, ?, ?)`);
-          raw.transaction(() => batch.forEach((r, j) => insert.run(BigInt(r.id), source.botId, new Float32Array(vectors[j]!))))();
-        }
-      }
+      if (model) await embedRows(source.botId, rows, model);
     } catch (err) {
       db.update(knowledgeFiles).set({ error: err instanceof Error ? err.message : String(err) }).where(eq(knowledgeFiles.id, file.id)).run();
     }
@@ -116,6 +129,11 @@ export function createKnowledge(opts: {
       db.update(knowledgeSources).set({ status: 'indexing', error: null }).where(eq(knowledgeSources.id, sourceId)).run();
       opts.onChange(source.botId);
       try {
+        if (source.synced) {
+          await embedSynced(source, model);
+          db.update(knowledgeSources).set({ status: 'ready', embedModel: model }).where(eq(knowledgeSources.id, sourceId)).run();
+          return;
+        }
         const paths = source.kind === 'folder' ? await listFiles(source.path) : [source.path];
         const known = db.select().from(knowledgeFiles).where(eq(knowledgeFiles.sourceId, sourceId)).all();
         const gone = known.filter((f) => !paths.includes(f.path)).map((f) => f.id);
@@ -182,6 +200,34 @@ export function createKnowledge(opts: {
 
     reindex: (sourceId: string) => index(sourceId),
 
+    /**
+     * A knowledge source synced from another device: stored as a read-only copy (text only) and
+     * embedded here. Sources that live on this device are never overwritten by their echo.
+     */
+    applyRemote(id: string, data: KnowledgeRecord | null) {
+      const local = db.select().from(knowledgeSources).where(eq(knowledgeSources.id, id)).get();
+      if (local && !local.synced) return;
+      if (local) service.remove(id);
+      if (!data) return;
+      const r = data.row;
+      raw.transaction(() => {
+        db.insert(knowledgeSources)
+          .values({ id, botId: String(r['bot_id']), kind: r['kind'] === 'folder' ? 'folder' : 'file', path: String(r['path']), name: String(r['name']), watched: false, status: 'queued', synced: true })
+          .run();
+        for (const f of data.files) {
+          db.insert(knowledgeFiles).values({ id: String(f['id']), sourceId: id, path: String(f['path']), mtimeMs: Number(f['mtime_ms']), size: Number(f['size']), error: (f['error'] as string | null) ?? null }).run();
+        }
+        const fileIds = new Set(data.files.map((f) => String(f['id'])));
+        for (const c of data.chunks) {
+          if (!fileIds.has(c.file_id)) continue;
+          const row = db.insert(knowledgeChunks).values({ fileId: c.file_id, botId: String(r['bot_id']), location: c.location, text: c.text }).returning({ id: knowledgeChunks.id }).get();
+          raw.prepare('INSERT INTO knowledge_fts(rowid, text, bot_id) VALUES (?, ?, ?)').run(row.id, c.text, String(r['bot_id']));
+        }
+      })();
+      void index(id);
+      opts.onChange(String(r['bot_id']));
+    },
+
     remove(sourceId: string) {
       const s = db.select().from(knowledgeSources).where(eq(knowledgeSources.id, sourceId)).get();
       if (!s) return;
@@ -221,6 +267,7 @@ export function createKnowledge(opts: {
             semantic: !!s.embedModel,
             stale: s.status === 'ready' && (s.embedModel ?? null) !== model,
             progress: progress.get(s.id) ?? null,
+            synced: s.synced,
           };
         });
     },

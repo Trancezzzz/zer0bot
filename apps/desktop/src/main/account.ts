@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AccountStatus } from '@zer0bot/core';
 import type { Db } from './db';
 import type { SecretStore } from './secrets';
-import { createSync, newKeyMaterial, unlock, type RemoteRecord, type SyncRemote } from './sync';
+import { createSync, newKeyMaterial, unlock, type KnowledgeRecord, type RemoteRecord, type SyncRemote } from './sync';
 
 /** Where sign-in links return. Must be listed in Supabase → Auth → URL configuration → Redirect URLs. */
 export const AUTH_REDIRECT = 'zer0bot://auth/callback';
@@ -22,6 +22,7 @@ export function createAccount(opts: {
   setSetting: (k: string, v: unknown) => void;
   openExternal: (url: string) => void;
   onChange: (s: AccountStatus) => void;
+  onKnowledge?: (id: string, data: KnowledgeRecord | null) => void;
 }) {
   const { secrets } = opts;
   const configured = !!(opts.url && opts.publishableKey);
@@ -71,7 +72,7 @@ export function createAccount(opts: {
   const sync = createSync(opts.db, remote, {
     cursor: () => (opts.getSetting('syncCursor') as string | null) ?? null,
     setCursor: (c) => opts.setSetting('syncCursor', c),
-  });
+  }, opts.onKnowledge);
 
   const deviceKey = () => {
     const k = secrets.get('sync:key');

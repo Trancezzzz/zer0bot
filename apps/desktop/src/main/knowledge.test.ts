@@ -10,6 +10,7 @@ import { extractText } from './extract';
 import { createKnowledge, knowledgeContext, type Embedder } from './knowledge';
 import { createProviderService } from './providers-service';
 import { createSecretStore } from './secrets';
+import { createSync, newKeyMaterial, type RemoteRecord, type SyncRemote } from './sync';
 
 /** Deterministic bag-of-words "embedding" so vector search can be tested without a model. */
 function hashEmbed(text: string): number[] {
@@ -153,5 +154,49 @@ describe('knowledge_sources owner migration', () => {
     const db = openDatabase(file, all);
     expect(db.sqlite.prepare('SELECT COUNT(*) AS n FROM knowledge_files').get()).toEqual({ n: 1 });
     db.sqlite.close();
+  });
+});
+
+describe('knowledge sync', () => {
+  it('copies indexed text to another device, which embeds it, never pushes it back, and drops it when the owner removes it', async () => {
+    const rows = new Map<string, RemoteRecord & { v: number }>();
+    let v = 0;
+    const remote: SyncRemote = {
+      async push(rs) {
+        for (const r of rs) rows.set(`${r.kind}:${r.id}`, { ...r, v: ++v });
+      },
+      async pull(cursor) {
+        const page = [...rows.values()].filter((r) => r.v > Number(cursor ?? 0)).sort((x, y) => x.v - y.v);
+        return { records: page, cursor: page.length ? String(page.at(-1)!.v) : cursor };
+      },
+    };
+    const { key } = newKeyMaterial('pass phrase one');
+    const a = setup();
+    const b = setup();
+    const syncOf = (d: ReturnType<typeof setup>) => {
+      let cur: string | null = null;
+      return createSync(d.db, remote, { cursor: () => cur, setCursor: (c) => (cur = c) }, (id, data) => d.k.applyRemote(id, data));
+    };
+    const sa = syncOf(a);
+    const sb = syncOf(b);
+
+    const sourceId = await a.k.add(a.botId, sampleFolder(), 'folder');
+    await a.k.idle();
+    await sa.sync(key);
+    await sb.sync(key);
+    await b.k.idle();
+
+    expect(b.k.list(a.botId)).toMatchObject([{ id: sourceId, synced: true, status: 'ready', semantic: true, files: 2 }]);
+    expect((await b.k.search(a.botId, 'How many days do I have to get a refund?'))[0]!.text).toContain('30 days');
+    expect((await sb.sync(key)).pushed).toBe(0); // B's copy (and its re-embedding) is never pushed back
+
+    await sa.sync(key); // A pulls its own record back: its real source stays
+    expect(a.k.list(a.botId)).toMatchObject([{ id: sourceId, synced: false }]);
+
+    a.k.remove(sourceId);
+    await sa.sync(key);
+    await sb.sync(key);
+    expect(b.k.list(a.botId)).toEqual([]);
+    expect(await b.k.search(a.botId, 'refund')).toEqual([]);
   });
 });

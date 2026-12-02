@@ -64,8 +64,9 @@ be signed; electron-builder reads these environment variables (set them as GitHu
 **Windows** — an OV/EV code-signing certificate:
 
 - `WIN_CSC_LINK`: the `.pfx` as base64 or an https URL; `WIN_CSC_KEY_PASSWORD`: its password.
-- `publisherName` in `electron-builder.yml` must match the certificate subject; electron-updater
-  checks it before installing an update.
+- Then add `win.signtoolOptions.publisherName` (the certificate subject) back to
+  `electron-builder.yml`, so electron-updater only installs updates signed by you. Leave it out
+  while builds are unsigned: with it set, every unsigned update is rejected (that broke 0.1.5 → 0.1.6).
 - For cloud HSM signing (Azure Trusted Signing), replace the above with `win.azureSignOptions`.
 
 **macOS** — an Apple Developer ID Application certificate:
