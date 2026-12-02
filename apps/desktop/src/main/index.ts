@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { app, BrowserWindow, type IpcMainInvokeEvent, dialog, nativeTheme, protocol, safeStorage, session, shell, systemPreferences } from 'electron';
 import { eq } from 'drizzle-orm';
-import { APP_NAME, appearanceSchema, botInputSchema, canvasRunner, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
+import { APP_NAME, HOUSE_STYLE, appearanceSchema, botInputSchema, canvasRunner, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
 import { createAttachmentStore } from './attachments';
 import { createBotService } from './bot-service';
 import { runStream, stopStream } from './chat-stream';
@@ -939,7 +939,7 @@ void app.whenReady().then(() => {
         const [pid = '', ...rest] = ref.split('/');
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const systemExtra = [userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
+        const systemExtra = [HOUSE_STYLE, userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
         const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: ctx?.citations });
         changed();
         void runAgentTurn({
@@ -958,7 +958,7 @@ void app.whenReady().then(() => {
       }
       const ref = input.replyTo ? null : await bots.resolveModelFor(input.conversationId, input.model, input.asBot).catch(() => null);
       const { ctx } = await knowledgeFor(input.conversationId, input.text, input.asBot, ref);
-      const systemExtra = [userContext(), memoryBlock, ctx?.text].filter(Boolean).join('\n\n') || undefined;
+      const systemExtra = [HOUSE_STYLE, userContext(), memoryBlock, ctx?.text].filter(Boolean).join('\n\n') || undefined;
       const prep = await bots.prepareSend({ ...input, systemExtra, ...(ctx && { citations: ctx.citations }) });
       const streamId = crypto.randomUUID();
       changed();

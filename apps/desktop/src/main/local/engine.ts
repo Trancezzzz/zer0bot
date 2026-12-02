@@ -20,6 +20,22 @@ import { Downloader } from './downloader';
 export const BUILTIN_ID = 'builtin';
 const DEFAULT_CONTEXT = 8192;
 
+/** GPU/RAM exhaustion from llama.cpp (Vulkan, CUDA, Metal) or node-llama-cpp's own checks. */
+export const isOutOfMemory = (err: unknown) =>
+  /OutOf(Device|Host)Memory|out of (device |video |gpu )?memory|failed to allocate|cudaMalloc|InsufficientMemory|not enough (v?ram|memory)|too large for (the )?(available )?(v?ram|memory)/i.test(
+    err instanceof Error ? err.message : String(err),
+  );
+
+/** Ways to load a model, most capable first. Each out-of-memory failure moves a model one step down. */
+const LOAD_STEPS = [
+  { gpuLayers: 'auto' as const, context: DEFAULT_CONTEXT, label: null },
+  { gpuLayers: 'auto' as const, context: 4096, label: 'a shorter memory (4K context)' },
+  { gpuLayers: 0, context: 4096, label: 'the CPU (slower)' },
+];
+
+export const OOM_MESSAGE =
+  'This model doesn’t fit in your graphics memory right now. Close other apps that use the GPU (games, browsers with many tabs, other AI apps), or pick a smaller model in Settings → Local models.';
+
 const slug = (s: string) => s.toLowerCase().replace(/\.gguf$/i, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 
 /**
@@ -35,6 +51,9 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
   /** Embedding model, loaded on demand and kept alongside the chat model (it's small). */
   let embedder: { id: string; model: LlamaModel; ctx: LlamaEmbeddingContext } | null = null;
   let loadError: string | null = null;
+  /** Per model: which LOAD_STEPS entry last worked (after out-of-memory failures). */
+  const step = new Map<string, number>();
+  const retried = new WeakSet<AbortSignal>();
 
   const readIndex = (): InstalledModel[] => {
     try {
@@ -112,12 +131,25 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
     try {
       await unload();
       const l = await getLlama();
-      const model = await l.loadModel({ modelPath: entry.path, gpuLayers: 'auto' });
-      const context = await model.createContext({ contextSize: { max: DEFAULT_CONTEXT }, sequences: 2 });
-      loaded = { id: modelId, model, context };
+      for (let i = step.get(modelId) ?? 0; ; i++) {
+        const s = LOAD_STEPS[i]!;
+        let model: LlamaModel | null = null;
+        try {
+          model = await l.loadModel({ modelPath: entry.path, gpuLayers: s.gpuLayers });
+          const context = await model.createContext({ contextSize: { max: s.context }, sequences: 2 });
+          loaded = { id: modelId, model, context };
+          step.set(modelId, i);
+          if (s.label) console.warn(`[local] ${modelId} loaded on ${s.label} after running out of graphics memory`);
+          break;
+        } catch (err) {
+          await model?.dispose().catch(() => {});
+          if (!isOutOfMemory(err) || i === LOAD_STEPS.length - 1) throw err;
+          await disposeEmbedder(); // frees VRAM for the chat model; reloads on the next knowledge search
+        }
+      }
     } catch (err) {
-      loadError = err instanceof Error ? err.message : String(err);
-      throw err;
+      loadError = isOutOfMemory(err) ? OOM_MESSAGE : err instanceof Error ? err.message : String(err);
+      throw isOutOfMemory(err) ? new Error(OOM_MESSAGE) : err;
     } finally {
       loading = null;
       emit();
@@ -187,6 +219,7 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
     },
 
     async *streamChat(req, _creds, signal): AsyncGenerator<UnifiedChunk> {
+      let started = false;
       try {
         if (loaded?.id !== req.model) await load(req.model);
         const ctx = loaded!.context;
@@ -227,6 +260,7 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
         while (!finished || queue.length) {
           if (!queue.length) await new Promise<void>((r) => (wake = r));
           wake = null;
+          if (queue.length) started = true;
           while (queue.length) yield queue.shift()!;
         }
         const res = await done;
@@ -242,11 +276,28 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
         yield { type: 'finish', reason: calls.length ? 'tool_calls' : reason === 'abort' ? 'aborted' : reason === 'maxTokens' ? 'length' : 'stop' };
       } catch (err) {
         if (signal.aborted) return yield { type: 'finish', reason: 'aborted' };
-        yield { type: 'error', message: err instanceof Error ? err.message : String(err) };
+        // Ran out of graphics memory mid-reply (long chats grow the cache): step down and retry once, if nothing was shown yet.
+        const level = step.get(req.model) ?? 0;
+        if (isOutOfMemory(err) && !started && !retried.has(signal) && level < LOAD_STEPS.length - 1) {
+          retried.add(signal);
+          step.set(req.model, level + 1);
+          await unload();
+          return yield* provider.streamChat(req, _creds, signal);
+        }
+        yield { type: 'error', message: isOutOfMemory(err) ? OOM_MESSAGE : err instanceof Error ? err.message : String(err) };
         yield { type: 'finish', reason: 'error' };
       }
     },
   };
+
+  async function disposeEmbedder() {
+    const e = embedder;
+    embedder = null;
+    if (e) {
+      await e.ctx.dispose();
+      await e.model.dispose();
+    }
+  }
 
   /** Installed embedding models (for knowledge search). */
   const embeddingModels = () => readIndex().filter((m) => CATALOG.find((c) => c.id === m.catalogId)?.kind === 'embedding');
@@ -256,10 +307,7 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
     if (embedder?.id !== modelId) {
       const entry = readIndex().find((m) => m.id === modelId);
       if (!entry) throw new Error('Embedding model not installed');
-      if (embedder) {
-        await embedder.ctx.dispose();
-        await embedder.model.dispose();
-      }
+      await disposeEmbedder();
       const l = await getLlama();
       const model = await l.loadModel({ modelPath: entry.path, gpuLayers: 'auto' });
       embedder = { id: modelId, model, ctx: await model.createEmbeddingContext({ contextSize: 2048 }) };

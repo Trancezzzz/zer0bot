@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.12
+- **No more "out of device memory" crashes with local models**: if a model doesn't fit in your graphics memory, zer0bot automatically retries with a shorter context, then on the CPU, and remembers what worked. If it still can't fit, you get a clear explanation instead of a Vulkan error.
+- **Better answers from every bot**: a shared writing style. Answers lead with the point, skip filler and em dashes, use tables, steps and code blocks where they help, give clear recommendations, and reply in your language.
+
 ## 0.1.11
 - **Faster web search**: no more connection check before every search. If the search engine has stopped, zer0bot restarts it and retries automatically.
 - **Bots stop testing their own internet access** and go straight to the task.
