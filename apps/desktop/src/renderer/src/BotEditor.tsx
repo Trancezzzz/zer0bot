@@ -7,7 +7,7 @@ import { BotAvatar } from './BotAvatar';
 import { KnowledgePanel } from './Knowledge';
 import { ToolAllowlist } from './ToolAllowlist';
 import { SandboxPanel } from './Sandbox';
-import { Dialog, Field, inputClass } from './Dialog';
+import { Dialog, Field, inputClass, Toggle } from './Dialog';
 
 /** Create (bot = null) or edit a bot. */
 export function BotEditor({
@@ -28,6 +28,8 @@ export function BotEditor({
   const [starters, setStarters] = useState<string[]>(bot?.starters ?? []);
   const [temperature, setTemperature] = useState<number | null>(bot?.temperature ?? null);
   const [maxTokens, setMaxTokens] = useState<number | null>(bot?.maxTokens ?? null);
+  const [contextMessages, setContextMessages] = useState<number | null>(bot?.contextMessages ?? null);
+  const [think, setThink] = useState(bot?.think ?? false);
   // New bots get their own tiny box by default; it's only created the first time it's used.
   const [sandbox, setSandbox] = useState(bot?.sandbox ?? { enabled: true, fullAccess: true });
   const [defaultModel, setDefaultModel] = useState(bot?.defaultModel ?? '');
@@ -49,6 +51,8 @@ export function BotEditor({
       starters: starters.map((s) => s.trim()).filter(Boolean),
       temperature,
       maxTokens,
+      contextMessages,
+      think,
       sandbox,
     };
     try {
@@ -199,6 +203,16 @@ export function BotEditor({
               ))}
             </select>
           </div>
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="bot-context" className="whitespace-nowrap text-sm">Remember</label>
+            <select id="bot-context" value={contextMessages ?? ''} onChange={(e) => setContextMessages(e.target.value ? Number(e.target.value) : null)} className={`${inputClass} max-w-44`}>
+              <option value="">The whole chat</option>
+              {[...new Set([6, 10, 20, 40, 80, ...(contextMessages ? [contextMessages] : [])])].sort((a, b) => a - b).map((n) => (
+                <option key={n} value={n}>Last {n} messages</option>
+              ))}
+            </select>
+          </div>
+          <Toggle label="Think by default" hint="New chats start with Think on (for reasoning models)." checked={think} onChange={setThink} />
         </fieldset>
 
         <ToolAllowlist value={enabledTools} onChange={setEnabledTools} />

@@ -4,7 +4,7 @@ import type { ChatProvider, UnifiedChatRequest } from '@zer0bot/core';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createAttachmentStore } from './attachments';
-import { createBotService, preview } from './bot-service';
+import { createBotService, preview, trimHistory } from './bot-service';
 import { runStream } from './chat-stream';
 import { openDatabase } from './db';
 import { personas } from './db/schema';
@@ -64,6 +64,30 @@ describe('bot service', () => {
     ctx.bots.update({ id, temperature: null });
     await send(ctx, ctx.bots.open(id).conversationId, 'again');
     expect(ctx.seen.at(-1)!.temperature).toBeUndefined();
+  });
+
+  it('per-chat settings override the bot: instructions, sampling and a message window', async () => {
+    const ctx = setup();
+    const { id } = ctx.bots.create({ name: 'Tuned', color: '#123456', systemPrompt: 'Bot rules.', temperature: 0.4, contextMessages: 4, think: true });
+    expect(ctx.bots.list().find((b) => b.id === id)).toMatchObject({ contextMessages: 4, think: true });
+    const { conversationId } = ctx.bots.open(id);
+    for (const t of ['one', 'two', 'three']) await send(ctx, conversationId, t);
+    expect(ctx.seen.at(-1)!.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']); // bot window: 4, starts at a user turn
+    ctx.bots.setChatSettings(conversationId, { instructions: 'Answer in French.', settings: { temperature: 1.1, contextMessages: 2, think: false } });
+    ctx.bots.setChatSettings(conversationId, { settings: { maxTokens: 64 } }); // patches merge
+    await send(ctx, conversationId, 'four');
+    const req = ctx.seen.at(-1)!;
+    expect(req).toMatchObject({ temperature: 1.1, maxTokens: 64 });
+    expect(req.system).toMatch(/Bot rules\.[\s\S]*Instructions for this chat:\nAnswer in French\./);
+    expect(req.messages).toHaveLength(1);
+    expect(ctx.bots.conversation(conversationId)).toMatchObject({ instructions: 'Answer in French.', settings: { temperature: 1.1, maxTokens: 64, contextMessages: 2, think: false } });
+  });
+
+  it('trims history at a user turn and never splits the current one', () => {
+    const rows = ['user', 'assistant', 'user', 'assistant', 'tool', 'assistant'].map((role) => ({ role }));
+    expect(trimHistory(rows, null)).toBe(rows);
+    expect(trimHistory(rows, 5).map((r) => r.role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
+    expect(trimHistory(rows, 2).map((r) => r.role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
   });
 
   it('sends, persists the reply, replays history and updates the preview', async () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { appearanceSchema, attachmentInputSchema, botInputSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
+import { appearanceSchema, attachmentInputSchema, botInputSchema, chatSettingsSchema, mcpServerInputSchema, modelRefSchema, promptInputSchema } from './schemas';
 import type { AccountStatus, ChatHit, ScheduledTask, UpdateState, ProjectSummary, SandboxActivity, SandboxFile, Appearance, MemoryItem, UsageSummary, CanvasDoc, CanvasVersion, McpServerConfig, McpServerStatus, BotSummary, ConversationSummary, DesktopSettings, EmbeddingChoice, KnowledgeSourceSummary, ModelGroup, SavedPrompt, StoredMessage } from './bots';
 import { unifiedChatRequestSchema, type ModelInfo, type UnifiedChunk } from './chat';
 import type { CatalogEntry, Fit, Hardware, InstalledModel, LocalStatus } from './local';
@@ -164,6 +164,8 @@ export const ipcContract = {
   'conversations:list': { input: z.object({ botId: id, archived: z.boolean().optional() }), output: out<ConversationSummary[]>() },
   'conversations:archive': { input: z.object({ conversationId: id, archived: z.boolean() }), output: z.void() },
   /** Files a chat under a project (null = no project). */
+  /** Per-chat instructions and overrides (model, sampling, context, toggles). */
+  'conversations:setSettings': { input: z.object({ conversationId: id, instructions: z.string().max(20_000).nullable().optional(), settings: chatSettingsSchema.optional() }), output: z.void() },
   'conversations:setProject': { input: z.object({ conversationId: id, projectId: id.nullable() }), output: z.void() },
   /** Chats across all bots by title or message text; an empty query returns the most recent. */
   'conversations:search': { input: z.object({ query: z.string().max(200), limit: z.number().int().min(1).max(50).optional() }), output: out<ChatHit[]>() },

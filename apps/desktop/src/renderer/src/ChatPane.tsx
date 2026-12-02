@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, EyeOff, Globe, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
+  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, EyeOff, Globe, SlidersHorizontal, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
 } from 'lucide-react';
-import { promptVariables, type BotSummary, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
+import { promptVariables, type BotSummary, type ChatSettings, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
 import { api, useConversation, useEvent, type LiveReply } from './api';
 import { filesFrom, MessageAttachments, useAttachments } from './Attachments';
 import { CanvasContext, CanvasPanel, createCanvasDoc } from './Canvas';
@@ -17,6 +17,7 @@ import { Ring, Skeleton } from './Ring';
 import { ReadAloudButton, useTalkMode } from './Voice';
 import { ComputerButton, ComputerPanel } from './Sandbox';
 import { t } from './i18n';
+import { ChatSettingsDialog } from './ChatSettingsDialog';
 
 const IMG_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 const attachmentSrc = (p: { attachmentId: string; mimeType: string }) => `zfile://${p.attachmentId}.${IMG_EXT[p.mimeType] ?? 'png'}`;
@@ -132,6 +133,20 @@ export function ChatPane(props: {
   }
   const [memoryEnabled, setMemoryEnabled] = useState(false);
   const [memoryOn, setMemoryOn] = useState(true);
+  const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
+  // Each chat remembers its model and toggles; a new chat starts from the bot's defaults.
+  useEffect(() => {
+    setModel(info?.settings.model ?? '');
+    setThink(info?.settings.think ?? bot.think);
+    setResearch(info?.settings.research ?? false);
+    setMemoryOn(info?.settings.memory ?? true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when switching chats, not on every reload
+  }, [info?.id]);
+  const saveChat = (settings: ChatSettings) => void (conversationId && api.invoke('conversations:setSettings', { conversationId, settings }));
+  const chooseModel = (ref: string) => {
+    setModel(ref);
+    saveChat({ model: ref });
+  };
   const [proposal, setProposal] = useState<string | null>(null);
   useEffect(() => {
     void api.invoke('settings:get', { key: 'memoryEnabled' }).then((v) => setMemoryEnabled(v === true));
@@ -315,6 +330,9 @@ export function ChatPane(props: {
         <HeaderButton label={compareOn ? 'Leave compare mode (Ctrl+Shift+C)' : 'Compare models (Ctrl+Shift+C)'} onClick={() => setCompareOn((on) => !on)} pressed={compareOn}>
           <Columns2 size={16} />
         </HeaderButton>
+        <HeaderButton label="Chat settings: instructions, creativity, length, memory window" onClick={() => setChatSettingsOpen(true)} pressed={!!info?.instructions || Object.keys(info?.settings ?? {}).some((k) => ['temperature', 'maxTokens', 'contextMessages'].includes(k) && info?.settings[k as keyof ChatSettings] != null)}>
+          <SlidersHorizontal size={16} />
+        </HeaderButton>
         <HeaderButton label="New chat (Ctrl+N)" onClick={props.onNewChat}>
           <SquarePen size={16} />
         </HeaderButton>
@@ -459,26 +477,35 @@ export function ChatPane(props: {
               exportChat,
               usePrompt: (p) => (promptVariables(p.body).length ? setFilling(p) : insert(p.body)),
               switchBot: props.onSelectBot,
-              toggleThink: () => setThink((t) => !t),
-              toggleResearch: () => setResearch((r) => !r),
+              toggleThink: () => {
+                setThink(!think);
+                saveChat({ think: !think });
+              },
+              toggleResearch: () => {
+                setResearch(!research);
+                saveChat({ research: !research });
+              },
             }}
             onSend={(text, opts) => void send({ text: text || undefined, asBot: opts.asBot }, true)}
             onStop={stop}
-            picker={<ModelPicker models={models} value={activeRef} onChange={setModel} openSignal={props.modelPickerSignal + pickerSignal} />}
+            picker={<ModelPicker models={models} value={activeRef} onChange={chooseModel} openSignal={props.modelPickerSignal + pickerSignal} />}
             canThink={active?.reasoning ?? false}
             research={research}
             vision={{
               ok: active?.vision ?? true,
               model: active?.displayName ?? 'This model',
               // Same provider first (keeps the chat local or on the same bill), then anything with vision.
-              switchTo: ((v) => (v ? { name: v.m.displayName, apply: () => setModel(v.ref) } : null))(
+              switchTo: ((v) => (v ? { name: v.m.displayName, apply: () => chooseModel(v.ref) } : null))(
                 available.find((x) => x.m.vision && x.ref.split('/')[0] === activeRef.split('/')[0]) ?? available.find((x) => x.m.vision),
               ),
             }}
             talk={talk}
             think={think}
             memoryOn={memoryEnabled ? memoryOn : null}
-            onToggleMemory={() => setMemoryOn((m) => !m)}
+            onToggleMemory={() => {
+              setMemoryOn(!memoryOn);
+              saveChat({ memory: !memoryOn });
+            }}
             onError={setError}
             onEditLast={() => {
               const lastUser = [...messages].reverse().find((m) => m.role === 'user');
@@ -515,6 +542,7 @@ export function ChatPane(props: {
         <ComputerPanel botId={bot.id} botName={bot.name} onClose={() => setComputerOpen(false)} />
       </div>
     )}
+    {chatSettingsOpen && info && <ChatSettingsDialog chat={info} bot={bot} onClose={() => setChatSettingsOpen(false)} />}
     {canvasDoc && conversationId && (
       <div className="w-[min(46%,720px)] shrink-0">
         <CanvasPanel sandboxBotId={bot.sandbox.enabled ? bot.id : null} conversationId={conversationId} docId={canvasDoc} onSelectDoc={setCanvasDoc} onClose={() => setCanvasDoc(null)} onAskEdit={askCanvasEdit} />

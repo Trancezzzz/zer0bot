@@ -1,5 +1,6 @@
+import type { ChatSettings } from './schemas';
 import type { ContentPart } from './chat';
-export type { AttachmentInput, BotInput, PromptInput } from './schemas';
+export type { AttachmentInput, BotInput, ChatSettings, PromptInput } from './schemas';
 
 /** "providerId/modelId". Model ids may contain "/", so split on the first one only. */
 export type ModelRef = string;
@@ -27,6 +28,8 @@ export interface BotSummary {
   maxTokens: number | null;
   /** The bot's own Linux sandbox; fullAccess = its commands run without asking. */
   sandbox: { enabled: boolean; fullAccess: boolean };
+  contextMessages: number | null;
+  think: boolean;
   /** Most recent conversation with this bot. */
   conversationId: string | null;
   lastMessage: string | null;
@@ -87,6 +90,9 @@ export interface ConversationSummary {
   archived: boolean;
   /** Never listed, synced or used for memory; gone when the app restarts. */
   isPrivate: boolean;
+  /** Extra instructions for just this chat, added after the bot's and project's. */
+  instructions: string | null;
+  settings: ChatSettings;
   /** The project this chat is filed under: its instructions and default model apply. */
   project: { id: string; name: string; defaultModel: string | null } | null;
 }

@@ -19,8 +19,24 @@ export const botInputSchema = z.object({
   temperature: z.number().min(0).max(2).nullable().optional(),
   maxTokens: z.number().int().min(16).max(200_000).nullable().optional(),
   sandbox: z.object({ enabled: z.boolean(), fullAccess: z.boolean() }).optional(),
+  /** Send only the last N messages (null = all). Helps small local models. */
+  contextMessages: z.number().int().min(2).max(500).nullable().optional(),
+  /** Start new chats with Think on. */
+  think: z.boolean().optional(),
 });
 export type BotInput = z.infer<typeof botInputSchema>;
+
+/** Per-chat overrides; anything unset falls back to the bot (then the project / app default). */
+export const chatSettingsSchema = z.object({
+  model: modelRefSchema.nullable().optional(),
+  temperature: z.number().min(0).max(2).nullable().optional(),
+  maxTokens: z.number().int().min(16).max(200_000).nullable().optional(),
+  contextMessages: z.number().int().min(2).max(500).nullable().optional(),
+  think: z.boolean().optional(),
+  research: z.boolean().optional(),
+  memory: z.boolean().optional(),
+});
+export type ChatSettings = z.infer<typeof chatSettingsSchema>;
 
 export const attachmentInputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('image'), name: z.string().max(255), mimeType: z.enum(IMAGE_TYPES), data: z.string().max(Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4) }),

@@ -7,6 +7,7 @@ import {
   type BotInput,
   type BotSummary,
   type ChatHit,
+  type ChatSettings,
   type ConversationSummary,
   type ProjectSummary,
   type AttachmentInput,
@@ -64,21 +65,30 @@ export function createBotService(db: Db, providers: ProviderService, attachments
     }
   }
 
-  type BotParams = { starters?: string[]; temperature?: number | null; maxTokens?: number | null; sandbox?: { enabled: boolean; fullAccess: boolean } };
+  type BotParams = { starters?: string[]; temperature?: number | null; maxTokens?: number | null; sandbox?: { enabled: boolean; fullAccess: boolean }; contextMessages?: number | null; think?: boolean };
   const paramsOf = (p: { params: Record<string, unknown> | null }) => (p.params ?? {}) as BotParams;
-  /** Bot-level sampling settings for a request (only the ones the user set). */
-  const sampling = (p: { params: Record<string, unknown> | null } | undefined) => {
-    const { temperature, maxTokens } = p ? paramsOf(p) : {};
+  const chatOf = (c: typeof conversations.$inferSelect) => (c.settings ?? {}) as ChatSettings;
+  /** Sampling for a request: the chat's overrides, else the bot's (only values someone set). */
+  const sampling = (p: { params: Record<string, unknown> | null } | undefined, conv?: typeof conversations.$inferSelect) => {
+    const bot = p ? paramsOf(p) : {};
+    const chat = conv ? chatOf(conv) : {};
+    const temperature = chat.temperature ?? bot.temperature;
+    const maxTokens = chat.maxTokens ?? bot.maxTokens;
     return { ...(typeof temperature === 'number' && { temperature }), ...(typeof maxTokens === 'number' && { maxTokens }) };
   };
+  /** The chat's (else the bot's) "last N messages" limit, applied to a history path. */
+  const trimmed = (rows: (typeof messages.$inferSelect)[], conv: typeof conversations.$inferSelect, bot?: { params: Record<string, unknown> | null }) =>
+    trimHistory(rows, chatOf(conv).contextMessages ?? (bot ? paramsOf(bot).contextMessages : null) ?? null);
   /** Splits BotInput into columns and the params JSON (merged with what's stored). */
-  function toRow<T extends Partial<BotInput>>(input: T, stored: Record<string, unknown> | null = null): Omit<T, 'starters' | 'temperature' | 'maxTokens' | 'sandbox'> & { params: Record<string, unknown> } {
-    const { starters, temperature, maxTokens, sandbox, ...cols } = input;
+  function toRow<T extends Partial<BotInput>>(input: T, stored: Record<string, unknown> | null = null): Omit<T, 'starters' | 'temperature' | 'maxTokens' | 'sandbox' | 'contextMessages' | 'think'> & { params: Record<string, unknown> } {
+    const { starters, temperature, maxTokens, sandbox, contextMessages, think, ...cols } = input;
     const params: BotParams = { ...(stored as BotParams | null) };
     if (starters !== undefined) params.starters = starters;
     if (temperature !== undefined) params.temperature = temperature;
     if (maxTokens !== undefined) params.maxTokens = maxTokens;
     if (sandbox !== undefined) params.sandbox = sandbox;
+    if (contextMessages !== undefined) params.contextMessages = contextMessages;
+    if (think !== undefined) params.think = think;
     return { ...cols, params: params as Record<string, unknown> };
   }
 
@@ -134,11 +144,12 @@ export function createBotService(db: Db, providers: ProviderService, attachments
   /** Bot instructions, then the project's shared instructions (if the chat is in a project). */
   const systemFor = (bot: { systemPrompt: string } | undefined, conv: typeof conversations.$inferSelect, extra?: string) => {
     const p = projectFor(conv);
-    return [bot?.systemPrompt, p?.instructions?.trim() && `Project "${p.name}" instructions:\n${p.instructions.trim()}`, extra].filter(Boolean).join('\n\n') || undefined;
+    const chat = conv.systemPrompt?.trim() && `Instructions for this chat:\n${conv.systemPrompt.trim()}`;
+    return [bot?.systemPrompt, p?.instructions?.trim() && `Project "${p.name}" instructions:\n${p.instructions.trim()}`, chat, extra].filter(Boolean).join('\n\n') || undefined;
   };
   const summarize = (c: typeof conversations.$inferSelect): ConversationSummary => {
     const p = projectFor(c);
-    return { id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly, archived: c.archived, isPrivate: c.isPrivate, project: p ? { id: p.id, name: p.name, defaultModel: p.defaultModel } : null };
+    return { id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly, archived: c.archived, isPrivate: c.isPrivate, instructions: c.systemPrompt, settings: chatOf(c), project: p ? { id: p.id, name: p.name, defaultModel: p.defaultModel } : null };
   };
   /** Chats with at least one message, joined with their bot, newest first. */
   const hits = (where: ReturnType<typeof and>, limit: number): ChatHit[] =>
@@ -278,6 +289,8 @@ export function createBotService(db: Db, providers: ProviderService, attachments
             temperature: paramsOf(p).temperature ?? null,
             maxTokens: paramsOf(p).maxTokens ?? null,
             sandbox: paramsOf(p).sandbox ?? { enabled: false, fullAccess: false },
+            contextMessages: paramsOf(p).contextMessages ?? null,
+            think: paramsOf(p).think ?? false,
             conversationId: conv?.id ?? null,
             lastMessage: last ? preview(last.content as StoredPart[]) || null : null,
             lastAt: (last?.createdAt ?? conv?.updatedAt)?.getTime() ?? null,
@@ -441,6 +454,18 @@ export function createBotService(db: Db, providers: ProviderService, attachments
         .all();
     },
 
+    setChatSettings(conversationId: string, patch: { instructions?: string | null; settings?: ChatSettings }) {
+      const conv = db.select().from(conversations).where(eq(conversations.id, conversationId)).get();
+      if (!conv) throw new Error('Conversation not found');
+      db.update(conversations)
+        .set({
+          ...(patch.instructions !== undefined && { systemPrompt: patch.instructions?.trim() || null }),
+          ...(patch.settings && { settings: { ...chatOf(conv), ...patch.settings } }),
+        })
+        .where(eq(conversations.id, conversationId))
+        .run();
+    },
+
     isPrivate: (conversationId: string) => db.select({ p: conversations.isPrivate }).from(conversations).where(eq(conversations.id, conversationId)).get()?.p ?? false,
 
     /** Deletes every private chat (on start and quit). Triggers keep this out of sync. */
@@ -534,7 +559,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       } else {
         userMsg = insertUser(conv, input.parentId !== undefined ? input.parentId : conv.activeLeafId, input.text, input.attachments, now);
       }
-      const history = toUnified(branch(userMsg.id));
+      const history = toUnified(trimmed(branch(userMsg.id), conv, bot));
       const assistant = insertAssistant(conv.id, userMsg.id, providerId, modelId, now + 1);
       touchConversation(conv, assistant.id, [providerId], input.text, input.attachments);
       begin(conv.id);
@@ -549,7 +574,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
           system: systemFor(bot, conv, input.systemExtra),
           messages: history,
           reasoning: input.reasoning,
-          ...sampling(bot),
+          ...sampling(bot, conv),
           ...(input.toolDefs?.length && { tools: input.toolDefs }),
         },
         run: makeRun(conv.id, assistant.id, providerId, modelId, input.citations),
@@ -573,7 +598,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       });
       const now = Date.now();
       const userMsg = insertUser(conv, conv.activeLeafId, input.text, input.attachments, now);
-      const history = toUnified(branch(userMsg.id));
+      const history = toUnified(trimmed(branch(userMsg.id), conv, bot));
       const runs = targets.map((t, i) => {
         const assistant = insertAssistant(conv.id, userMsg.id, t.providerId, t.modelId, now + 1 + i);
         begin(conv.id);
@@ -581,7 +606,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
           assistantMessageId: assistant.id,
           model: t.ref,
           providerId: t.providerId,
-          request: { model: t.modelId, system: systemFor(bot, conv), messages: history, reasoning: input.reasoning, ...sampling(bot) },
+          request: { model: t.modelId, system: systemFor(bot, conv), messages: history, reasoning: input.reasoning, ...sampling(bot, conv) },
           run: makeRun(conv.id, assistant.id, t.providerId, t.modelId),
         };
       });
@@ -642,7 +667,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
         request: {
           model: base.modelId,
           system: base.system,
-          messages: toUnified(branch(toolMsg.id)),
+          messages: toUnified(trimmed(branch(toolMsg.id), conv, botFor(conv))),
           reasoning: base.reasoning,
           ...(base.temperature !== undefined && { temperature: base.temperature }),
           ...(base.maxTokens !== undefined && { maxTokens: base.maxTokens }),
@@ -656,3 +681,19 @@ export function createBotService(db: Db, providers: ProviderService, attachments
 }
 
 export type BotService = ReturnType<typeof createBotService>;
+
+/**
+ * Keeps roughly the last `n` messages of a history path, always starting at a user message so a
+ * turn (with its tool calls and results) is never cut in half. null = keep everything.
+ */
+export function trimHistory<T extends { role: string }>(rows: T[], n: number | null): T[] {
+  if (!n || rows.length <= n) return rows;
+  let start = rows.length - n;
+  while (start < rows.length && rows[start]!.role !== 'user') start++;
+  if (start >= rows.length) {
+    start = rows.length - 1; // the current turn alone is longer than n: keep it whole
+    while (start > 0 && rows[start]!.role !== 'user') start--;
+  }
+  return rows.slice(start);
+}
+

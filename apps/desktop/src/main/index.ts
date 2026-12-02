@@ -649,6 +649,10 @@ void app.whenReady().then(() => {
       bots.archiveConversation(conversationId, archived);
       changed();
     },
+    'conversations:setSettings': ({ conversationId, instructions, settings }) => {
+      bots.setChatSettings(conversationId, { instructions, settings });
+      changed();
+    },
     'conversations:setProject': ({ conversationId, projectId }) => {
       bots.setProject(conversationId, projectId);
       changed();

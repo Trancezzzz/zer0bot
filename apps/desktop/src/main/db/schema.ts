@@ -49,6 +49,8 @@ export const conversations = sqliteTable(
     localOnly: integer('local_only', { mode: 'boolean' }).notNull().default(false),
     /** Private chat: never listed, synced or used for memory; deleted when the app starts or quits. */
     isPrivate: integer('private', { mode: 'boolean' }).notNull().default(false),
+    /** Per-chat overrides (ChatSettings); instructions live in system_prompt. */
+    settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
