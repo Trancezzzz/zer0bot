@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.9
+- **9 more local models**: Gemma 3 1B, Qwen 3 1.7B, Qwen 3 4B Instruct 2507, SmolLM3 3B, Phi 4 Mini, Qwen 2.5 Coder 3B, Mistral 7B v0.3, and DeepSeek R1 Distill 1.5B and 7B, plus a **Reasoning** filter.
+- **Local API server** settings are tidier: a status badge, labelled Base URL and token rows, and a ready-to-copy example request.
+- Fixed: Qwen 2.5 Coder 7B didn't show under the Coding filter.
+
 ## 0.1.8
 - **Faster update detection**: zer0bot checks for updates as soon as it starts and every hour while it runs (it used to wait 4 hours), plus when your computer wakes or you come back to it.
 

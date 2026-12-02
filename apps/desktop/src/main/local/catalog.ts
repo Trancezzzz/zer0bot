@@ -53,6 +53,52 @@ export const CATALOG: CatalogEntry[] = [
     description: 'Qwen 3.5 9B without refusals: the smartest uncensored option here, for computers with 8 GB+ of graphics memory. Use responsibly.',
     repo: 'mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF', file: 'Huihui-Qwen3.5-9B-abliterated.Q4_K_M.gguf', tags: ['uncensored', 'general'],
   },
+  // More current small models (all verified on Hugging Face, Dec 2026).
+  {
+    id: 'gemma-3-1b', name: 'Gemma 3 1B', family: 'Gemma', params: '1B', size: 0.75 * GB, contextWindow: 32_768,
+    description: 'Google’s tiny Gemma: tidy, friendly answers and very fast on any computer.',
+    repo: 'unsloth/gemma-3-1b-it-GGUF', file: 'gemma-3-1b-it-Q4_K_M.gguf', tags: ['fast', 'writing'],
+  },
+  {
+    id: 'qwen3-1.7b', name: 'Qwen 3 1.7B', family: 'Qwen', params: '1.7B', size: 1.03 * GB, contextWindow: 32_768,
+    description: 'Small model that can think before answering. Quick, and good at maths for its size.',
+    repo: 'unsloth/Qwen3-1.7B-GGUF', file: 'Qwen3-1.7B-Q4_K_M.gguf', tags: ['fast', 'reasoning'],
+  },
+  {
+    id: 'deepseek-r1-qwen-1.5b', name: 'DeepSeek R1 Distill 1.5B', family: 'DeepSeek', params: '1.5B', size: 1.04 * GB, contextWindow: 131_072,
+    description: 'A tiny reasoning model: shows its thinking step by step. Best at maths and logic puzzles.',
+    repo: 'bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF', file: 'DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf', tags: ['reasoning', 'fast'],
+  },
+  {
+    id: 'smollm3-3b', name: 'SmolLM3 3B', family: 'SmolLM', params: '3B', size: 1.78 * GB, contextWindow: 65_536,
+    description: 'Fully open (Apache-2.0, open data) 3B model with optional thinking. A clean base for your own fine-tunes.',
+    repo: 'unsloth/SmolLM3-3B-GGUF', file: 'SmolLM3-3B-Q4_K_M.gguf', tags: ['general', 'reasoning'],
+  },
+  {
+    id: 'qwen2.5-coder-3b', name: 'Qwen 2.5 Coder 3B', family: 'Qwen', params: '3B', size: 1.8 * GB, contextWindow: 32_768,
+    description: 'Small coding model: autocomplete-style help, explaining and fixing code on modest laptops.',
+    repo: 'bartowski/Qwen2.5-Coder-3B-Instruct-GGUF', file: 'Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf', tags: ['coding', 'fast'],
+  },
+  {
+    id: 'phi-4-mini', name: 'Phi 4 Mini', family: 'Phi', params: '3.8B', size: 2.32 * GB, contextWindow: 131_072,
+    description: 'Microsoft’s small model: strong maths, logic and instruction following, MIT licence.',
+    repo: 'bartowski/microsoft_Phi-4-mini-instruct-GGUF', file: 'microsoft_Phi-4-mini-instruct-Q4_K_M.gguf', tags: ['reasoning', 'general'],
+  },
+  {
+    id: 'qwen3-4b-2507', name: 'Qwen 3 4B Instruct 2507', family: 'Qwen', params: '4B', size: 2.33 * GB, contextWindow: 262_144,
+    description: 'Fast, no-thinking Qwen 3: answers straight away, with good tool use and a long context.',
+    repo: 'unsloth/Qwen3-4B-Instruct-2507-GGUF', file: 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf', tags: ['general', 'coding'],
+  },
+  {
+    id: 'mistral-7b-v0.3', name: 'Mistral 7B Instruct v0.3', family: 'Mistral', params: '7B', size: 4.07 * GB, contextWindow: 32_768,
+    description: 'Classic, dependable 7B with natural writing and native tool calling. Apache-2.0.',
+    repo: 'bartowski/Mistral-7B-Instruct-v0.3-GGUF', file: 'Mistral-7B-Instruct-v0.3-Q4_K_M.gguf', tags: ['general', 'writing'],
+  },
+  {
+    id: 'deepseek-r1-qwen-7b', name: 'DeepSeek R1 Distill 7B', family: 'DeepSeek', params: '7B', size: 4.36 * GB, contextWindow: 131_072,
+    description: 'Thinks carefully before answering: much stronger at maths, logic and tricky code. Slower replies.',
+    repo: 'bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF', file: 'DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf', tags: ['reasoning', 'coding'],
+  },
   {
     id: 'qwen2.5-0.5b', name: 'Qwen 2.5 0.5B Instruct', family: 'Qwen', params: '0.5B', size: 0.4 * GB, contextWindow: 32_768,
     description: 'Tiny and very fast. Good for quick questions, summaries and trying things out.',
@@ -86,7 +132,7 @@ export const CATALOG: CatalogEntry[] = [
   {
     id: 'qwen2.5-coder-7b', name: 'Qwen 2.5 Coder 7B Instruct', family: 'Qwen', params: '7B', size: 4.68 * GB, contextWindow: 32_768,
     description: 'Tuned for writing, explaining and fixing code.',
-    repo: 'bartowski/Qwen2.5-Coder-7B-Instruct-GGUF', file: 'Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf', tags: ['code'],
+    repo: 'bartowski/Qwen2.5-Coder-7B-Instruct-GGUF', file: 'Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf', tags: ['coding'],
   },
   {
     id: 'llama-3.1-8b', name: 'Llama 3.1 8B Instruct', family: 'Llama', params: '8B', size: 4.92 * GB, contextWindow: 131_072,

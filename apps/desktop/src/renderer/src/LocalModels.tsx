@@ -13,6 +13,7 @@ const FILTERS = [
   { id: 'recommended', label: 'Best for this computer' },
   { id: 'fast', label: 'Fast' },
   { id: 'coding', label: 'Coding' },
+  { id: 'reasoning', label: 'Reasoning' },
   { id: 'uncensored', label: 'Uncensored' },
 ] as const;
 
