@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.21
+- **zer0 works on its own**, like opencode: connect Anthropic, OpenAI, OpenRouter, Gemini, xAI, Groq, Mistral, DeepSeek, Together or Fireworks right in the app (/connect, paste a key; it's checked before saving), or use keys already in your environment. Ollama and LM Studio are used automatically, and zer0bot stays optional. One model list across every provider, and your last model is remembered.
+
 ## 0.1.20
 - **One-click zer0 setup**: "Install the zer0 command" also turns on the Local API server it needs.
 - zer0 explains how to connect to zer0bot in three steps when it can't reach it, instead of showing a technical error.
