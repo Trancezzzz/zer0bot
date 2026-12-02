@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.23
+- **zer0 now works like Claude Code in your terminal**: the conversation is written into the terminal itself instead of taking over the screen, so there's no flicker, the mouse wheel scrolls, you can select and copy text, and everything stays in your scrollback after you quit. Only the prompt and status line update.
+
 ## 0.1.22
 - **zer0 has a new look**, in the style of Claude Code and opencode: a welcome box with tips, your messages on a panel, steps like `Update(auth.ts)` with diffs on green and red bands, numbered "Do you want to make this edit?" questions with a preview, floating panels for commands and models, and a quiet status line.
 
