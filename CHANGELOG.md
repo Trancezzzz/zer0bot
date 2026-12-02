@@ -4,6 +4,8 @@
 - **Bots work on their own Linux computer**: every bot now has it, with full access, and does maths, dates, conversions, data work and code there with real Python, without asking. The small calculator, date, currency and in-app code tools are retired whenever the Linux computer is available (they stay as a fallback without WSL or Docker). It is isolated and can't see this computer's files.
 - **New sidebar**: New chat and Search at the top, bots as a compact row, then projects, then one **History** of every chat across all bots, grouped by date.
 - **Up-to-date answers from older and local models**: when you ask about something that changes (news, prices, versions, "latest", "current", who holds a role), zer0bot searches the web first and hands the results to models that rarely search on their own. Every model is also told its built-in knowledge may be out of date and to trust fresh sources.
+- **Smarter searches**: follow-ups like "is it still open?" become a proper search ("Joe's Pizza Brooklyn opening hours 2026") using the chat so far.
+- **Knowledge dates in the model picker**: a small badge shows roughly how far each model's built-in knowledge goes (for example "Sep 24"), so you know which ones lean on web search.
 - **More complete answers**: quick questions stay short; bigger ones (how-tos, comparisons, troubleshooting, planning) cover the key points, caveats and next steps, with specific names, numbers and commands.
 - **Cleaner chat**: replies read as plain text instead of cards (Bubbles are still in Settings → Appearance), and a new chat centres its greeting and message box.
 

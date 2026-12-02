@@ -28,5 +28,6 @@ export function enrich(providerId: string, id: string, live: Partial<ModelInfo> 
     contextWindow: known?.contextWindow ?? live.contextWindow,
     capabilities: known?.capabilities ?? { ...NO_CAPS, ...defaults, ...live.capabilities },
     pricing: known?.pricing ?? live.pricing,
+    knowledge: known?.knowledge ?? live.knowledge,
   };
 }

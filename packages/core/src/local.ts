@@ -27,6 +27,8 @@ export interface CatalogEntry {
   /** Approximate download size in bytes (exact size comes from Hugging Face at download time). */
   size: number;
   contextWindow: number;
+  /** Release month ("YYYY-MM"): the model knows nothing newer. */
+  knowledge?: string;
   tags: string[];
   recommended?: boolean;
   /** 'embedding' models power knowledge search instead of chatting. */

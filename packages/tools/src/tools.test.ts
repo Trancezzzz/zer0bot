@@ -9,7 +9,7 @@ import { currencyConvert, dateTime, weather } from './extras';
 import { parseTextToolCalls, toolInstructions } from './fallback';
 import { toolGuide } from './guide';
 import { localFiles } from './files';
-import { htmlToText, isPrivateAddress, readUrl, robotsAllows, wantsFreshInfo, webSearch } from './web';
+import { cleanSearchQuery, htmlToText, isPrivateAddress, readUrl, robotsAllows, wantsFreshInfo, webSearch } from './web';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -282,6 +282,14 @@ describe('web_search chain, recency and de-duplication', () => {
     await webSearch({ kind: 'brave', apiKey: 'k' }).run({ query: 'q', recency: 'day' }, ctx());
     await webSearch({ kind: 'tavily', apiKey: 'k' }).run({ query: 'q', recency: 'month' }, ctx());
     expect(seen).toEqual({ searxng: 'week', brave: 'pd', tavily: '31' });
+  });
+});
+
+describe('cleanSearchQuery', () => {
+  it('keeps just the query from a model reply', () => {
+    expect(cleanSearchQuery('<think>they mean the pizza place</think>\n"Joe\'s Pizza Brooklyn opening hours 2026"\nHope that helps')).toBe("Joe's Pizza Brooklyn opening hours 2026");
+    expect(cleanSearchQuery('Search query: latest Node.js LTS version.')).toBe('latest Node.js LTS version');
+    expect(cleanSearchQuery('   ')).toBe('');
   });
 });
 

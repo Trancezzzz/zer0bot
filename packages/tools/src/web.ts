@@ -391,3 +391,13 @@ export function wantsFreshInfo(text: string, now = new Date()): boolean {
     /\b(latest|newest|current(ly)?|today|tonight|yesterday|tomorrow|this (week|month|year|season)|right now|at the moment|recent(ly)?|news|headlines?|just (released|announced|happened)|upcoming|price|prices|cost|stock|shares|exchange rate|release date|released|new version|latest version|score|won|winner|standings|election|polls?|who is (the )?(current )?(ceo|president|prime minister|leader|owner|head)|still (alive|open|available|in)|anymore|is .* dead)\b/i.test(t)
   );
 }
+
+/** A model's reply turned into one search query: no reasoning, quotes, labels or extra lines. */
+export function cleanSearchQuery(raw: string): string {
+  const line = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find(Boolean) ?? '';
+  return line.replace(/^(search( query)?|query)\s*:\s*/i, '').replace(/^["'`]+|["'`.]+$/g, '').trim().slice(0, 200);
+}

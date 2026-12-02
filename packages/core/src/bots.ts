@@ -131,7 +131,7 @@ export interface ModelGroup {
   providerId: string;
   providerName: string;
   local: boolean;
-  models: { id: string; displayName: string; contextWindow?: number; vision: boolean; tools: boolean; reasoning: boolean; pricing?: { input: number; output: number } }[];
+  models: { id: string; displayName: string; contextWindow?: number; vision: boolean; tools: boolean; reasoning: boolean; pricing?: { input: number; output: number }; knowledge?: string }[];
   error?: string;
 }
 

@@ -69,6 +69,40 @@ be signed; electron-builder reads these environment variables (set them as GitHu
   while builds are unsigned: with it set, every unsigned update is rejected (that broke 0.1.5 → 0.1.6).
 - For cloud HSM signing (Azure Trusted Signing), replace the above with `win.azureSignOptions`.
 
+**Windows, free: SignPath Foundation (open-source projects)**
+
+SignPath Foundation signs open-source releases for free with its own certificate (Windows shows
+"SignPath Foundation" as the publisher). The release workflow already has the steps; they switch on
+when the settings below exist.
+
+1. Apply at <https://signpath.org> (OSI license, public repo, releases built by GitHub Actions on
+   GitHub-hosted runners: all true here).
+2. In SignPath, create project `zer0bot` with signing policy `release-signing`, connect the GitHub
+   repository (trusted build system), and add two artifact configurations:
+   - slug `app` (the packaged app folder; signs zer0bot's own executable):
+     ```xml
+     <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+       <zip-file>
+         <pe-file path="zer0bot.exe"><authenticode-sign/></pe-file>
+       </zip-file>
+     </artifact-configuration>
+     ```
+   - slug `installer` (the NSIS setup file):
+     ```xml
+     <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+       <zip-file>
+         <pe-file path="*.exe"><authenticode-sign/></pe-file>
+       </zip-file>
+     </artifact-configuration>
+     ```
+3. In GitHub → Settings → Secrets and variables → Actions (environment `release`):
+   - variable `SIGNPATH_ORGANIZATION_ID` (and `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_POLICY_SLUG` if
+     you named them differently), secret `SIGNPATH_API_TOKEN` (a CI user's token).
+4. Push a release tag. The Windows job then packages the app, has SignPath sign it, builds the
+   installer from the signed app, has that signed, refreshes `latest.yml`'s checksum
+   (`scripts/refresh-latest-yml.mjs`) and uploads. Signed builds also set the update publisher check
+   to "SignPath Foundation", so from then on only updates signed by it install.
+
 **macOS** — an Apple Developer ID Application certificate:
 
 - `CSC_LINK` / `CSC_KEY_PASSWORD`: the exported `.p12` (base64) and its password.

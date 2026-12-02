@@ -40,6 +40,7 @@ interface Entry {
   reasoning: boolean;
   contextWindow?: number;
   pricing?: { input: number; output: number };
+  knowledge?: string;
 }
 
 function Badges({ e }: { e: Entry }) {
@@ -52,8 +53,19 @@ function Badges({ e }: { e: Entry }) {
   ];
   // Price tier from input $ per million tokens: 1–3 dollar signs.
   const tier = e.pricing ? (e.pricing.input <= 0.5 ? 1 : e.pricing.input <= 3 ? 2 : 3) : 0;
+  const known = e.knowledge ? new Date(`${e.knowledge}-15`) : null;
   return (
     <span className="flex shrink-0 items-center gap-1.5 text-muted">
+      {known && (
+        <span
+          role="img"
+          aria-label={`Knows up to about ${known.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`}
+          title={`Built-in knowledge up to about ${known.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}. zer0bot searches the web for anything newer.`}
+          className="rounded bg-surface-2 px-1 text-[0.625rem] tabular-nums leading-4"
+        >
+          {known.toLocaleDateString(undefined, { month: 'short', year: '2-digit' })}
+        </span>
+      )}
       {b
         .filter(([on]) => on)
         .map(([, Icon, label]) => (
@@ -109,6 +121,7 @@ export function ModelPicker({
           reasoning: m.reasoning,
           contextWindow: m.contextWindow,
           pricing: m.pricing,
+          knowledge: m.knowledge,
         })),
       ),
     [models],

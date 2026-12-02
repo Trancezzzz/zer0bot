@@ -213,6 +213,7 @@ export function createLocalEngine(modelsDir: string, onStatus: (s: LocalStatus) 
           providerId: BUILTIN_ID,
           displayName: m.name,
           contextWindow: Math.min(cat?.contextWindow ?? DEFAULT_CONTEXT, DEFAULT_CONTEXT),
+          knowledge: cat?.knowledge,
           capabilities: { vision: false, tools: true, reasoning: false, local: true },
         };
       });

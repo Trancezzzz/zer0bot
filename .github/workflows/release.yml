@@ -37,8 +37,12 @@ jobs:
           - { name: macos-arm64, os: macos-latest, args: --mac --arm64 }
           - { name: linux-x64, os: ubuntu-latest, args: --linux }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     environment: release
+    env:
+      # Free open-source signing through SignPath Foundation (docs/BUILDING.md): on once the
+      # SIGNPATH_ORGANIZATION_ID variable and SIGNPATH_API_TOKEN secret exist.
+      SIGNPATH: ${{ matrix.name == 'windows-x64' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -49,6 +53,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @zer0bot/desktop build
       - name: Build, sign and publish
+        if: env.SIGNPATH != 'true'
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -68,6 +73,63 @@ jobs:
           [ -n "$WIN_CSC_LINK" ] || unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
           [ -n "$APPLE_ID" ] || unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
           npx electron-builder ${{ matrix.args }} --publish always
+
+      # --- Windows via SignPath: sign the app, build the installer from it, sign that, publish. ---
+      - name: Package the app (unsigned)
+        if: env.SIGNPATH == 'true'
+        working-directory: apps/desktop
+        shell: bash
+        # The SignPath Foundation certificate's subject: updates must be signed by it from now on.
+        run: npx electron-builder --win --dir --publish never -c.win.signtoolOptions.publisherName="SignPath Foundation"
+      - id: unsigned-app
+        if: env.SIGNPATH == 'true'
+        uses: actions/upload-artifact@v4
+        with: { name: unsigned-app, path: apps/desktop/dist/win-unpacked }
+      - name: Sign the app with SignPath
+        if: env.SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'zer0bot' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          output-artifact-directory: apps/desktop/dist/signed-app
+      - name: Build the installer from the signed app
+        if: env.SIGNPATH == 'true'
+        working-directory: apps/desktop
+        shell: bash
+        run: npx electron-builder --win nsis --prepackaged dist/signed-app --publish never -c.win.signtoolOptions.publisherName="SignPath Foundation"
+      - id: unsigned-installer
+        if: env.SIGNPATH == 'true'
+        uses: actions/upload-artifact@v4
+        with: { name: unsigned-installer, path: 'apps/desktop/dist/*-setup-x64.exe' }
+      - name: Sign the installer with SignPath
+        if: env.SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'zer0bot' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          output-artifact-directory: apps/desktop/dist/signed-installer
+      - name: Publish the signed installer
+        if: env.SIGNPATH == 'true'
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          exe="zer0bot-$v-setup-x64.exe"
+          cp "dist/signed-installer/$exe" "dist/$exe"
+          # Signing changed the bytes: update the checksum the updater verifies, and drop the stale
+          # blockmap (updates then download in full instead of as a diff).
+          node ../../scripts/refresh-latest-yml.mjs dist/latest.yml "dist/$exe"
+          gh release upload "v$v" "dist/$exe" dist/latest.yml --clobber
 
   publish:
     needs: build

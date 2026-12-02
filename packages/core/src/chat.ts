@@ -68,6 +68,8 @@ export interface ModelInfo {
   capabilities: ModelCapabilities;
   /** USD per million tokens. */
   pricing?: { input: number; output: number };
+  /** Roughly where the model's built-in knowledge ends ("YYYY-MM"): its published cutoff, else its release month. */
+  knowledge?: string;
 }
 
 export type AuthMethod = 'api_key' | 'oauth' | 'none' | 'custom_base_url';

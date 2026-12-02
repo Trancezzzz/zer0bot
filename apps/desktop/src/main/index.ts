@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { app, BrowserWindow, type IpcMainInvokeEvent, dialog, nativeTheme, powerMonitor, protocol, safeStorage, session, shell, systemPreferences } from 'electron';
 import { eq } from 'drizzle-orm';
-import { APP_NAME, HOUSE_STYLE, appearanceSchema, botInputSchema, canvasRunner, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type ThemeSetting } from '@zer0bot/core';
+import { APP_NAME, HOUSE_STYLE, appearanceSchema, botInputSchema, canvasRunner, DEFAULT_APPEARANCE, DEFAULT_DESKTOP_SETTINGS, type Appearance, type DesktopSettings, type ModelGroup, type StoredMessage, type ThemeSetting } from '@zer0bot/core';
 import { createAttachmentStore } from './attachments';
 import { createBotService } from './bot-service';
 import { runStream, stopStream } from './chat-stream';
@@ -29,7 +29,7 @@ import { AUTO_TRUSTED_TOOLS, createToolHost, DEFAULT_TOOL_SETTINGS, type ToolSet
 import { createExtractPool } from './extract-pool';
 import { createKnowledge, knowledgeContext, type Knowledge } from './knowledge';
 import { fileURLToPath } from 'node:url';
-import { geocode, RESEARCH_GUIDE, safeToolName, wantsFreshInfo, toolGuide, toolInstructions, type Tool, type UserPlace } from '@zer0bot/tools';
+import { cleanSearchQuery, geocode, RESEARCH_GUIDE, safeToolName, wantsFreshInfo, toolGuide, toolInstructions, type Tool, type UserPlace } from '@zer0bot/tools';
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
@@ -301,11 +301,52 @@ void app.whenReady().then(() => {
    * those (local models, or no native tool calling), a question about something that changes gets
    * one web search up front, handed to the model as context. Skipped when web search needs approval.
    */
-  async function groundWithWeb(tools: Tool[], text: string | undefined, ref: string, native: boolean, localOnly: boolean, offset: number) {
+  /**
+   * "Is it still open?" makes a bad search. With earlier messages (or a long message), the chat's own
+   * model writes one proper query first, resolving "it/they/there" from context. Falls back to the
+   * previous question plus this one if that is slow or fails.
+   */
+  async function searchQueryFor(text: string, conversationId: string, ref: string): Promise<string> {
+    const plain = (m: StoredMessage) => (m.content as { type: string; text?: string }[]).flatMap((p) => (p.type === 'text' && p.text ? [p.text] : [])).join(' ');
+    const recent = bots.messages(conversationId).filter((m) => m.role === 'user' || m.role === 'assistant').slice(-4);
+    const raw = text.trim().replace(/\s+/g, ' ');
+    if (!recent.length && raw.length <= 120) return raw.slice(0, 200);
+    const lastUser = [...recent].reverse().find((m) => m.role === 'user');
+    const lastQuestion = lastUser ? plain(lastUser) : '';
+    const fallback = `${lastQuestion.slice(0, 80)} ${raw}`.trim().slice(0, 200);
+    try {
+      const [pid = '', ...rest] = ref.split('/');
+      const { provider, creds } = providers.get(pid);
+      const context = recent.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${plain(m).slice(0, 400)}`).join('\n');
+      const signal = AbortSignal.timeout(6_000);
+      let out = '';
+      for await (const c of provider.streamChat(
+        {
+          model: rest.join('/'),
+          system: `Write one web search query for the user's last message. Use the conversation to resolve words like "it", "they" or "there" into real names. Include names, places and the year when it matters (today is ${new Date().toISOString().slice(0, 10)}). Reply with the query only.`,
+          messages: [{ role: 'user', content: [{ type: 'text', text: `${context ? `Conversation so far:\n${context}\n\n` : ''}Last message: ${raw.slice(0, 600)}` }] }],
+          maxTokens: 48,
+          temperature: 0,
+          reasoning: false,
+        },
+        creds,
+        signal,
+      )) {
+        if (c.type === 'text') out += c.delta;
+        if (c.type === 'error') throw new Error(c.message);
+      }
+      return cleanSearchQuery(out) || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  async function groundWithWeb(tools: Tool[], text: string | undefined, conversationId: string, ref: string, native: boolean, localOnly: boolean, offset: number) {
     const search = tools.find((t) => t.name === 'web_search');
     if (!search || !text || (native && !isLocalRef(ref)) || !wantsFreshInfo(text)) return null;
     if (toolHost.needsApproval(search) || (localOnly && !(toolSettings().trustedLocalTools ?? []).includes(search.name))) return null;
-    const r = await toolHost.run(search, JSON.stringify({ query: text.trim().slice(0, 200) }), AbortSignal.timeout(20_000)).catch(() => null);
+    const query = await searchQueryFor(text, conversationId, ref);
+    const r = await toolHost.run(search, JSON.stringify({ query }), AbortSignal.timeout(20_000)).catch(() => null);
     if (!r || r.isError || !r.citations?.length) return null;
     // Number after any knowledge excerpts, so [n] markers match the source cards.
     const body = r.content.replace(/^\[(\d+)\]/gm, (_m, n: string) => `[${Number(n) + offset}]`);
@@ -906,7 +947,7 @@ void app.whenReady().then(() => {
           const base = { providerId: p.id, providerName: p.displayName, local: p.local };
           try {
             const models = await providers.models(p.id);
-            return { ...base, models: models.map((m) => ({ id: m.id, displayName: m.displayName, contextWindow: m.contextWindow, pricing: m.pricing, ...m.capabilities })) };
+            return { ...base, models: models.map((m) => ({ id: m.id, displayName: m.displayName, contextWindow: m.contextWindow, pricing: m.pricing, knowledge: m.knowledge, ...m.capabilities })) };
           } catch (err) {
             return { ...base, models: [], error: err instanceof Error ? err.message : String(err) };
           }
@@ -1003,7 +1044,7 @@ void app.whenReady().then(() => {
         const localOnly = bots.isLocalOnly(input.conversationId);
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const web = await groundWithWeb(tools, input.text, ref, native, localOnly, ctx?.citations.length ?? 0);
+        const web = await groundWithWeb(tools, input.text, input.conversationId, ref, native, localOnly, ctx?.citations.length ?? 0);
         const systemExtra = [HOUSE_STYLE, userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, web?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
         const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: [...(ctx?.citations ?? []), ...(web?.citations ?? [])] });
         changed();
