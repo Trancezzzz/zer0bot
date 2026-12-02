@@ -17,6 +17,7 @@ const JUST_UPDATED = 'zer0bot.updateNotes';
 export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
   const [s, setS] = useState<UpdateState | null>(null);
   const [manual, setManual] = useState(false);
+  const [hiddenError, setHiddenError] = useState<string | null>(null);
   const [snoozed, setSnoozed] = useState(() => sessionStorage.getItem(SNOOZED));
 
   useEffect(() => void api.invoke('update:state').then(setS), []);
@@ -108,7 +109,7 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
       {icon}
       <div className="min-w-0 flex-1">{body}</div>
       {action}
-      <button type="button" onClick={() => setManual(false)} aria-label="Dismiss" className="flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full text-muted hover:text-fg">
+      <button type="button" onClick={() => (setManual(false), setHiddenError(s.error ?? null))} aria-label="Dismiss" className="flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full text-muted hover:text-fg">
         <X size={13} />
       </button>
     </div>
@@ -131,6 +132,17 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
           <span className="block h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${s.percent ?? 0}%` }} />
         </span>
       </>,
+    );
+  // A found update that failed to download or install is worth saying even without a manual check.
+  if (s.status === 'error' && s.version && !manual && s.error !== hiddenError)
+    return toast(
+      <TriangleAlert size={14} className="text-amber-400" aria-hidden="true" />,
+      <>
+        zer0bot {s.version} couldn’t install automatically. <span className="text-muted">{s.error}</span>
+      </>,
+      <a href={`https://github.com/Trancezzzz/zer0bot/releases/tag/v${s.version}`} target="_blank" rel="noreferrer noopener" className="shrink-0 rounded-full bg-fg px-3 py-1 text-xs font-semibold text-bg">
+        Download
+      </a>,
     );
   if (!manual) return null;
   if (s.status === 'checking' || s.status === 'idle') return toast(<Loader2 size={14} className="animate-spin text-muted" aria-hidden="true" />, 'Checking for updates…');

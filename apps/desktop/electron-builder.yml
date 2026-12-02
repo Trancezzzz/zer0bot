@@ -49,8 +49,8 @@ win:
     - target: nsis
       arch: [x64]
   # Code signing: set WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD (or Azure Trusted Signing) in CI.
-  signtoolOptions:
-    publisherName: zer0bot contributors
+  # Once builds are signed, add `signtoolOptions: { publisherName: <the certificate's name> }` back:
+  # it makes auto-update reject installers not signed by that publisher, which (unsigned) is all of them.
 # Assisted installer: welcome page, choose folder, progress, finish (launch zer0bot). Updates from
 # inside the app skip the wizard pages. Art: scripts/make-installer-art.py.
 nsis:

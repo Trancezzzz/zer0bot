@@ -201,3 +201,6 @@
   bot. Existing installs keep their saved limit; approval prompts still guard risky tools.
 - **Location is opt-in and coarse**: a typed city (Open-Meteo geocoding) or a one-off IP lookup
   (ipapi.co) only when the user presses Detect. Only the place name and timezone reach the model.
+- **No Windows publisherName until builds are signed**: with it set, electron-updater rejects every
+  unsigned installer (0.1.2–0.1.6 could never auto-update on Windows). Updates are still checked
+  against the SHA-512 in latest.yml, served over HTTPS from GitHub Releases.

@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.7
+- **Fixed automatic updates on Windows**: updates were downloaded and then rejected because the installer isn't code-signed yet. From this version on, updates install with one click.
+- If an update ever fails, zer0bot now says so and offers a download link instead of staying silent.
+
 ## 0.1.6
 - **Chat settings**: give one chat its own instructions, creativity, reply length and memory window. Each chat remembers its model and Think / Research / Memory.
 - **Your location**: set it in Settings → General. Weather and time default to where you are; ask about anywhere else and the bot answers for that place.
