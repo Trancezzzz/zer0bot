@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.24
+- **zer0 runs your downloaded models**: models you downloaded in zer0bot appear in zer0 as "On this computer" (`local/…`) and run directly on your PC, offline, with your GPU when possible. zer0bot doesn't need to be open. Ollama, LM Studio, llama.cpp, Jan, KoboldCpp and vLLM servers are found automatically too, and /connect adds any other server by URL.
+- **A better typing box in zer0**: Delete removes forward, Home/End and Ctrl+←/→ move by line and word, Ctrl+W/U/K delete, ↑/↓ move between lines, Shift/Alt+Enter or Ctrl+J add a line, and pasting multi-line text no longer sends it early.
+
 ## 0.1.23
 - **zer0 now works like Claude Code in your terminal**: the conversation is written into the terminal itself instead of taking over the screen, so there's no flicker, the mouse wheel scrolls, you can select and copy text, and everything stays in your scrollback after you quit. Only the prompt and status line update.
 
