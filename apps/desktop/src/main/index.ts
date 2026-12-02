@@ -160,6 +160,11 @@ void app.whenReady().then(() => {
   const getSetting = (key: string): unknown => db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()?.value ?? null;
   const setSetting = (key: string, value: unknown) =>
     db.insert(settingsTable).values({ key, value }).onConflictDoUpdate({ target: settingsTable.key, set: { value } }).run();
+  // Once: every bot gets its Linux computer with full access (isolated: no drive mounts or Windows interop).
+  if (!getSetting('sandboxEverywhere')) {
+    db.sqlite.prepare(`UPDATE personas SET params = json_set(coalesce(params, '{}'), '$.sandbox', json('{"enabled":true,"fullAccess":true}'))`).run();
+    setSetting('sandboxEverywhere', true);
+  }
   const apiToken = (): string => {
     let t = getSetting('localApiToken') as string | null;
     if (typeof t !== 'string' || t.length < 20) setSetting('localApiToken', (t = `zb-${randomBytes(24).toString('base64url')}`));
@@ -207,6 +212,11 @@ void app.whenReady().then(() => {
     }
     broadcast('appearance:changed', a);
   };
+  // Once: replies switch to the plain transcript (no cards), the new default. Bubbles stay one click away in Appearance.
+  if (!getSetting('plainMessagesDefault')) {
+    setSetting('appearance', { ...appearance(), messageStyle: 'plain' });
+    setSetting('plainMessagesDefault', true);
+  }
   const setAppearance = (patch: Partial<Appearance>) => {
     setSetting('appearance', { ...appearance(), ...patch });
     applyAppearance();
@@ -236,6 +246,8 @@ void app.whenReady().then(() => {
   disposers.push(() => account.dispose());
   void account.start();
 
+  /** Built-in tools a bot's Linux computer does better (it runs real code); hidden when the bot has one. */
+  const SANDBOX_REPLACES = new Set(['code_runner', 'calculator', 'date_time', 'currency_convert']);
   const toolSettings = (): ToolSettings => ({ ...DEFAULT_TOOL_SETTINGS, ...((getSetting('tools') as Partial<ToolSettings> | null) ?? {}) });
   const saveToolSettings = (patch: Partial<ToolSettings>): void => void setSetting('tools', { ...toolSettings(), ...patch });
   // Once per install: look-up tools and the sandboxed code runner run without asking (tools are always on).
@@ -947,7 +959,10 @@ void app.whenReady().then(() => {
         ...(useTools && knowledgeOwners(input.conversationId, input.asBot).length ? [knowledgeTool(knowledge, knowledgeOwners(input.conversationId, input.asBot))] : []),
         ...(useTools && memoryOn(input.memory, input.conversationId) ? [memory.tool() as Tool] : []),
         ...(useTools ? desktopTools({ botId: knowledgeBot ?? null, tasks: taskList, saveTask: upsertTask }) : []),
-        ...(useTools && sandboxOf(knowledgeBot)?.enabled && (await sandboxes.available()) ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess) : []),
+        // Tests never create a real Linux distro unless they opt in (ZER0BOT_SANDBOX_TEST).
+        ...(useTools && sandboxOf(knowledgeBot)?.enabled && !(process.env['ZER0BOT_E2E'] && !process.env['ZER0BOT_SANDBOX_TEST']) && (await sandboxes.available())
+          ? sandboxes.tools(knowledgeBot!, sandboxOf(knowledgeBot)!.fullAccess)
+          : []),
       ];
       const memoryBlock = memoryOn(input.memory, input.conversationId) ? memory.block() : null;
       const proposal = memoryOn(input.memory, input.conversationId) ? memory.proposalFrom(input.text) : null;
@@ -956,8 +971,9 @@ void app.whenReady().then(() => {
       const hasBox = kTool.some((t) => t.name === 'sandbox_run');
       const tools = (await toolHost.select({ tools: useTools, extra: kTool })).filter(
         (t) =>
-          // With a Linux computer, code runs there (real Python, packages, files) instead of the in-app JS runner.
-          !(hasBox && t.name === 'code_runner') &&
+          // With a Linux computer, maths, dates, conversions and code all run there (real Python, packages,
+          // files), like Grok's code execution, instead of small single-purpose tools.
+          !(hasBox && SANDBOX_REPLACES.has(t.name)) &&
           (!allowed || allowed.includes(t.name) || t.name === 'knowledge_search' || t.name === 'remember' || t.name.startsWith('sandbox_')),
       );
       if (tools.length) {

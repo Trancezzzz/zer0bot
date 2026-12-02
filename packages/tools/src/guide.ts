@@ -41,7 +41,11 @@ export function toolGuide(tools: ToolDef[]): string {
     ...(names.has('web_search')
       ? ['Never invent names, cast lists, quotes, dates, numbers or links. If you are not sure a specific fact is right, search first; if you still cannot verify it, say so. Say if the thing the user asked about does not exist or is something else (for example a game, not a show).']
       : []),
-    ...(names.has('sandbox_run') ? ['You have your own Linux computer. Prefer it for running code, working with files and multi-step jobs, and check results there before reporting them.'] : []),
+    ...(names.has('sandbox_run')
+      ? [
+          'You have your own Linux computer and it is your main tool. Use it on your own, without asking: any calculation beyond the trivial, date and time arithmetic, unit and currency conversion (fetch live rates with curl), data analysis, charts, writing and running code, downloading and converting files, and multi-step jobs. Python 3 is the default; install what you need with pip or apk. Check results there before reporting them, and show the key numbers, not the whole script, unless the user wants the code.',
+        ]
+      : []),
     ...(hints.length ? ['When to use them:', ...hints] : []),
     ...(extra.length ? [`Also available: ${extra.join(', ')} (see their descriptions).`] : []),
     'Be proactive: when a request needs several steps, plan them and carry them out yourself with your tools, without stopping to ask for permission at each step (tools that need approval will ask the user). Chain tools when a task needs several steps. Tell the user what you found, not how the tools work. If a tool fails, try another way or say what went wrong. Never repeat the same line or list item over and over.',

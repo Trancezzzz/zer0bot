@@ -218,7 +218,7 @@ describe('tool guide (system prompt)', () => {
     expect(g).toContain('Also available: mcp_jira_create');
     expect(g).toContain('Never invent names');
     expect(g).not.toContain('your own Linux computer');
-    expect(toolGuide([def('sandbox_run'), def('calculator')])).toContain('Prefer it for running code');
+    expect(toolGuide([def('sandbox_run'), def('calculator')])).toContain('it is your main tool');
   });
 });
 

@@ -89,6 +89,8 @@ export interface StoredMessage {
 
 export interface ConversationSummary {
   id: string;
+  /** The bot this chat is with (null for the rare chat without one). */
+  botId: string | null;
   title: string;
   pinned: boolean;
   updatedAt: number;
@@ -226,7 +228,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   contrast: 'normal',
   sidebarWidth: 288,
   chatWidth: 'default',
-  messageStyle: 'bubbles',
+  messageStyle: 'plain',
   sendKey: 'enter',
   messageDetails: true,
   codeWrap: false,

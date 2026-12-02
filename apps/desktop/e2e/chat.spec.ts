@@ -68,7 +68,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByLabel('Pin to the top of the sidebar').check();
     await shot('04b-bot-editor');
     await win.getByRole('button', { name: 'Create bot' }).click();
-    const sidebar = win.getByRole('navigation', { name: 'Bots' });
+    const sidebar = win.getByRole('navigation', { name: 'Sidebar' });
     await expect(sidebar.getByRole('button', { name: 'Coder' })).toBeVisible();
     // More bots for later steps (plain list rows, not pinned).
     await win.evaluate(async () => {
@@ -140,17 +140,16 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('listbox', { name: 'Models' })).toBeVisible();
     await shot('09-model-picker');
     await win.keyboard.press('Escape');
-    // The current bot's chats are listed in the sidebar, grouped by date.
-    await expect(win.getByRole('region', { name: 'Chats with Coder' }).getByRole('button', { name: /palindrome checker/ }).first()).toBeVisible();
+    // Every chat is listed in the sidebar's history, grouped by date.
+    await expect(win.getByRole('region', { name: 'History' }).getByRole('button', { name: /palindrome checker/ }).first()).toBeVisible();
     await shot('10-history');
 
-    // 7. Sidebar shows the conversation preview for a non-pinned bot after chatting with it.
+    // 7. Chats with any bot land in the one history list.
     await sidebar.getByRole('button', { name: /Tutor/ }).click();
     await win.getByPlaceholder('Message Tutor').fill('Explain recursion in one sentence.');
     await win.getByPlaceholder('Message Tutor').press('Enter');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
-    await expect(sidebar.getByRole('button', { name: /Tutor/ })).toContainText('palindrome');
-    await expect(sidebar.getByRole('button', { name: /Tutor/ })).not.toContainText('**');
+    await expect(win.getByRole('region', { name: 'History' }).getByRole('button', { name: /Explain recursion/ }).first()).toBeVisible();
     await shot('11-sidebar-previews');
 
     // 8. Attachments: a text document and an image travel to the model.
@@ -414,7 +413,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('alert')).toHaveText('Wrong password.');
     await win.getByLabel('Password').fill('hunter22');
     await win.keyboard.press('Enter');
-    await expect(win.getByRole('navigation', { name: 'Bots' })).toBeVisible();
+    await expect(win.getByRole('navigation', { name: 'Sidebar' })).toBeVisible();
     expect(await invoke('bots:list')).toBe('ok');
     await clickMenu('Settings…');
     await win.getByLabel('Current lock password').fill('hunter22');
@@ -478,8 +477,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     // with full access, run a command from the console, then let the model use it as a tool.
     if (process.env['ZER0BOT_SANDBOX_TEST']) {
       await win.getByTitle('Edit bot').click();
-      await win.getByText('Give this bot its own Linux computer').click();
-      await win.getByText('Full access: run commands without asking').click();
+      // The Linux computer and full access are on by default for every bot.
       await win.getByRole('button', { name: 'Create now' }).click();
       await expect(win.getByText('Ready', { exact: true })).toBeVisible({ timeout: 300_000 });
       await win.getByRole('button', { name: 'Save', exact: true }).click();

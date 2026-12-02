@@ -161,7 +161,8 @@ export const ipcContract = {
   'conversations:messagesById': { input: z.object({ conversationId: id, ids: z.array(id).max(8) }), output: out<StoredMessage[]>() },
   'conversations:get': { input: z.object({ conversationId: id }), output: out<ConversationSummary | null>() },
   /** A bot's chats; archived: true lists only its archived ones. */
-  'conversations:list': { input: z.object({ botId: id, archived: z.boolean().optional() }), output: out<ConversationSummary[]>() },
+  /** No botId: recent chats across all bots (the sidebar's history). */
+  'conversations:list': { input: z.object({ botId: id.optional(), archived: z.boolean().optional() }), output: out<ConversationSummary[]>() },
   'conversations:archive': { input: z.object({ conversationId: id, archived: z.boolean() }), output: z.void() },
   /** Files a chat under a project (null = no project). */
   /** Per-chat instructions and overrides (model, sampling, context, toggles). */

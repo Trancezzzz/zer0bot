@@ -257,6 +257,7 @@ export function ChatPane(props: {
   const stop = () => conversationId && void api.invoke('chat:stop', { streamId: conversationId });
 
   const turns = agentTurns(messages);
+  const emptyChat = !compareRun && !loading && messages.length === 0 && !live;
   const lastReply = textOf([...messages].reverse().find((m) => m.role === 'assistant')?.content ?? []);
   const talk = useTalkMode({ busy, lastReply, send: (text) => void send({ text }), onError: setError });
   const used = estimateTokens(bot.systemPrompt) + messages.reduce((n, m) => n + partsTokens(m.content), 0) + estimateTokens(live?.text ?? '');
@@ -340,7 +341,9 @@ export function ChatPane(props: {
         </HeaderButton>
       </header>
 
-      <div ref={scroller} className="z-scroll relative min-h-0 flex-1 overflow-y-auto pt-12" aria-busy={busy}>
+      {/* A new chat centres its greeting and composer (spacers above and below); a thread fills the pane. */}
+      {emptyChat && <div className="flex-1" aria-hidden="true" />}
+      <div ref={scroller} className={`z-scroll relative min-h-0 overflow-y-auto pt-12 ${emptyChat ? 'flex-none' : 'flex-1'}`} aria-busy={busy}>
         {compareRun ? (
           <CompareView
             run={compareRun}
@@ -434,7 +437,7 @@ export function ChatPane(props: {
         )}
       </div>
 
-      <div className="relative mx-auto w-full max-w-[var(--z-chat-w,48rem)] px-6 pb-5 pt-2">
+      <div className={`relative mx-auto w-full max-w-[var(--z-chat-w,48rem)] px-6 pt-2 ${emptyChat ? 'pb-2' : 'pb-5'}`}>
         {error && (
           <p role="alert" className="z-pop-in mb-2 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
             <TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
@@ -520,6 +523,7 @@ export function ChatPane(props: {
           </>
         )}
       </div>
+      {emptyChat && <div className="flex-[1.4]" aria-hidden="true" />}
 
       {filling && (
         <PromptFill
@@ -797,7 +801,7 @@ function AssistantMessage(props: {
   const u = message.usage;
 
   return (
-    <div className="group flex w-full max-w-[85%] flex-col items-start gap-1.5 self-start">
+    <div className="z-assistant-row group flex w-full max-w-[85%] flex-col items-start gap-1.5 self-start">
       {reasoning && (
         <details className="w-full rounded-2xl border border-border/70 bg-surface-2/40 px-4 py-2 text-sm text-muted" open={live !== null && !text}>
           <summary className="flex cursor-pointer select-none items-center gap-2">

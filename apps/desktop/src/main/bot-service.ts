@@ -149,7 +149,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
   };
   const summarize = (c: typeof conversations.$inferSelect): ConversationSummary => {
     const p = projectFor(c);
-    return { id: c.id, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly, archived: c.archived, isPrivate: c.isPrivate, instructions: c.systemPrompt, settings: chatOf(c), project: p ? { id: p.id, name: p.name, defaultModel: p.defaultModel } : null };
+    return { id: c.id, botId: c.personaId ?? null, title: c.title, pinned: c.pinned, updatedAt: c.updatedAt.getTime(), localOnly: c.localOnly, archived: c.archived, isPrivate: c.isPrivate, instructions: c.systemPrompt, settings: chatOf(c), project: p ? { id: p.id, name: p.name, defaultModel: p.defaultModel } : null };
   };
   /** Chats with at least one message, joined with their bot, newest first. */
   const hits = (where: ReturnType<typeof and>, limit: number): ChatHit[] =>
@@ -288,7 +288,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
             starters: paramsOf(p).starters ?? [],
             temperature: paramsOf(p).temperature ?? null,
             maxTokens: paramsOf(p).maxTokens ?? null,
-            sandbox: paramsOf(p).sandbox ?? { enabled: false, fullAccess: false },
+            sandbox: paramsOf(p).sandbox ?? { enabled: true, fullAccess: true },
             contextMessages: paramsOf(p).contextMessages ?? null,
             think: paramsOf(p).think ?? false,
             conversationId: conv?.id ?? null,
@@ -388,9 +388,10 @@ export function createBotService(db: Db, providers: ProviderService, attachments
       db.update(conversations).set({ activeLeafId: leaf }).where(eq(conversations.id, conversationId)).run();
     },
 
-    conversations(botId: string, archived = false): ConversationSummary[] {
-      return db.select().from(conversations).where(and(eq(conversations.personaId, botId), eq(conversations.archived, archived), eq(conversations.isPrivate, false)))
-        .orderBy(desc(conversations.pinned), desc(conversations.updatedAt)).all()
+    /** One bot's chats, or (no botId) the most recent chats across every bot. */
+    conversations(botId?: string, archived = false): ConversationSummary[] {
+      return db.select().from(conversations).where(and(botId ? eq(conversations.personaId, botId) : undefined, eq(conversations.archived, archived), eq(conversations.isPrivate, false)))
+        .orderBy(desc(conversations.pinned), desc(conversations.updatedAt)).limit(botId ? 1000 : 300).all()
         .filter((c) => c.activeLeafId)
         .map(summarize);
     },

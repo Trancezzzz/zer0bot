@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.15
+- **Bots work on their own Linux computer**: every bot now has it, with full access, and does maths, dates, conversions, data work and code there with real Python, without asking. The small calculator, date, currency and in-app code tools are retired whenever the Linux computer is available (they stay as a fallback without WSL or Docker). It is isolated and can't see this computer's files.
+- **New sidebar**: New chat and Search at the top, bots as a compact row, then projects, then one **History** of every chat across all bots, grouped by date.
+- **Cleaner chat**: replies read as plain text instead of cards (Bubbles are still in Settings → Appearance), and a new chat centres its greeting and message box.
+
 ## 0.1.14
 - **"Always allow" now sticks**: in chats with local models it kept asking every time. It's now remembered there too.
 - Removing one MCP server no longer resets trust for every other server's tools.

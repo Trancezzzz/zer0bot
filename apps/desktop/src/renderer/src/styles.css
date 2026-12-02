@@ -214,6 +214,7 @@ body {
 }
 /* Settings → Appearance → Chat: plain transcript instead of bubbles, hidden message details. */
 [data-messages='plain'] .z-assistant-bubble { background: transparent; box-shadow: none; padding-inline: 0; }
+[data-messages='plain'] .z-assistant-row { max-width: 100%; }
 [data-messages='plain'] .z-user-bubble { background: var(--z-surface-2); color: var(--z-fg); box-shadow: none; }
 [data-details='off'] .z-msg-details { display: none; }
 [data-codewrap='on'] .shiki-wrap pre,

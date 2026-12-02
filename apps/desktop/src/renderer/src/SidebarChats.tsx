@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Check, ChevronRight, Folder, FolderInput, FolderPlus, House, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings2, SquarePen, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, ChevronRight, Folder, FolderInput, FolderPlus, House, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings2, Trash2 } from 'lucide-react';
 import type { ChatHit, ConversationSummary, ModelGroup, ProjectSummary } from '@zer0bot/core';
 import { api, useEvent } from './api';
 import { Dialog, Field, inputClass } from './Dialog';
@@ -138,8 +138,8 @@ function ChatRow({ chat, active, projects, onOpen, onDeleted }: { chat: Conversa
   );
 }
 
-/** The selected bot's chats, grouped by date, with archived ones one click away. */
-export function BotChats({ botId, botName, currentId, onOpen, onNewChat, onCurrentDeleted }: { botId: string; botName: string; currentId: string | null; onOpen: (id: string) => void; onNewChat: () => void; onCurrentDeleted: () => void }) {
+/** Chat history (all bots, or one bot's), grouped by date, with archived chats one click away. */
+export function BotChats({ botId, title, currentId, onOpen, onCurrentDeleted }: { botId?: string; title: string; currentId: string | null; onOpen: (chat: ConversationSummary) => void; onCurrentDeleted: () => void }) {
   const [showArchived, setShowArchived] = useState(false);
   const chats = useLive(() => api.invoke('conversations:list', { botId }), [botId]);
   const archived = useLive(() => (showArchived ? api.invoke('conversations:list', { botId, archived: true }) : Promise.resolve([])), [botId, showArchived]);
@@ -151,12 +151,12 @@ export function BotChats({ botId, botName, currentId, onOpen, onNewChat, onCurre
   }
   const row = (c: ConversationSummary) => (
     <li key={c.id}>
-      <ChatRow chat={c} active={c.id === currentId} projects={projects} onOpen={() => onOpen(c.id)} onDeleted={() => c.id === currentId && onCurrentDeleted()} />
+      <ChatRow chat={c} active={c.id === currentId} projects={projects} onOpen={() => onOpen(c)} onDeleted={() => c.id === currentId && onCurrentDeleted()} />
     </li>
   );
   return (
-    <section aria-label={`Chats with ${botName}`} className="flex flex-col pb-2">
-      <SectionHeader title={`Chats · ${botName}`} actionLabel="New chat" ActionIcon={SquarePen} onAction={onNewChat} />
+    <section aria-label={title} className="flex flex-col pb-2">
+      <h3 className="px-2 pb-1 pt-3 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">{title}</h3>
       {chats === null && <div className="flex flex-col gap-1.5 px-2" role="status" aria-label="Loading chats">{[0, 1].map((i) => <Skeleton key={i} className="h-6" />)}</div>}
       {chats?.length === 0 && <p className="px-2 py-1.5 text-xs text-muted">No chats yet. Say hi below.</p>}
       {[...groups].map(([title, list]) => (
