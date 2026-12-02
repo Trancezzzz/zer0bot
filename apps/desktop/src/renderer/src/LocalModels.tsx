@@ -8,6 +8,14 @@ import { cleanError } from './ChatPane';
 import { inputClass } from './Dialog';
 import { Skeleton } from './Ring';
 
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'recommended', label: 'Best for this computer' },
+  { id: 'fast', label: 'Fast' },
+  { id: 'coding', label: 'Coding' },
+  { id: 'uncensored', label: 'Uncensored' },
+] as const;
+
 type Catalog = (CatalogEntry & { fit: Fit; installed: boolean })[];
 
 const fmtBytes = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`);
@@ -58,9 +66,10 @@ export function LocalModels({ compact = false }: { compact?: boolean }) {
     );
 
   const downloads = status.downloads.filter((d) => d.status !== 'done');
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
   const picks = compact
-    ? catalog.filter((c) => c.fit !== 'too-big').sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended) || b.size - a.size).slice(0, 3)
-    : catalog;
+    ? catalog.filter((c) => c.fit !== 'too-big' && !c.tags.includes('uncensored')).sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended) || b.size - a.size).slice(0, 3)
+    : catalog.filter((c) => filter === 'all' || (filter === 'recommended' ? c.fit === 'gpu' || (!!c.recommended && c.fit !== 'too-big') : c.tags.includes(filter)));
 
   return (
     <div className="flex flex-col gap-5">
@@ -99,7 +108,23 @@ export function LocalModels({ compact = false }: { compact?: boolean }) {
       )}
 
       <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-medium uppercase tracking-wide text-muted">{compact ? 'Recommended for this computer' : 'Recommended models'}</h4>
+        <h4 className="text-xs font-medium uppercase tracking-wide text-muted">{compact ? 'Recommended for this computer' : 'Models you can download'}</h4>
+        {!compact && (
+          <div role="radiogroup" aria-label="Show models" className="flex flex-wrap gap-1.5">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={filter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={`rounded-full border px-3 py-1 text-xs transition-colors duration-150 ${filter === f.id ? 'border-accent bg-accent/10 text-accent' : 'border-border text-muted hover:text-fg'}`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="grid gap-2 sm:grid-cols-2">
           {!catalog.length && [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36 rounded-2xl" />)}
           {picks.map((c) => {
@@ -111,6 +136,11 @@ export function LocalModels({ compact = false }: { compact?: boolean }) {
                     <h5 className="flex items-center gap-1.5 text-sm font-semibold">
                       {c.name}
                       {c.recommended && <Sparkles size={13} className="text-accent" aria-label="Recommended" />}
+                      {c.tags.includes('uncensored') && (
+                        <span title="Refusals removed: it answers almost anything, including things it shouldn’t. Use responsibly." className="rounded-full bg-amber-400/15 px-1.5 py-0.5 text-[0.625rem] font-medium text-amber-300">
+                          Uncensored
+                        </span>
+                      )}
                     </h5>
                     <p className="text-xs text-muted">
                       {c.params} · {fmtBytes(c.size)} · {Math.round(c.contextWindow / 1024)}K context
