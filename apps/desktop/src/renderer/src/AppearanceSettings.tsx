@@ -14,7 +14,7 @@ const PRESET_LABEL: Record<ThemePreset, { name: string; hint: string }> = {
 const ACCENTS = ['#33D6EA', '#8A7CF7', '#58A6FF', '#34D399', '#FBBF24', '#FB7185', '#F97316', '#E879F9'];
 const SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.5];
 
-function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string; Icon?: typeof Sun }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string; Icon?: typeof Sun }[]; onChange: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border border-border bg-surface-2/60 p-0.5">
       {options.map(({ value: v, label: l, Icon }) => (

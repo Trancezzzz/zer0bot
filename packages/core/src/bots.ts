@@ -61,6 +61,14 @@ export interface DesktopSettings {
   spellcheck: boolean;
   /** Check GitHub for updates in the background (a manual check always works). */
   autoUpdate: boolean;
+  /** A downloaded update installs when the app quits, even if "Restart" wasn't clicked. */
+  installOnQuit: boolean;
+  /** How long answers are by default. */
+  answerLength: 'concise' | 'balanced' | 'detailed';
+  /** Always answer in this language ('' = the language the user writes in). */
+  replyLanguage: string;
+  /** Search the web first for time-sensitive questions (local and older models). */
+  autoWebSearch: boolean;
 }
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   quickAskHotkey: 'Alt+Space',
@@ -70,6 +78,10 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   notifications: true,
   spellcheck: true,
   autoUpdate: true,
+  installOnQuit: true,
+  answerLength: 'balanced',
+  replyLanguage: '',
+  autoWebSearch: true,
 };
 
 

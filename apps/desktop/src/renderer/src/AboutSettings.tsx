@@ -25,7 +25,7 @@ export function AboutSettings() {
       case 'ready': return `${update.version} is ready: restart to update.`;
       case 'none': return 'You’re up to date.';
       case 'error': return update.error ?? 'The last update check failed.';
-      case 'unsupported': return 'Development build: updates install in packaged builds.';
+      case 'unsupported': return update.error ?? 'Development build: updates install in packaged builds.';
       default: return null;
     }
   })();

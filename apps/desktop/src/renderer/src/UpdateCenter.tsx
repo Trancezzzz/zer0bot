@@ -4,6 +4,19 @@ import type { UpdateState } from '@zer0bot/core';
 import { api, useEvent } from './api';
 import { Dialog } from './Dialog';
 import { notesFor } from './WhatsNew';
+import { Markdown } from './Markdown';
+
+/** Release notes as formatted text (bold, bullets) in a scrollable box. */
+function Notes({ text, label = 'What’s new' }: { text: string; label?: string }) {
+  return (
+    <section aria-label={label} className="z-scroll max-h-72 overflow-y-auto rounded-xl border border-border bg-surface-2/50 px-4 py-3">
+      <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{label}</h3>
+      <div className="markdown text-sm leading-relaxed">
+        <Markdown text={text} />
+      </div>
+    </section>
+  );
+}
 
 const SNOOZED = 'zer0bot.updateSnoozed';
 /** Notes of the update being installed, shown once after the restart. */
@@ -19,6 +32,8 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
   const [manual, setManual] = useState(false);
   const [hiddenError, setHiddenError] = useState<string | null>(null);
   const [snoozed, setSnoozed] = useState(() => sessionStorage.getItem(SNOOZED));
+  const [installOnQuit, setInstallOnQuit] = useState(true);
+  useEffect(() => void api.invoke('desktop:get').then((d) => setInstallOnQuit(d.installOnQuit)), [s?.status]);
 
   const [updated, setUpdated] = useState<{ version: string; notes: string | null } | null>(null);
   useEffect(
@@ -68,10 +83,7 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
       <Dialog title={`Updated to zer0bot ${updated.version}`} onClose={() => setUpdated(null)}>
         <div className="flex flex-col gap-4">
           {updated.notes ? (
-            <section aria-label="What’s new" className="z-scroll max-h-72 overflow-y-auto rounded-xl border border-border bg-surface-2/50 p-3">
-              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">What’s new</h3>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">{updated.notes}</p>
-            </section>
+            <Notes text={updated.notes} />
           ) : (
             <p className="text-sm text-muted">You’re on the latest version.</p>
           )}
@@ -92,15 +104,15 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
     return (
       <Dialog title={`zer0bot ${s.version} is ready`} onClose={later}>
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-muted">
-            You’re on {s.current}. Restart to finish updating; your chats and settings stay as they are. It takes a few seconds.
+          <p className="flex items-center gap-2 text-sm">
+            <span className="rounded-full bg-surface-2 px-2.5 py-0.5 font-mono text-xs text-muted">{s.current}</span>
+            <span aria-hidden="true" className="text-muted">→</span>
+            <span className="rounded-full bg-accent/15 px-2.5 py-0.5 font-mono text-xs text-accent">{s.version}</span>
+            <span className="sr-only">Updating from {s.current} to {s.version}.</span>
           </p>
-          {s.notes && (
-            <section aria-label="What’s new" className="z-scroll max-h-64 overflow-y-auto rounded-xl border border-border bg-surface-2/50 p-3">
-              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">What’s new</h3>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">{s.notes}</p>
-            </section>
-          )}
+          <p className="text-sm text-muted">Restarting takes a few seconds. Your chats, bots and settings stay exactly as they are.</p>
+          {s.notes && <Notes text={s.notes} />}
+          <p className="text-xs text-muted">{installOnQuit ? 'Choose Later and it installs the next time you quit zer0bot.' : 'Choose Later and it waits until you restart from Settings → About.'}</p>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={later} className="rounded-full px-4 py-2 text-sm text-muted hover:text-fg">
               Later
@@ -157,7 +169,7 @@ export function UpdateCenter({ checkSignal }: { checkSignal: number }) {
   if (!manual) return null;
   if (s.status === 'checking' || s.status === 'idle') return toast(<Loader2 size={14} className="animate-spin text-muted" aria-hidden="true" />, 'Checking for updates…');
   if (s.status === 'none') return toast(<CheckCircle2 size={14} className="text-accent" aria-hidden="true" />, `You’re up to date (${s.current}).`);
-  if (s.status === 'unsupported') return toast(<CheckCircle2 size={14} className="text-muted" aria-hidden="true" />, `Updates install in packaged builds. This is a development build (${s.current}).`);
+  if (s.status === 'unsupported') return toast(<CheckCircle2 size={14} className="text-muted" aria-hidden="true" />, s.error ?? `Updates install in packaged builds. This is a development build (${s.current}).`);
   return toast(
     <TriangleAlert size={14} className="text-amber-400" aria-hidden="true" />,
     s.error ?? 'The update check failed.',

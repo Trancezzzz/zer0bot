@@ -9,7 +9,7 @@ import { DataSettings } from './DataSettings';
 import { LocalApiSettings } from './LocalApiSettings';
 import { LockSettings } from './LockScreen';
 import { MediaSettings } from './Voice';
-import { AppearanceSettings } from './AppearanceSettings';
+import { AppearanceSettings, Segmented } from './AppearanceSettings';
 import { LocalModels } from './LocalModels';
 import { MemorySettings, UsageSettings } from './MemoryUsage';
 import { Skeleton } from './Ring';
@@ -157,6 +157,7 @@ export function SettingsDialog({
 
       {tab === 'general' && (
       <div role="tabpanel" id="panel-general" aria-labelledby="tab-general" className="z-fade-in flex flex-col gap-6">
+        {desktop && <AnswerSettings desktop={desktop} onChange={setDesktop} />}
         <LocationSettings />
         {desktop && (
           <section className="flex flex-col gap-3">
@@ -176,6 +177,7 @@ export function SettingsDialog({
                 ['notifications', 'Notifications', 'Tell me when a reply finishes while zer0bot is in the background.'],
                 ['spellcheck', 'Spell check', 'Underline misspellings while you type.'],
                 ['autoUpdate', 'Check for updates automatically', 'Look for new versions in the background and download them. You can always check from About below.'],
+                ['installOnQuit', 'Install updates when I quit', 'A downloaded update installs the next time you quit, even if you chose Later.'],
               ] as const
             ).map(([key, label, hint]) => (
               <Toggle
@@ -456,3 +458,48 @@ function CustomEndpointForm({ onAdded }: { onAdded: () => void }) {
   );
 }
 
+
+/** Settings → General → Answers: how every bot answers, on top of its own instructions. */
+function AnswerSettings({ desktop, onChange }: { desktop: DesktopSettings; onChange: (d: DesktopSettings) => void }) {
+  const [language, setLanguage] = useState(desktop.replyLanguage);
+  const save = <K extends 'answerLength' | 'replyLanguage' | 'autoWebSearch'>(key: K, value: DesktopSettings[K]) => {
+    onChange({ ...desktop, [key]: value });
+    void api.invoke('settings:set', { key, value } as never);
+  };
+  return (
+    <section aria-labelledby="answers-title" className="flex flex-col gap-3">
+      <h3 id="answers-title" className="text-sm font-semibold">Answers</h3>
+      <Segmented
+        label="Answer length"
+        value={desktop.answerLength}
+        onChange={(v) => save('answerLength', v)}
+        options={[
+          { value: 'concise', label: 'Concise' },
+          { value: 'balanced', label: 'Balanced' },
+          { value: 'detailed', label: 'Detailed' },
+        ]}
+      />
+      <label className="flex items-center justify-between gap-4">
+        <span>
+          <span className="block text-sm">Reply language</span>
+          <span className="block text-xs text-muted">Leave empty to answer in the language you write in.</span>
+        </span>
+        <input
+          value={language}
+          onChange={(e) => setLanguage(e.target.value)}
+          onBlur={() => language.trim() !== desktop.replyLanguage && save('replyLanguage', language.trim())}
+          placeholder="Automatic"
+          aria-label="Reply language"
+          maxLength={40}
+          className={`${inputClass} w-40`}
+        />
+      </label>
+      <Toggle
+        label="Search the web for recent things automatically"
+        hint="For questions about news, prices, versions or anything that changes, local and older models get fresh web results before they answer."
+        checked={desktop.autoWebSearch}
+        onChange={(v) => save('autoWebSearch', v)}
+      />
+    </section>
+  );
+}

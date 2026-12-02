@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.16
+- **New Answers settings** (Settings → General): answer length (Concise, Balanced, Detailed), always reply in a chosen language, and an on/off switch for automatic web searches.
+- **Better update window**: shows the version you're moving to, formatted release notes, and what "Later" does. New setting: install downloaded updates when you quit.
+- Preparing a Microsoft Store version (signed by Microsoft, no SmartScreen warning).
+
 ## 0.1.15
 - **Bots work on their own Linux computer**: every bot now has it, with full access, and does maths, dates, conversions, data work and code there with real Python, without asking. The small calculator, date, currency and in-app code tools are retired whenever the Linux computer is available (they stay as a fallback without WSL or Docker). It is isolated and can't see this computer's files.
 - **New sidebar**: New chat and Search at the top, bots as a compact row, then projects, then one **History** of every chat across all bots, grouped by date.

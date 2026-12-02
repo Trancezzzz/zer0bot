@@ -175,7 +175,7 @@ void app.whenReady().then(() => {
   const apiStatus = () => ({ enabled: getSetting('localApiEnabled') === true, port: (getSetting('localApiPort') as number | null) ?? 4891, token: apiToken(), running: localApi.status().running, error: localApi.status().error });
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
   disposers.push(() => void localApi.stop());
-  const updater = startUpdater((s) => broadcast('update:state', s), () => getSetting('autoUpdate') !== false);
+  const updater = startUpdater((s) => broadcast('update:state', s), () => getSetting('autoUpdate') !== false, () => getSetting('installOnQuit') !== false);
   // Activity streams to every window so the Computer panel can show commands as they run.
   const sandboxes = createSandboxes(join(userData, 'sandboxes'), (botId, entry) => broadcast('sandbox:activity', { botId, entry }));
   disposers.push(() => void sandboxes.stopAll());
@@ -296,6 +296,20 @@ void app.whenReady().then(() => {
     return { ctx: knowledgeContext(hits) };
   }
 
+  /** The shared writing style plus the user's preferences (Settings → General → Answers). */
+  const answerStyle = () => {
+    const length = desktopSettings.get('answerLength');
+    const language = desktopSettings.get('replyLanguage').trim();
+    return [
+      HOUSE_STYLE,
+      length === 'concise' && '- The user prefers short answers: give the essentials first and offer to go deeper instead of covering everything.',
+      length === 'detailed' && '- The user prefers thorough answers: explain your reasoning, cover edge cases and alternatives, and include worked examples.',
+      language && `- Always reply in ${language}, whatever language the user writes in (code and quoted text stay as they are).`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  };
+
   /**
    * Older and smaller models rarely search on their own and don't know their facts are dated. For
    * those (local models, or no native tool calling), a question about something that changes gets
@@ -343,7 +357,7 @@ void app.whenReady().then(() => {
 
   async function groundWithWeb(tools: Tool[], text: string | undefined, conversationId: string, ref: string, native: boolean, localOnly: boolean, offset: number) {
     const search = tools.find((t) => t.name === 'web_search');
-    if (!search || !text || (native && !isLocalRef(ref)) || !wantsFreshInfo(text)) return null;
+    if (!search || !text || !desktopSettings.get('autoWebSearch') || (native && !isLocalRef(ref)) || !wantsFreshInfo(text)) return null;
     if (toolHost.needsApproval(search) || (localOnly && !(toolSettings().trustedLocalTools ?? []).includes(search.name))) return null;
     const query = await searchQueryFor(text, conversationId, ref);
     const r = await toolHost.run(search, JSON.stringify({ query }), AbortSignal.timeout(20_000)).catch(() => null);
@@ -959,6 +973,7 @@ void app.whenReady().then(() => {
       if (key === 'memoryEnabled') queueMicrotask(() => broadcast('memory:changed', {}));
       if (key === 'launchAtLogin') return desktop.setLaunchAtLogin(value);
       if (key === 'spellcheck') session.defaultSession.setSpellCheckerEnabled(value);
+      if (key === 'installOnQuit') updater.setInstallOnQuit(value);
       if (key === 'quickAskHotkey') return void desktop.registerHotkey(value);
       setSetting(key, value);
     },
@@ -1045,7 +1060,7 @@ void app.whenReady().then(() => {
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
         const web = await groundWithWeb(tools, input.text, input.conversationId, ref, native, localOnly, ctx?.citations.length ?? 0);
-        const systemExtra = [HOUSE_STYLE, userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, web?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
+        const systemExtra = [answerStyle(), userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, web?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
         const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: [...(ctx?.citations ?? []), ...(web?.citations ?? [])] });
         changed();
         void runAgentTurn({
@@ -1071,7 +1086,7 @@ void app.whenReady().then(() => {
       }
       const ref = input.replyTo ? null : await bots.resolveModelFor(input.conversationId, input.model, input.asBot).catch(() => null);
       const { ctx } = await knowledgeFor(input.conversationId, input.text, input.asBot, ref);
-      const systemExtra = [HOUSE_STYLE, userContext(), memoryBlock, ctx?.text].filter(Boolean).join('\n\n') || undefined;
+      const systemExtra = [answerStyle(), userContext(), memoryBlock, ctx?.text].filter(Boolean).join('\n\n') || undefined;
       const prep = await bots.prepareSend({ ...input, systemExtra, ...(ctx && { citations: ctx.citations }) });
       const streamId = crypto.randomUUID();
       changed();

@@ -103,6 +103,21 @@ when the settings below exist.
    (`scripts/refresh-latest-yml.mjs`) and uploads. Signed builds also set the update publisher check
    to "SignPath Foundation", so from then on only updates signed by it install.
 
+**Windows, free: Microsoft Store**
+
+Microsoft signs Store packages itself, so Store installs show no SmartScreen warning and list your
+own name as the publisher. Registering as an individual developer is free.
+
+1. Sign up at <https://partner.microsoft.com> (Windows & Xbox, individual account) and reserve the
+   app name "zer0bot".
+2. In the app's Product identity page, copy three values into GitHub variables (environment
+   `release`): `MS_STORE_IDENTITY_NAME` (Package/Identity/Name), `MS_STORE_PUBLISHER`
+   (Package/Identity/Publisher, starts with `CN=`) and `MS_STORE_PUBLISHER_NAME` (publisher display name).
+3. Push a release tag. The Windows job also builds `zer0bot <version>.appx` and attaches it to
+   the workflow run as the `microsoft-store-package` artifact. Download it and upload it to a new
+   Partner Center submission (privacy policy URL, screenshots and age rating are asked once).
+4. Store installs update through the Store; zer0bot's own updater switches itself off there.
+
 **macOS** — an Apple Developer ID Application certificate:
 
 - `CSC_LINK` / `CSC_KEY_PASSWORD`: the exported `.p12` (base64) and its password.

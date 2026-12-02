@@ -74,6 +74,22 @@ jobs:
           [ -n "$APPLE_ID" ] || unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
           npx electron-builder ${{ matrix.args }} --publish always
 
+      # --- Microsoft Store package (free signing by Microsoft): built when the Partner Center IDs
+      # exist, then uploaded to Partner Center by hand. Store installs update through the Store.
+      - name: Build the Microsoft Store package
+        if: matrix.name == 'windows-x64' && vars.MS_STORE_IDENTITY_NAME != ''
+        working-directory: apps/desktop
+        shell: bash
+        run: >-
+          npx electron-builder --win appx --publish never
+          -c.appx.identityName="${{ vars.MS_STORE_IDENTITY_NAME }}"
+          -c.appx.publisher="${{ vars.MS_STORE_PUBLISHER }}"
+          -c.appx.publisherDisplayName="${{ vars.MS_STORE_PUBLISHER_NAME }}"
+          -c.appx.applicationId=zer0bot -c.appx.displayName=zer0bot -c.appx.backgroundColor="#0A0A0B"
+      - if: matrix.name == 'windows-x64' && vars.MS_STORE_IDENTITY_NAME != ''
+        uses: actions/upload-artifact@v4
+        with: { name: microsoft-store-package, path: 'apps/desktop/dist/*.appx' }
+
       # --- Windows via SignPath: sign the app, build the installer from it, sign that, publish. ---
       - name: Package the app (unsigned)
         if: env.SIGNPATH == 'true'

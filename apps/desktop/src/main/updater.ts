@@ -7,7 +7,8 @@ export function plainNotes(notes: unknown): string | null {
   const raw = Array.isArray(notes) ? notes.map((n: { note?: string | null }) => n.note ?? '').join('\n\n') : typeof notes === 'string' ? notes : '';
   const text = raw
     .replace(/<\/(p|li|h\d)>|<br\s*\/?>/gi, '\n')
-    .replace(/<li>/gi, '• ')
+    .replace(/<li>/gi, '- ')
+    .replace(/<\/?(strong|b)>/gi, '**')
     .replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -24,19 +25,24 @@ export function plainNotes(notes: unknown): string | null {
  * download's SHA-512 and, on Windows/macOS, the code signature before installing. Every state
  * change goes to the UI, which offers "Restart now" once the download is ready.
  */
-export function startUpdater(onState: (s: UpdateState) => void, automatic: () => boolean = () => true): { state: () => UpdateState; check: () => void; install: () => void } {
+export function startUpdater(
+  onState: (s: UpdateState) => void,
+  automatic: () => boolean = () => true,
+  installOnQuit: () => boolean = () => true,
+): { state: () => UpdateState; check: () => void; install: () => void; setInstallOnQuit: (on: boolean) => void } {
   let state: UpdateState = { status: 'idle', current: app.getVersion() };
   const set = (patch: Partial<UpdateState>) => {
     state = { ...state, ...patch, current: app.getVersion() };
     onState(state);
   };
-  if (!app.isPackaged || process.env['ZER0BOT_E2E']) {
-    state = { status: 'unsupported', current: app.getVersion() };
-    return { state: () => state, check: () => onState(state), install: () => {} };
+  // Microsoft Store installs are updated by the Store itself.
+  if (!app.isPackaged || process.env['ZER0BOT_E2E'] || process.windowsStore) {
+    state = { status: 'unsupported', current: app.getVersion(), ...(process.windowsStore && { error: 'Updates come from the Microsoft Store.' }) };
+    return { state: () => state, check: () => onState(state), install: () => {}, setInstallOnQuit: () => {} };
   }
   const { autoUpdater } = electronUpdater;
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true; // "Later" still updates on the next quit
+  autoUpdater.autoInstallOnAppQuit = installOnQuit(); // "Later" then still updates on the next quit
   autoUpdater.on('checking-for-update', () => state.status !== 'ready' && set({ status: 'checking', error: undefined }));
   autoUpdater.on('update-not-available', () => set({ status: 'none', checkedAt: Date.now() }));
   autoUpdater.on('update-available', (i) => set({ status: 'downloading', version: i.version, notes: plainNotes(i.releaseNotes), percent: 0, checkedAt: Date.now() }));
@@ -65,7 +71,12 @@ export function startUpdater(onState: (s: UpdateState) => void, automatic: () =>
   setInterval(() => scheduled(true), POLL).unref();
   powerMonitor.on('resume', () => setTimeout(() => scheduled(true), 10_000)); // let the network come back
   app.on('browser-window-focus', () => scheduled());
-  return { state: () => state, check, install: () => autoUpdater.quitAndInstall(false, true) };
+  return {
+    state: () => state,
+    check,
+    install: () => autoUpdater.quitAndInstall(false, true),
+    setInstallOnQuit: (on) => void (autoUpdater.autoInstallOnAppQuit = on),
+  };
 }
 
 /** Network errors are long and technical; the UI shows a short version. */
