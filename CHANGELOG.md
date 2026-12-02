@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.8
+- **Faster update detection**: zer0bot checks every 30 minutes, after your computer wakes, and when you come back to it, instead of every 4 hours.
+
 ## 0.1.7
 - **Fixed automatic updates on Windows**: updates were downloaded and then rejected because the installer isn't code-signed yet. From this version on, updates install with one click.
 - If an update ever fails, zer0bot now says so and offers a download link instead of staying silent.

@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { app, powerMonitor } from 'electron';
 import electronUpdater from 'electron-updater';
 import type { UpdateState } from '@zer0bot/core';
 
@@ -51,9 +51,18 @@ export function startUpdater(onState: (s: UpdateState) => void, automatic: () =>
     void autoUpdater.checkForUpdates().catch(() => {});
   };
   // Background checks respect "Check for updates automatically"; Help → Check for Updates always works.
-  const scheduled = () => automatic() && check();
-  setTimeout(scheduled, 10_000);
-  setInterval(scheduled, 4 * 60 * 60_000).unref();
+  // Soon after launch, every 30 minutes, after the computer wakes, and when you come back to the app.
+  const EVERY = 30 * 60_000;
+  let lastCheck = 0;
+  const scheduled = (force = false) => {
+    if (!automatic() || (!force && Date.now() - lastCheck < EVERY)) return;
+    lastCheck = Date.now();
+    check();
+  };
+  setTimeout(() => scheduled(true), 10_000);
+  setInterval(() => scheduled(true), EVERY).unref();
+  powerMonitor.on('resume', () => setTimeout(() => scheduled(true), 15_000)); // let the network come back
+  app.on('browser-window-focus', () => scheduled());
   return { state: () => state, check, install: () => autoUpdater.quitAndInstall(false, true) };
 }
 
