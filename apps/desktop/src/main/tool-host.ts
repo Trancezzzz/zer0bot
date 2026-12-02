@@ -1,3 +1,4 @@
+import { extractText } from './extract';
 import { calculator, currencyConvert, dateTime, localFiles, readUrl, weather, webSearch, type SearchConfig, type Tool, type ToolResult, type UserPlace } from '@zer0bot/tools';
 
 export interface ToolSettings {
@@ -62,7 +63,7 @@ export function createToolHost(opts: {
         return { content: `Invalid JSON arguments for ${tool.name}: ${argsJson.slice(0, 200)}`, isError: true };
       }
       try {
-        return await tool.run(args, { signal, user: opts.user?.() ?? null });
+        return await tool.run(args, { signal, user: opts.user?.() ?? null, extract: (name, data) => extractText(name, 'application/pdf', Buffer.from(data)).then((r) => r.text) });
       } catch (err) {
         return { content: err instanceof Error ? err.message : String(err), isError: true };
       }
@@ -74,8 +75,8 @@ export type ToolHost = ReturnType<typeof createToolHost>;
 
 export interface LocalSearch {
   url: string;
-  /** Starts the engine if needed; rejects fast while it is still installing (so search falls through). */
-  ensure: () => Promise<void>;
+  /** Starts the engine if needed (`restart`: a search couldn't reach it); rejects fast while installing, so search falls through. */
+  ensure: (restart?: boolean) => Promise<void>;
   usable: () => boolean;
 }
 

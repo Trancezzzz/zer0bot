@@ -238,6 +238,23 @@ describe('web_search chain, recency and de-duplication', () => {
     expect(r.content).toContain('[1] TS');
   });
 
+  it('restarts an unreachable local engine once and retries, and puts direct answers first', async () => {
+    const calls: (boolean | undefined)[] = [];
+    let up = false;
+    server.use(
+      http.get('http://127.0.0.1:47719/search', () =>
+        up
+          ? HttpResponse.json({ answers: ['42'], infoboxes: [{ infobox: 'Life', content: 'The answer.', id: 'https://en.wikipedia.org/wiki/42' }], results: [{ title: 'Page', url: 'https://x.example/p', content: 'snippet' }] })
+          : HttpResponse.error(),
+      ),
+    );
+    const tool = webSearch({ kind: 'searxng', baseUrl: 'http://127.0.0.1:47719', ensure: async (restart) => void (calls.push(restart), restart && (up = true)) });
+    const r = await tool.run({ query: 'meaning of life' }, ctx());
+    expect(calls).toEqual([undefined, true]); // no health probe: one normal ensure, one restart after the failed request
+    expect(r.content).toMatch(/^\[1\] Life\nhttps:\/\/en\.wikipedia\.org\/wiki\/42\nThe answer\./);
+    expect(r.content).toContain('[2] Page');
+  });
+
   it('passes recency to each backend and drops duplicate pages', async () => {
     const seen: Record<string, string | null> = {};
     server.use(

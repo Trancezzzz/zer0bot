@@ -319,10 +319,10 @@ void app.whenReady().then(() => {
     // Tests never touch the machine-wide search box.
     localSearch: process.env['ZER0BOT_E2E'] ? undefined : {
       url: SEARCH_URL,
-      ensure: async () => {
+      ensure: async (restart) => {
         // First install takes a minute or two: fall through to the next source instead of waiting.
         if (searchEngine.status().state === 'installing') throw new Error('still installing');
-        await searchEngine.ensure();
+        await searchEngine.ensure(restart);
       },
       usable: () => searchEngine.status().state !== 'unavailable',
     },

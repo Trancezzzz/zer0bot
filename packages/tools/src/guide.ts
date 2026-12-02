@@ -2,8 +2,9 @@ import type { ToolDef } from '@zer0bot/core';
 
 /** When to reach for each built-in tool. Tools not listed here (MCP) rely on their own description. */
 const WHEN: Record<string, string> = {
-  web_search: 'facts about specific people, shows, games, products, companies, places or events; anything recent, current or that you are not sure of. Then read the best results with read_url and cite them',
-  read_url: 'open a link the user gives you, or a search result, to read it in full',
+  web_search:
+    'facts about specific people, shows, games, products, companies, places or events; anything recent, current or that you are not sure of. Use specific queries (names, dates, the current year), set recency for news, and search again with different words if results miss. Then read the 1-3 best results with read_url and cite them',
+  read_url: 'open a link the user gives you, or a search result, to read it in full (web pages, PDFs, text and JSON). If a site blocks it, try another result',
   date_time: 'today’s date or time, days of the week, and date arithmetic; never guess the date',
   weather: 'current weather and the forecast for a place',
   currency_convert: 'converting money between currencies at current rates',
@@ -34,6 +35,9 @@ export function toolGuide(tools: ToolDef[]): string {
   const extra = tools.filter((t) => !WHEN[t.name]).map((t) => t.name);
   return [
     'You have tools and can use them yourself, without asking first. Use them whenever they make the answer more accurate or current, instead of guessing or saying you cannot browse, calculate or run code.',
+    ...(names.has('web_search') || names.has('read_url') || names.has('sandbox_run')
+      ? ['Your internet access is already set up and working. Never test or check it (no test searches, pings, curl or connectivity checks); go straight to the actual task. If a real call fails, the error will say so.']
+      : []),
     ...(names.has('web_search')
       ? ['Never invent names, cast lists, quotes, dates, numbers or links. If you are not sure a specific fact is right, search first; if you still cannot verify it, say so. Say if the thing the user asked about does not exist or is something else (for example a game, not a show).']
       : []),

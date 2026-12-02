@@ -1,5 +1,12 @@
 # What's new
 
+## 0.1.11
+- **Faster web search**: no more connection check before every search. If the search engine has stopped, zer0bot restarts it and retries automatically.
+- **Bots stop testing their own internet access** and go straight to the task.
+- **Better results**: direct answers and knowledge panels come first, and bots are guided to search more precisely and retry with other words.
+- **Reads PDFs from the web**: links to PDFs are read like any page (up to 15 MB).
+- Reading several pages from one site is quicker.
+
 ## 0.1.10
 - **Knowledge syncs between your devices**: files and folders you give a bot or project now sync (end-to-end encrypted, text only). Other devices search them too and mark them "From another device".
 - Deleting a chat also deletes its unsent draft.

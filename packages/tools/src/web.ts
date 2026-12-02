@@ -113,22 +113,34 @@ const TEXT_TYPES = /^(text\/|application\/(json|xml|xhtml\+xml|rss\+xml|atom\+xm
 /** Recently read pages, so an agent re-reading a page in the same turn doesn't refetch it. */
 const cache = new Map<string, { at: number; page: { url: string; title: string; text: string } }>();
 const CACHE_MS = 10 * 60_000;
+/** robots.txt per site, so reading several pages of one site fetches it once. */
+const robotsCache = new Map<string, { at: number; text: string }>();
+const MAX_DOC_BYTES = 15 * 1024 * 1024;
+
+async function robotsFor(origin: string, f: typeof fetch, signal: AbortSignal): Promise<string> {
+  const hit = robotsCache.get(origin);
+  if (hit && Date.now() - hit.at < CACHE_MS * 3) return hit.text;
+  const text = await f(`${origin}/robots.txt`, { headers: { 'user-agent': UA }, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) })
+    .then((r) => (r.ok ? r.text() : ''))
+    .catch(() => '');
+  robotsCache.set(origin, { at: Date.now(), text });
+  if (robotsCache.size > 100) robotsCache.delete(robotsCache.keys().next().value!);
+  return text;
+}
 
 export async function fetchReadable(raw: string, ctx: ToolContext): Promise<{ url: string; title: string; text: string }> {
   const f = ctx.fetch ?? fetch;
   let url = await assertPublicUrl(raw.trim());
   const hit = cache.get(url.toString());
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.page;
-  const robots = await f(`${url.origin}/robots.txt`, { headers: { 'user-agent': UA }, signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(5000)]) })
-    .then((r) => (r.ok ? r.text() : ''))
-    .catch(() => '');
+  const robots = await robotsFor(url.origin, f, ctx.signal);
   if (!robotsAllows(robots, url.pathname + url.search)) throw new Error(`${url.hostname} asks bots not to read this page (robots.txt).`);
   // Follow redirects by hand so every hop is re-checked against the private-network block.
   let res: Response | null = null;
   for (let hop = 0; hop < 5; hop++) {
     res = await f(url, {
       redirect: 'manual',
-      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5', 'accept-language': 'en;q=0.8,*;q=0.5' },
+      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,application/pdf;q=0.8,*/*;q=0.5', 'accept-language': 'en;q=0.8,*;q=0.5' },
       signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20_000)]),
     });
     const loc = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
@@ -137,8 +149,17 @@ export async function fetchReadable(raw: string, ctx: ToolContext): Promise<{ ur
   }
   if (!res?.ok) throw new Error(`Couldn't read ${url.hostname}: HTTP ${res?.status}${res?.status === 403 || res?.status === 429 ? ' (the site blocks automated readers)' : ''}`);
   const type = res.headers.get('content-type') ?? '';
+  const isPdf = /pdf/i.test(type) || (!type && /\.pdf$/i.test(url.pathname));
+  if (isPdf && ctx.extract) {
+    if (Number(res.headers.get('content-length') ?? 0) > MAX_DOC_BYTES) throw new Error('That PDF is larger than 15 MB. Download it and attach it to the chat instead.');
+    const data = new Uint8Array(await res.arrayBuffer());
+    if (data.length > MAX_DOC_BYTES) throw new Error('That PDF is larger than 15 MB. Download it and attach it to the chat instead.');
+    const text = (await ctx.extract(url.pathname.split('/').pop() || 'document.pdf', data)).trim();
+    if (!text) throw new Error('That PDF has no text layer (it may be scanned images).');
+    return remember({ url: url.toString(), title: decodeURIComponent(url.pathname.split('/').pop() || url.hostname), text: clip(text) });
+  }
   if (type && !TEXT_TYPES.test(type)) {
-    throw new Error(type.includes('pdf') ? 'That link is a PDF. Download it and attach it to the chat to read it.' : `That link is a ${type.split(';')[0]} file, not a readable page.`);
+    throw new Error(isPdf ? 'That link is a PDF. Download it and attach it to the chat to read it.' : `That link is a ${type.split(';')[0]} file, not a readable page.`);
   }
   // Decode with the page's declared charset (many older sites aren't UTF-8).
   const bytes = new Uint8Array(await res.arrayBuffer());
@@ -155,7 +176,11 @@ export async function fetchReadable(raw: string, ctx: ToolContext): Promise<{ ur
   // JavaScript-heavy pages often have little server-rendered text: fall back to the description.
   const text = parsed.text.length < 200 && parsed.description ? `${parsed.description}\n\n${parsed.text}`.trim() : parsed.text;
   if (!text) throw new Error(`${url.hostname} returned no readable text (it may need JavaScript to show content).`);
-  const page = { url: url.toString(), title: parsed.title || url.hostname, text: text.slice(0, MAX_CHARS) + (text.length > MAX_CHARS ? '\n\n[truncated]' : '') };
+  return remember({ url: url.toString(), title: parsed.title || url.hostname, text: clip(text) });
+}
+
+const clip = (text: string) => text.slice(0, MAX_CHARS) + (text.length > MAX_CHARS ? '\n\n[truncated]' : '');
+function remember(page: { url: string; title: string; text: string }) {
   cache.set(page.url, { at: Date.now(), page });
   if (cache.size > 30) cache.delete(cache.keys().next().value!);
   return page;
@@ -165,7 +190,7 @@ export const readUrl: Tool<{ url: string }> = {
   name: 'read_url',
   title: 'Read a web page',
   risk: 'external',
-  description: 'Read a public web page (or text/JSON file) and return its main text as Markdown. Use it to open a search result or a URL the user gives.',
+  description: 'Read a public web page, PDF, or text/JSON file and return its main text. Use it to open a search result or a URL the user gives.',
   parameters: { type: 'object', properties: { url: { type: 'string', description: 'Full http(s) URL, e.g. https://example.com/page' } }, required: ['url'] },
   async run({ url }, ctx) {
     try {
@@ -182,7 +207,7 @@ export type SearchConfig =
   | { kind: 'tavily'; apiKey: string }
   | { kind: 'brave'; apiKey: string }
   /** `ensure` starts a local engine first (zer0bot's built-in SearXNG) and resolves when it answers. */
-  | { kind: 'searxng'; baseUrl: string; ensure?: () => Promise<void>; label?: string };
+  | { kind: 'searxng'; baseUrl: string; ensure?: (restart?: boolean) => Promise<void>; label?: string };
 
 export type Recency = 'day' | 'week' | 'month' | 'year';
 
@@ -231,10 +256,28 @@ async function search(cfg: SearchConfig, query: string, recency: Recency | undef
   }
   await cfg.ensure?.();
   const params = new URLSearchParams({ q: query, format: 'json', ...(recency && { time_range: recency }) });
-  const res = await f(`${cfg.baseUrl.replace(/\/+$/, '')}/search?${params}`, { signal });
+  const endpoint = `${cfg.baseUrl.replace(/\/+$/, '')}/search?${params}`;
+  // No health check before each search: if the engine stopped (e.g. WSL idled it), restart it once and retry.
+  const res = await f(endpoint, { signal }).catch(async (err: unknown) => {
+    if (!cfg.ensure || signal.aborted) throw err;
+    await cfg.ensure(true);
+    return f(endpoint, { signal });
+  });
   if (!res.ok) throw new Error(`SearXNG search failed: HTTP ${res.status} (is the JSON format enabled?)`);
-  const j = (await res.json()) as { results: { title: string; url: string; content?: string; publishedDate?: string | null }[] };
-  return j.results.map((r) => ({ title: r.title, url: r.url, snippet: r.content ?? '', date: day(r.publishedDate) }));
+  const j = (await res.json()) as {
+    results: { title: string; url: string; content?: string; publishedDate?: string | null }[];
+    answers?: (string | { answer?: string; url?: string })[];
+    infoboxes?: { infobox?: string; content?: string; urls?: { url: string }[]; id?: string }[];
+  };
+  // Direct answers and knowledge panels first: often the fact the user asked for.
+  const direct: Hit[] = [
+    ...(j.answers ?? []).flatMap((a) => {
+      const text = typeof a === 'string' ? a : a.answer;
+      return text ? [{ title: `Answer: ${query}`, url: (typeof a === 'object' && a.url) || '', snippet: text }] : [];
+    }),
+    ...(j.infoboxes ?? []).flatMap((b) => (b.content && (b.id ?? b.urls?.[0]?.url) ? [{ title: b.infobox ?? query, url: (b.id ?? b.urls?.[0]?.url)!, snippet: b.content.slice(0, 600) }] : [])),
+  ].filter((h) => h.url);
+  return [...direct, ...j.results.map((r) => ({ title: r.title, url: r.url, snippet: r.content ?? '', date: day(r.publishedDate) }))];
 }
 
 const SOURCE: Record<SearchConfig['kind'], string> = { free: 'Wikipedia + DuckDuckGo answers', tavily: 'Tavily', brave: 'Brave Search', searxng: 'SearXNG' };

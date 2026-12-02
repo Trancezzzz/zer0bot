@@ -113,11 +113,14 @@ export function createSearchEngine(sandboxes: Sandboxes, onStatus: (s: SearchEng
     await docker(cli, ['restart', CONTAINER]);
   }
 
-  /** Makes sure the engine is installed and answering. Safe to call often; concurrent calls share one run. */
-  function ensure(): Promise<void> {
+  /**
+   * Makes sure the engine is installed and running. Safe to call often (concurrent calls share one
+   * run). Once ready it returns at once; `restart` is for when a search just failed to reach it.
+   */
+  function ensure(restart = false): Promise<void> {
     if (status.state === 'ready') {
-      // Cheap check: still answering? (WSL can stop an idle distro.)
-      return healthy(1500).then((ok) => (ok ? undefined : ((status = { state: 'starting', message: null }), ensure())));
+      if (!restart) return Promise.resolve();
+      status = { state: 'starting', message: null };
     }
     return (pending ??= (async () => {
       try {

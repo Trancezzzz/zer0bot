@@ -20,6 +20,8 @@ export interface ToolContext {
   signal: AbortSignal;
   fetch?: typeof fetch;
   user?: UserPlace | null;
+  /** Text of a downloaded document (PDF and other files read_url can't parse itself). */
+  extract?: (name: string, data: Uint8Array) => Promise<string>;
 }
 
 export interface ToolResult {
