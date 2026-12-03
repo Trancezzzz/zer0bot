@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.39
+- **Fixed: the "Resume this session with" line didn't show after Ctrl+C on Windows.** There, Ctrl+C can arrive as a console signal, which closed zer0 instantly; zer0 now handles it like the key (one press counts once) and always prints how to resume.
+
 ## 0.1.38
 - **zer0 fills the window** (like opencode): conversation above, prompt pinned at the bottom, PgUp/PgDn to scroll, and the terminal restored when you quit. `zer0 --inline` keeps the old style (like Claude Code); `/fullscreen` switches the default.
 - **Web search and web fetch for every model, local ones included**, shaped like Claude Code's: search with site filters, and fetch that returns only the parts of a page about what you asked, so long docs fit small models. Works without a key; uses zer0bot's search engine, your SearXNG, or a Brave / Tavily key when available.
