@@ -1,5 +1,12 @@
 # What's new
 
+## 0.1.40
+- **Cleaner start**: the welcome box shows the full folder path and no longer has a hint line under it (press ? for keys and commands).
+- **`# note` to remember**: `# always use pnpm` adds it to the project's ZER0.md (or AGENTS.md / CLAUDE.md), so every future session follows it.
+- **`/doctor`**: checks Node, providers, whether the model answers, the shell, ripgrep, git, web search and MCP servers, and says what to fix.
+- **Context meter**: the status bar shows how full the model's context is, turning yellow at 70% and red at 90% (with a /compact hint).
+- **Bell** when a turn that took over 30 seconds finishes, in case you switched away (ZER0_NO_BELL=1 turns it off).
+
 ## 0.1.39
 - **Fixed: the "Resume this session with" line didn't show after Ctrl+C on Windows.** There, Ctrl+C can arrive as a console signal, which closed zer0 instantly; zer0 now handles it like the key (one press counts once) and always prints how to resume.
 
