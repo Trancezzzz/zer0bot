@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.26
+- **zer0 tools upgraded**: edits work on Windows files (CRLF line endings, stray spaces, even line numbers copied by mistake), commands run in Git Bash or PowerShell instead of cmd, search and file lists skip .gitignored files and read in parallel (and use ripgrep when installed), plus a **todo checklist** the agent keeps for multi-step work and **fetch_url** for reading docs.
+- **zer0 looks better**: a compact welcome, one-line messages, live todo checklists, step durations, "Thought for Ns" for thinking models, tables, and colour-highlighted code.
+- **Smoother streaming**: long replies are drawn in batches instead of on every word.
+
 ## 0.1.25
 - **Fixed zer0 crashing on start** ("Raw mode is not supported"): the app runs on Node.js again, and your downloaded models run in a small background helper on zer0bot's engine, kept loaded between messages.
 - zer0 no longer hangs when started from tools that leave input open, and always exits after a one-off task.
