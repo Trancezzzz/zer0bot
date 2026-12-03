@@ -18,21 +18,22 @@ export interface CliInstall {
   shadowedBy: string | null;
 }
 
-/** Windows launcher: setlocal keeps ELECTRON_RUN_AS_NODE out of the user's own shell. */
 /**
  * Node.js first: the interactive app needs console keyboard input, which this windowed app's runtime
  * lacks on Windows. Without Node, zer0bot's runtime still runs one-off tasks. ZER0BOT_EXE tells zer0
- * where zer0bot is, for its local-model helper. setlocal keeps the variables out of the user's shell.
+ * where zer0bot is, for its local-model helper.
+ * The Node line leaves batch mode before zer0 starts (goto to a missing label ends the script, and the
+ * rest of the line still runs), so Ctrl+C never brings up cmd's "Terminate batch job (Y/N)?".
+ * The fallback keeps setlocal so ELECTRON_RUN_AS_NODE stays out of the user's own shell.
  */
 export const windowsLauncher = (exe: string, script: string) =>
   [
     '@echo off',
+    'where node >nul 2>nul || goto app',
+    `set "ZER0BOT_EXE=${exe}" & goto #_zer0_# 2>nul || node "${script}" %*`,
+    ':app',
     'setlocal',
     `set "ZER0BOT_EXE=${exe}"`,
-    'where node >nul 2>nul || goto app',
-    `node "${script}" %*`,
-    'exit /b %ERRORLEVEL%',
-    ':app',
     'set ELECTRON_RUN_AS_NODE=1',
     `"${exe}" "${script}" %*`,
     'exit /b %ERRORLEVEL%',

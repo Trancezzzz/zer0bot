@@ -9,12 +9,12 @@ describe('zer0 command launchers', () => {
     const win = windowsLauncher('C:\\Program Files\\zer0bot\\zer0bot.exe', 'C:\\Program Files\\zer0bot\\resources\\cli\\zer0.mjs');
     expect(win.split('\r\n')).toEqual([
       '@echo off',
+      'where node >nul 2>nul || goto app',
+      // Node first (it has console keyboard input), started outside batch mode: no "Terminate batch job (Y/N)?".
+      'set "ZER0BOT_EXE=C:\\Program Files\\zer0bot\\zer0bot.exe" & goto #_zer0_# 2>nul || node "C:\\Program Files\\zer0bot\\resources\\cli\\zer0.mjs" %*',
+      ':app',
       'setlocal',
       'set "ZER0BOT_EXE=C:\\Program Files\\zer0bot\\zer0bot.exe"',
-      'where node >nul 2>nul || goto app',
-      'node "C:\\Program Files\\zer0bot\\resources\\cli\\zer0.mjs" %*', // Node first: it has console keyboard input
-      'exit /b %ERRORLEVEL%',
-      ':app',
       'set ELECTRON_RUN_AS_NODE=1',
       '"C:\\Program Files\\zer0bot\\zer0bot.exe" "C:\\Program Files\\zer0bot\\resources\\cli\\zer0.mjs" %*',
       'exit /b %ERRORLEVEL%',

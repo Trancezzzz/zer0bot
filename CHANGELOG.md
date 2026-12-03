@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.35
+- **Resume sessions like Claude Code**: `zer0 --resume` (or `-r`) opens a picker of this folder's sessions, grouped by day; `zer0 --resume <id>` (or words from the title) reopens one; `/resume` does it in the app. When you quit, zer0 shows the exact command to come back.
+- **`--dangerously-skip-permissions`**: zer0 acts without asking, for every tool, with a red warning while it's on. Rules that block an action still apply.
+- **No more "Terminate batch job (Y/N)?"** on Windows when you press Ctrl+C: the `zer0` command now starts zer0 outside cmd's batch mode.
+- Quitting with Ctrl+C saves the session first, so even a half-finished turn can be resumed.
+
 ## 0.1.34
 - **zer0 is obsidian all the way through**: violet-tinted dark surfaces, lavender highlights and frames everywhere (welcome, your messages, prompt, suggestions, approvals, code), with the brand cyan kept for small accents.
 - **More choices when zer0 asks first**: allow once, for the session, or always in this project (saved as a rule like `run_command(npm test*)`), or decline and type what zer0 should do instead.
