@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.32
+- **Hooks in zer0**: run your own commands after zer0 edits a file (a formatter or linter; failures go back to zer0 to fix) or when it finishes a turn. Set them in zer0's settings.json; project folders can't add hooks, so opening a cloned repo never runs its commands.
+
 ## 0.1.31
 - **Rate replies**: thumbs up or down on any answer, with an optional note. Kept on this computer only.
 - **Your own commands in zer0**: put a prompt in `.zer0/commands/name.md` (or zer0's settings folder) and run it as `/name`; `$ARGUMENTS` is replaced by what you type after it. Existing `.claude/commands` files work too.
