@@ -73,16 +73,18 @@ export function Composer(props: {
   used: number;
   contextWindow?: number;
   compareCount?: number;
-  /** Keeps unsent text per chat (null = no draft, e.g. private chats). */
+  /** Keeps unsent text per chat (null = no draft, e.g. private chats; undefined = the chat is still loading). */
   draftKey?: string | null;
 }) {
   const [text, setText] = useState('');
   // Drafts: restore when switching chats; save as you type. loadedKey stops one chat's text
-  // being written under the next chat's key during the switch.
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  if ((props.draftKey ?? null) !== loadedKey) {
-    setText(props.draftKey ? (localStorage.getItem(`zer0bot.draft.${props.draftKey}`) ?? '') : '');
-    setLoadedKey(props.draftKey ?? null);
+  // being written under the next chat's key during the switch. While a chat loads (undefined) the box
+  // starts empty, and what you type then is kept unless the chat has a saved draft.
+  const [loadedKey, setLoadedKey] = useState<string | null | undefined>(null);
+  if (props.draftKey !== loadedKey) {
+    const stored = props.draftKey ? localStorage.getItem(`zer0bot.draft.${props.draftKey}`) : null;
+    setText(props.draftKey === undefined ? '' : (stored ?? (loadedKey === undefined ? text : '')));
+    setLoadedKey(props.draftKey);
   }
   useEffect(() => {
     if (!props.draftKey || loadedKey !== props.draftKey) return;

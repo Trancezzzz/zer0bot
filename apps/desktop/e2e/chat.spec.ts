@@ -33,6 +33,21 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
   const win = await mainWindow(app);
   // Message checks are scoped to the conversation: chat titles and previews in the sidebar repeat the same text.
   const chatPane = win.locator('section[aria-label^="Chat with"]');
+  /**
+   * Waits for a reply to finish. "Stop is hidden" alone passes before a reply has even started, so
+   * first wait until the model got the request (one carrying `text`, or any new one after `before`).
+   */
+  const replied = async (before: number, text?: string) => {
+    await expect
+      .poll(() => (mock.requests.slice(before) as { messages: { content: unknown }[] }[]).some((r) => !text || JSON.stringify(r.messages.at(-1)?.content).includes(text)), { timeout: 30_000 })
+      .toBe(true);
+    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+  };
+  const ask = async (box: Locator, text: string) => {
+    const before = mock.requests.length;
+    await send(box, text);
+    await replied(before, text);
+  };
   win.on('pageerror', (e) => console.log('PAGEERROR', e.message));
   win.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text()));
   await app.evaluate(({ BrowserWindow }) => {
@@ -132,8 +147,9 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     expect(first.messages[0]!.content).toContain('You are Coder');
 
     // 5. Regenerate → a second version, then navigate back to the first
+    const beforeRegen = mock.requests.length;
     await win.getByRole('button', { name: 'Regenerate' }).click();
-    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await replied(beforeRegen);
     await expect(win.getByText('Second take')).toBeVisible();
     await expect(win.getByRole('group', { name: 'Versions' }).getByText('2/2')).toBeVisible();
     await shot('08-regenerated-2of2');
@@ -152,8 +168,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
 
     // 7. Chats with any bot land in the one history list.
     await sidebar.getByRole('button', { name: /Tutor/ }).click();
-    await send(win.getByPlaceholder('Message Tutor'), 'Explain recursion in one sentence.');
-    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await ask(win.getByPlaceholder('Message Tutor'), 'Explain recursion in one sentence.');
     await expect(win.getByRole('region', { name: 'History' }).getByRole('button', { name: /Explain recursion/ }).first()).toBeVisible();
     await shot('11-sidebar-previews');
 
@@ -166,8 +181,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     ]);
     await expect(win.getByText('q3-notes.md')).toBeVisible();
     await expect(win.getByRole('button', { name: 'Remove pixel.png' })).toBeVisible();
-    await send(win.getByPlaceholder('Message Analyst'), 'Summarise these');
-    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await ask(win.getByPlaceholder('Message Analyst'), 'Summarise these');
     await expect(win.getByRole('img', { name: 'pixel.png' })).toBeVisible();
     const sent = mock.requests.at(-1) as { messages: { role: string; content: string | { type: string; text?: string }[] }[] };
     const userContent = sent.messages.at(-1)!.content as { type: string; text?: string }[];
@@ -225,8 +239,9 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByRole('option', { name: /Coder/ }).click();
     await box.pressSequentially('review my loop');
     await expect(win.getByText('This message goes to')).toBeVisible();
+    const beforeMention = mock.requests.length;
     await box.press('Enter');
-    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await replied(beforeMention, 'review my loop');
     const mentioned = mock.requests.at(-1) as { messages: { role: string; content: unknown }[] };
     expect(String(mentioned.messages[0]!.content)).toContain('You are Coder');
     expect(JSON.stringify(mentioned.messages.at(-1))).toContain('review my loop');
@@ -258,8 +273,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByText(/2 files · 2 passages/)).toBeVisible({ timeout: 30_000 });
     await shot('20-knowledge');
     await win.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-    await send(box, 'How long do I have to get a refund?');
-    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await ask(box, 'How long do I have to get a refund?');
     const withKnowledge = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
     expect(withKnowledge.messages[0]!.content).toContain('[1] refunds.md, Refund policy');
     expect(withKnowledge.messages[0]!.content).toContain('30 days');
@@ -309,8 +323,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(chatPane.getByText('The tool returned 42.').last()).toBeVisible({ timeout: 30_000 });
 
     // 17. Canvas: open generated HTML, live preview runs JS but has no network, edit a selection, see history + diff.
-    await send(box, 'make a page');
-    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await ask(box, 'make a page');
     await win.getByRole('button', { name: 'Open code in Canvas' }).last().click();
     const canvas = win.getByRole('complementary', { name: 'Canvas' });
     await expect(canvas.locator('textarea')).toHaveValue(/Static/);
@@ -339,12 +352,12 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByRole('switch', { name: 'Use memory' }).check();
     await win.getByRole('button', { name: 'Close' }).click();
     await expect(win.getByRole('button', { name: 'Memory' })).toBeVisible();
+    const beforeMemory = mock.requests.length;
     await send(box, 'Remember that I prefer Python.');
     await win.getByRole('alertdialog', { name: 'Save to memory?' }).getByRole('button', { name: 'Save' }).click();
     await expect(win.getByRole('alertdialog', { name: 'Save to memory?' })).toBeHidden();
-    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
-    await send(box, 'What language should I use?');
-    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await replied(beforeMemory, 'Remember that I prefer Python.');
+    await ask(box, 'What language should I use?');
     const withMemory = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
     expect(withMemory.messages[0]!.content).toContain('- I prefer Python');
     await clickMenu('Settings…');
@@ -439,8 +452,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByRole('button', { name: 'Create project' }).click();
     const projects = win.getByRole('region', { name: 'Projects' });
     await projects.getByRole('button', { name: 'New chat in Launch' }).click();
-    await send(box, 'what is the deadline?');
-    await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
+    await ask(box, 'what is the deadline?');
     const inProject = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
     expect(inProject.messages[0]!.content).toContain('Project "Launch" instructions:\nWe ship on Friday.');
     await projects.getByRole('button', { name: /Launch/ }).first().click();

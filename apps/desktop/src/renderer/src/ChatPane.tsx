@@ -469,7 +469,7 @@ export function ChatPane(props: {
           )}
           {compareOn && <CompareBar models={models} selected={compareSel} onChange={setCompareSel} blind={blind} onBlind={setBlind} onClose={() => setCompareOn(false)} />}
           <Composer
-            draftKey={info && !info.isPrivate ? conversationId : null}
+            draftKey={!conversationId ? null : info?.id !== conversationId ? undefined : info.isPrivate ? null : conversationId}
             placeholder={t('composer.placeholder', { bot: bot.name })}
             busy={busy}
             attachments={attachments}
