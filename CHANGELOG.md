@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.27
+- **zer0 handles long work better**: conversations are trimmed to fit the model automatically (old tool output first, then early turns), and /compact summarises to free up room. Great for local models with small memory.
+- **More reliable**: rate limits and overloaded providers are retried; errors explain what to do (rejected key, unknown model, server not running, conversation too long); a model repeating the same step is stopped; commands that wait for input fail at once instead of hanging.
+- **New in zer0**: `zer0 -c` continues your last session, /init writes a ZER0.md for the project, /review reviews your uncommitted changes, /commit commits them with a good message.
+
 ## 0.1.26
 - **zer0 tools upgraded**: edits work on Windows files (CRLF line endings, stray spaces, even line numbers copied by mistake), commands run in Git Bash or PowerShell instead of cmd, search and file lists skip .gitignored files and read in parallel (and use ripgrep when installed), plus a **todo checklist** the agent keeps for multi-step work and **fetch_url** for reading docs.
 - **zer0 looks better**: a compact welcome, one-line messages, live todo checklists, step durations, "Thought for Ns" for thinking models, tables, and colour-highlighted code.
