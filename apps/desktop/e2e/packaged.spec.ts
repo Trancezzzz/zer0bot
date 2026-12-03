@@ -32,7 +32,8 @@ test('packaged app launches, opens its database and is locked down', async () =>
     console.log(`idle memory ${mb.toFixed(0)} MB`);
     // Budget is 300 MB; measured 283–305 MB on Windows, of which Chromium's GPU process alone is
     // 115–140 MB and varies run to run. Fail on clear regressions only, so CI isn't flaky.
-    expect(mb).toBeLessThan(350);
+    // Only Windows reports private memory; elsewhere working set counts shared pages too, so it's logged only.
+    if (process.platform === 'win32') expect(mb).toBeLessThan(350);
     // node-llama-cpp (unpacked, with its prebuilt GPU binaries) loads and detects hardware.
     const hw = await win.evaluate(() => (window as unknown as { zer0bot: { invoke: (c: string) => Promise<{ ramBytes?: number; totalRam?: number }> } }).zer0bot.invoke('engine:hardware'));
     console.log('hardware', JSON.stringify(hw));

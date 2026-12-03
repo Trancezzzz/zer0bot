@@ -20,6 +20,15 @@ async function send(box: Locator, text: string): Promise<void> {
     expect(await box.inputValue()).toBe(text);
   }).toPass({ timeout: 15_000 });
   await box.press('Enter');
+  // Enter is ignored while the previous reply is still wrapping up; sent means the box cleared.
+  // Commands that keep text (e.g. "/prompt …" opening a form) are fine: they change it.
+  // Sending clears the box synchronously, so half a second is enough to tell; never re-press sooner (no double sends).
+  for (let i = 0; i < 20; i++) {
+    await box.page().waitForTimeout(500);
+    if ((await box.inputValue()) !== text) return;
+    await box.press('Enter');
+  }
+  throw new Error(`"${text}" was never sent`);
 }
 test('onboarding → custom endpoint → streaming chat → branching', async () => {
   // The opt-in sandbox step creates a real Linux distro/container, which takes a while the first time.
