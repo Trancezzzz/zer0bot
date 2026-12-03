@@ -1,5 +1,12 @@
 # What's new
 
+## 0.1.33
+- **New look for zer0's panels**: the model picker, Connect and every other panel open centred in a dark obsidian frame, with clearer selection and key hints.
+- **MCP servers you can manage**: `/mcp` shows each server's state and tools, and can reconnect, disable, enable, remove or add one. In a terminal: `zer0 mcp add | list | remove | enable | disable`. Switched-off servers stay configured.
+- **Skills**: put `SKILL.md` instructions in `.zer0/skills/<name>/` (or zer0's settings folder) and zer0 loads them only when a task needs them. `/skills` switches them on or off. Claude Code skills work as they are.
+- **Plugins**: folders that bundle commands, skills and MCP servers, switched on or off in `/plugins`. Claude Code plugins work too (their hooks aren't run).
+- Your commands also work from the command line: `zer0 "/name args"`.
+
 ## 0.1.32
 - **Hooks in zer0**: run your own commands after zer0 edits a file (a formatter or linter; failures go back to zer0 to fix) or when it finishes a turn. Set them in zer0's settings.json; project folders can't add hooks, so opening a cloned repo never runs its commands.
 
