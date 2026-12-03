@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.37
+- **zer0's panels fit the terminal**: the model picker, Connect and other panels are drawn full width under the conversation (like Claude Code) and always fit the window, so the terminal no longer scrolls mid-redraw and leaves copies of the frame behind. Long lists scroll inside the panel.
+
 ## 0.1.36
 - **Install zer0 with one line**: `irm https://raw.githubusercontent.com/Trancezzzz/zer0bot/master/install.ps1 | iex` on Windows, `curl -fsSL …/install.sh | sh` on macOS and Linux. Checks the download's SHA-256; no admin rights.
 - **Memory**: long zer0 sessions no longer keep every printed line twice or copy the whole transcript on every frame; undo history is capped (30 turns, 200 file changes); the local-model helper and retries no longer leave listeners behind.
