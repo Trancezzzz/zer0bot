@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.42
+- **Rewind to any earlier prompt** (like Claude Code's esc esc): press esc twice on an empty prompt, or /rewind, pick a prompt, and the files zer0 changed since then and the conversation go back to just before it, with that prompt in the box to edit.
+- **`/rename`** names a session, so it's easy to find in `zer0 --resume` (like opencode).
+- **A stalled model no longer hangs zer0**: if a provider stops sending for 3 minutes, zer0 stops waiting and says so (ZER0_STREAM_TIMEOUT sets the wait in seconds).
+
 ## 0.1.41
 - **Fixed: the `zer0` command could stay on an old version.** zer0bot used to point it at the copy inside the app, so zer0 only updated when the app did. Now it runs one copy of its own that the app only ever upgrades.
 - **`zer0 update`**: installs the latest zer0 (checksum verified), like Claude Code and opencode. zer0 also says once a day when a newer version is out (ZER0_NO_UPDATE_CHECK=1 turns it off).
