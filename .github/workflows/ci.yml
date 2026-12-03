@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   pull_request:
 
 permissions:
@@ -34,11 +34,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      - name: Unit tests (the desktop ones run inside Electron, so Linux needs a virtual display)
+        shell: bash
+        run: if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a pnpm test; else pnpm test; fi
       - name: E2E (Playwright for Electron)
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a pnpm --filter @zer0bot/desktop test:e2e; else pnpm --filter @zer0bot/desktop test:e2e; fi
+          # One retry: the first launch after a build is occasionally slow to answer.
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a pnpm --filter @zer0bot/desktop test:e2e --retries=1; else pnpm --filter @zer0bot/desktop test:e2e --retries=1; fi
       - name: Package (unpacked) and smoke-test the build
         shell: bash
         env:

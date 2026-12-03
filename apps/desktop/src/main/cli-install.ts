@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -123,4 +123,18 @@ export async function installCli(exe: string, script: string): Promise<CliInstal
     chmodSync(launcher, 0o755);
   }
   return cliStatus();
+}
+
+/**
+ * Keeps an installed `zer0` command pointing at this app's bundled copy, so it updates with the app
+ * (e.g. after a hand-installed copy, or a move). Only rewrites a launcher that already exists, and
+ * never touches PATH. Returns true when it changed the launcher.
+ */
+export function refreshLauncher(exe: string, script: string, launcher = cliPaths().launcher): boolean {
+  if (!existsSync(launcher) || !existsSync(script)) return false;
+  const want = process.platform === 'win32' ? windowsLauncher(exe, script) : unixLauncher(exe, script);
+  if (readFileSync(launcher, 'utf8') === want) return false;
+  writeFileSync(launcher, want);
+  if (process.platform !== 'win32') chmodSync(launcher, 0o755);
+  return true;
 }

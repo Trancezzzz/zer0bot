@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.28
+- **Better zer0 panels**: the model picker groups models by provider, shows recently used ones first and starts on your current model; Connect shows what's connected and checks local servers live; key entry has its own field with inline errors.
+- **/rewind in zer0**: undo the whole last turn, every file it changed and its place in the conversation, with your prompt back in the box to edit.
+- **Permission rules**: `.zer0/settings.json` can always allow (e.g. `npm test`) or always block (e.g. editing `.env`) specific actions.
+- An installed `zer0` command now always runs the copy that comes with zer0bot, so it updates with the app.
+
 ## 0.1.27
 - **zer0 handles long work better**: conversations are trimmed to fit the model automatically (old tool output first, then early turns), and /compact summarises to free up room. Great for local models with small memory.
 - **More reliable**: rate limits and overloaded providers are retried; errors explain what to do (rejected key, unknown model, server not running, conversation too long); a model repeating the same step is stopped; commands that wait for input fail at once instead of hanging.

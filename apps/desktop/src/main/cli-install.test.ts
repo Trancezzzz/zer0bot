@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cliPaths, unixLauncher, windowsLauncher, withDirFirst } from './cli-install';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cliPaths, refreshLauncher, unixLauncher, windowsLauncher, withDirFirst } from './cli-install';
 
 describe('zer0 command launchers', () => {
   it('runs the bundled CLI with the app executable in Node mode', () => {
@@ -32,5 +35,17 @@ describe('zer0 command launchers', () => {
   it('installs per user: no admin rights needed', () => {
     expect(cliPaths('win32', { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }).launcher).toMatch(/zer0bot[\\/]bin[\\/]zer0\.cmd$/);
     expect(cliPaths('linux', {}).launcher).toMatch(/\.local[\\/]bin[\\/]zer0$/);
+  });
+
+  it('repoints an existing launcher at the bundled copy, and leaves a missing one alone', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zer0-launch-'));
+    const script = join(dir, 'zer0.mjs');
+    writeFileSync(script, '');
+    const launcher = join(dir, 'zer0.cmd');
+    expect(refreshLauncher('/opt/zer0bot/zer0bot', script, launcher)).toBe(false); // not installed: nothing to do
+    writeFileSync(launcher, 'old hand-made launcher');
+    expect(refreshLauncher('/opt/zer0bot/zer0bot', script, launcher)).toBe(true);
+    expect(readFileSync(launcher, 'utf8')).toContain(script);
+    expect(refreshLauncher('/opt/zer0bot/zer0bot', script, launcher)).toBe(false); // already current
   });
 });
