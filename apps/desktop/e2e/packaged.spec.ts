@@ -25,7 +25,7 @@ test('packaged app launches, opens its database and is locked down', async () =>
     console.log(`first window ready in ${Date.now() - started} ms`);
     // Native modules (better-sqlite3 + sqlite-vec from app.asar.unpacked) loaded: the DB answers.
     const bots = await win.evaluate(() => (window as unknown as { zer0bot: { invoke: (c: string) => Promise<unknown[]> } }).zer0bot.invoke('bots:list'));
-    expect(bots.length).toBeGreaterThan(0);
+    expect(Array.isArray(bots)).toBe(true); // fresh installs have no bots; the call throws if the DB failed to open
     // Idle private memory across all processes, before any local model library loads (spec: under 300 MB without a loaded local model).
     await win.waitForTimeout(5000);
     const mb = await app.evaluate(({ app: a }) => a.getAppMetrics().reduce((n, m) => n + (m.memory.privateBytes ?? m.memory.workingSetSize), 0) / 1024);

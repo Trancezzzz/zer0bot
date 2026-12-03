@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.29
+- **MCP in zer0**: connect MCP servers (programs or URLs) from `.mcp.json` or settings, and the agent can use their tools; `/mcp` shows what's connected.
+- **Sub-agents**: zer0 can hand a self-contained job (like exploring a large codebase) to a helper agent with its own context, so the main conversation stays short.
+- **Images**: mention a picture with `@screenshot.png` and models that can see get the image itself.
+- Fixed the CI smoke test for fresh installs and a race in the end-to-end tests on slow machines.
+
 ## 0.1.28
 - **Better zer0 panels**: the model picker groups models by provider, shows recently used ones first and starts on your current model; Connect shows what's connected and checks local servers live; key entry has its own field with inline errors.
 - **/rewind in zer0**: undo the whole last turn, every file it changed and its place in the conversation, with your prompt back in the box to edit.

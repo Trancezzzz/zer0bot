@@ -2,13 +2,20 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mainWindow } from './main-window';
-import { _electron as electron, expect, test, type Page } from '@playwright/test';
+import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test';
 import { startMockOpenAI } from './mock-openai';
 import AxeBuilder from '@axe-core/playwright';
 
 const appDir = join(import.meta.dirname, '..');
 const shotsDir = join(appDir, '../../docs/screenshots');
 
+
+/** Types into a box and presses Enter once the text has landed (slow CI machines could send too early). */
+async function send(box: Locator, text: string): Promise<void> {
+  await box.fill(text);
+  await expect(box).toHaveValue(text);
+  await box.press('Enter');
+}
 test('onboarding → custom endpoint → streaming chat → branching', async () => {
   // The opt-in sandbox step creates a real Linux distro/container, which takes a while the first time.
   if (process.env['ZER0BOT_SANDBOX_TEST']) test.setTimeout(600_000);
@@ -107,8 +114,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(composer).toBeVisible();
     // The bot's own conversation starter shows on the empty chat.
     await expect(win.getByRole('button', { name: 'Review this code for bugs' })).toBeVisible();
-    await composer.fill('Write a palindrome checker in TypeScript, with a few test cases.');
-    await composer.press('Enter');
+    await send(composer, 'Write a palindrome checker in TypeScript, with a few test cases.');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeVisible();
     await win.waitForTimeout(900);
     await shot('06-streaming');
@@ -146,8 +152,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
 
     // 7. Chats with any bot land in the one history list.
     await sidebar.getByRole('button', { name: /Tutor/ }).click();
-    await win.getByPlaceholder('Message Tutor').fill('Explain recursion in one sentence.');
-    await win.getByPlaceholder('Message Tutor').press('Enter');
+    await send(win.getByPlaceholder('Message Tutor'), 'Explain recursion in one sentence.');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
     await expect(win.getByRole('region', { name: 'History' }).getByRole('button', { name: /Explain recursion/ }).first()).toBeVisible();
     await shot('11-sidebar-previews');
@@ -161,8 +166,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     ]);
     await expect(win.getByText('q3-notes.md')).toBeVisible();
     await expect(win.getByRole('button', { name: 'Remove pixel.png' })).toBeVisible();
-    await win.getByPlaceholder('Message Analyst').fill('Summarise these');
-    await win.getByPlaceholder('Message Analyst').press('Enter');
+    await send(win.getByPlaceholder('Message Analyst'), 'Summarise these');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
     await expect(win.getByRole('img', { name: 'pixel.png' })).toBeVisible();
     const sent = mock.requests.at(-1) as { messages: { role: string; content: string | { type: string; text?: string }[] }[] };
@@ -179,8 +183,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     });
     const quick = app.windows().find((p) => p.url().endsWith('#quick'))!;
     await expect(quick.getByLabel('Ask zer0bot')).toBeVisible();
-    await quick.getByLabel('Ask zer0bot').fill('Hello from Quick Ask');
-    await quick.getByLabel('Ask zer0bot').press('Enter');
+    await send(quick.getByLabel('Ask zer0bot'), 'Hello from Quick Ask');
     await expect(quick.getByRole('button', { name: /Open in full window/ })).toBeVisible({ timeout: 30_000 });
     await expect(quick.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
     await shot('13-quick-ask', quick);
@@ -195,8 +198,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     const picks = win.getByRole('group', { name: 'Models to compare' });
     await picks.getByRole('button', { name: 'zer0-demo', exact: true }).click();
     await picks.getByRole('button', { name: 'zer0-demo-2' }).click();
-    await win.getByPlaceholder('Ask 2 models at once…').fill('Which approach is faster?');
-    await win.getByPlaceholder('Ask 2 models at once…').press('Enter');
+    await send(win.getByPlaceholder('Ask 2 models at once…'), 'Which approach is faster?');
     const columns = win.getByRole('button', { name: 'Continue with this answer' });
     await expect(columns).toHaveCount(2);
     await expect(columns.nth(0)).toBeEnabled({ timeout: 30_000 });
@@ -210,8 +212,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await box.fill('/');
     await expect(win.getByRole('listbox', { name: 'Suggestions' })).toBeVisible();
     await shot('16-slash-commands');
-    await box.fill('/prompt summ');
-    await box.press('Enter');
+    await send(box, '/prompt summ');
     await win.getByLabel('length').fill('3');
     await win.getByLabel('audience').fill('busy executives');
     await win.getByLabel('text').fill('Quarterly numbers went up.');
@@ -233,12 +234,10 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     // 13. Tools are always on: the model uses them by itself. The calculator and the sandboxed code
     // runner run without asking; the system prompt explains the available tools.
     // Scope to the conversation: an unpinned bot's sidebar row previews the same reply text.
-    await box.fill('please calculate 6 times 7');
-    await box.press('Enter');
+    await send(box, 'please calculate 6 times 7');
     await expect(chatPane.getByText('The tool returned 42.')).toBeVisible({ timeout: 30_000 });
     await expect(win.getByText('Used').filter({ hasText: 'calculator' }).first()).toBeVisible();
-    await box.fill('please run code for 6 times 7');
-    await box.press('Enter');
+    await send(box, 'please run code for 6 times 7');
     await expect(chatPane.getByText('The tool returned 42.').nth(1)).toBeVisible({ timeout: 30_000 });
     await win.getByText('Used').filter({ hasText: 'code_runner' }).first().click();
     await expect(win.locator('pre', { hasText: 'console.log(6 * 7)' })).toBeVisible();
@@ -259,8 +258,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByText(/2 files · 2 passages/)).toBeVisible({ timeout: 30_000 });
     await shot('20-knowledge');
     await win.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-    await box.fill('How long do I have to get a refund?');
-    await box.press('Enter');
+    await send(box, 'How long do I have to get a refund?');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
     const withKnowledge = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
     expect(withKnowledge.messages[0]!.content).toContain('[1] refunds.md, Refund policy');
@@ -304,16 +302,14 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByText('1 tools')).toBeVisible({ timeout: 30_000 });
     await shot('25-mcp');
     await win.getByRole('button', { name: 'Close' }).click();
-    await box.fill('please use mcp to add 2 and 40');
-    await box.press('Enter');
+    await send(box, 'please use mcp to add 2 and 40');
     await expect(win.getByRole('alertdialog', { name: /Allow add \(Adder\)/ })).toBeVisible({ timeout: 30_000 });
     await shot('18-tool-approval'); // MCP tools still ask first
     await win.getByRole('button', { name: 'Allow once' }).click();
     await expect(chatPane.getByText('The tool returned 42.').last()).toBeVisible({ timeout: 30_000 });
 
     // 17. Canvas: open generated HTML, live preview runs JS but has no network, edit a selection, see history + diff.
-    await box.fill('make a page');
-    await box.press('Enter');
+    await send(box, 'make a page');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
     await win.getByRole('button', { name: 'Open code in Canvas' }).last().click();
     const canvas = win.getByRole('complementary', { name: 'Canvas' });
@@ -343,13 +339,11 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByRole('switch', { name: 'Use memory' }).check();
     await win.getByRole('button', { name: 'Close' }).click();
     await expect(win.getByRole('button', { name: 'Memory' })).toBeVisible();
-    await box.fill('Remember that I prefer Python.');
-    await box.press('Enter');
+    await send(box, 'Remember that I prefer Python.');
     await win.getByRole('alertdialog', { name: 'Save to memory?' }).getByRole('button', { name: 'Save' }).click();
     await expect(win.getByRole('alertdialog', { name: 'Save to memory?' })).toBeHidden();
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
-    await box.fill('What language should I use?');
-    await box.press('Enter');
+    await send(box, 'What language should I use?');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
     const withMemory = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
     expect(withMemory.messages[0]!.content).toContain('- I prefer Python');
@@ -370,8 +364,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
       }) as typeof dialog.showSaveDialog;
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p.exp] })) as typeof dialog.showOpenDialog;
     }, { exp: exportPath, backup: backupPath });
-    await box.fill('/export');
-    await box.press('Enter');
+    await send(box, '/export');
     await expect.poll(() => existsSync(exportPath)).toBe(true);
     await clickMenu('Settings…');
     await win.getByRole('tab', { name: 'Data & backup' }).click();
@@ -425,8 +418,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByLabel('Automatic1111 address').blur();
     await expect(win.getByText('Saved.', { exact: true })).toBeVisible();
     await win.getByRole('button', { name: 'Close' }).click();
-    await box.fill('/image a tiny red dot');
-    await box.press('Enter');
+    await send(box, '/image a tiny red dot');
     await expect(win.getByRole('img', { name: /a tiny red dot/ })).toBeVisible({ timeout: 30_000 });
     await expect(win.getByRole('button', { name: 'Save image' })).toHaveCount(1);
     await expect(win.getByRole('button', { name: 'Read aloud' }).first()).toBeAttached();
@@ -447,8 +439,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await win.getByRole('button', { name: 'Create project' }).click();
     const projects = win.getByRole('region', { name: 'Projects' });
     await projects.getByRole('button', { name: 'New chat in Launch' }).click();
-    await box.fill('what is the deadline?');
-    await box.press('Enter');
+    await send(box, 'what is the deadline?');
     await expect(win.getByRole('button', { name: 'Stop (Esc)' })).toBeHidden({ timeout: 30_000 });
     const inProject = mock.requests.at(-1) as { messages: { role: string; content: string }[] };
     expect(inProject.messages[0]!.content).toContain('Project "Launch" instructions:\nWe ship on Friday.');
@@ -494,8 +485,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
       await expect.poll(() => (existsSync(exportPath) ? readFileSync(exportPath, 'utf8') : '')).toBe('hi from root\n');
       await computer.getByRole('tab', { name: 'activity' }).click();
       // The bot uses its box as a tool; the command shows up live in the panel, labelled as the bot's.
-        await box.fill('what Linux are you on? check in your sandbox');
-      await box.press('Enter');
+        await send(box, 'what Linux are you on? check in your sandbox');
       await expect(chatPane.getByText(/The tool returned exit code 0[\s\S]*Alpine Linux[\s\S]*root/)).toBeVisible({ timeout: 120_000 });
       await expect(computer.getByText('$ cat /etc/os-release | head -1 && whoami')).toBeVisible();
       await shot('34-sandbox-tool');
