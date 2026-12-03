@@ -19,12 +19,29 @@ export interface CliInstall {
 }
 
 /** Windows launcher: setlocal keeps ELECTRON_RUN_AS_NODE out of the user's own shell. */
+/**
+ * Node.js first: the interactive app needs console keyboard input, which this windowed app's runtime
+ * lacks on Windows. Without Node, zer0bot's runtime still runs one-off tasks. ZER0BOT_EXE tells zer0
+ * where zer0bot is, for its local-model helper. setlocal keeps the variables out of the user's shell.
+ */
 export const windowsLauncher = (exe: string, script: string) =>
-  ['@echo off', 'setlocal', 'set ELECTRON_RUN_AS_NODE=1', `"${exe}" "${script}" %*`, 'exit /b %ERRORLEVEL%', ''].join('\r\n');
+  [
+    '@echo off',
+    'setlocal',
+    `set "ZER0BOT_EXE=${exe}"`,
+    'where node >nul 2>nul || goto app',
+    `node "${script}" %*`,
+    'exit /b %ERRORLEVEL%',
+    ':app',
+    'set ELECTRON_RUN_AS_NODE=1',
+    `"${exe}" "${script}" %*`,
+    'exit /b %ERRORLEVEL%',
+    '',
+  ].join('\r\n');
 
 export const unixLauncher = (exe: string, script: string) => {
   const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-  return `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${q(exe)} ${q(script)} "$@"\n`;
+  return `#!/bin/sh\nexport ZER0BOT_EXE=${q(exe)}\nif command -v node >/dev/null 2>&1; then exec node ${q(script)} "$@"; fi\nELECTRON_RUN_AS_NODE=1 exec ${q(exe)} ${q(script)} "$@"\n`;
 };
 
 export function cliPaths(platform = process.platform, env = process.env) {

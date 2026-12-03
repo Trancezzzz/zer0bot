@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.25
+- **Fixed zer0 crashing on start** ("Raw mode is not supported"): the app runs on Node.js again, and your downloaded models run in a small background helper on zer0bot's engine, kept loaded between messages.
+- zer0 no longer hangs when started from tools that leave input open, and always exits after a one-off task.
+
 ## 0.1.24
 - **zer0 runs your downloaded models**: models you downloaded in zer0bot appear in zer0 as "On this computer" (`local/…`) and run directly on your PC, offline, with your GPU when possible. zer0bot doesn't need to be open. Ollama, LM Studio, llama.cpp, Jan, KoboldCpp and vLLM servers are found automatically too, and /connect adds any other server by URL.
 - **A better typing box in zer0**: Delete removes forward, Home/End and Ctrl+←/→ move by line and word, Ctrl+W/U/K delete, ↑/↓ move between lines, Shift/Alt+Enter or Ctrl+J add a line, and pasting multi-line text no longer sends it early.

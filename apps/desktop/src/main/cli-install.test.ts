@@ -7,13 +7,18 @@ describe('zer0 command launchers', () => {
     expect(win.split('\r\n')).toEqual([
       '@echo off',
       'setlocal',
+      'set "ZER0BOT_EXE=C:\\Program Files\\zer0bot\\zer0bot.exe"',
+      'where node >nul 2>nul || goto app',
+      'node "C:\\Program Files\\zer0bot\\resources\\cli\\zer0.mjs" %*', // Node first: it has console keyboard input
+      'exit /b %ERRORLEVEL%',
+      ':app',
       'set ELECTRON_RUN_AS_NODE=1',
       '"C:\\Program Files\\zer0bot\\zer0bot.exe" "C:\\Program Files\\zer0bot\\resources\\cli\\zer0.mjs" %*',
       'exit /b %ERRORLEVEL%',
       '',
     ]);
     expect(unixLauncher("/Applications/it's zer0bot.app/Contents/MacOS/zer0bot", '/x/zer0.mjs')).toBe(
-      "#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec '/Applications/it'\\''s zer0bot.app/Contents/MacOS/zer0bot' '/x/zer0.mjs' \"$@\"\n",
+      "#!/bin/sh\nexport ZER0BOT_EXE='/Applications/it'\\''s zer0bot.app/Contents/MacOS/zer0bot'\nif command -v node >/dev/null 2>&1; then exec node '/x/zer0.mjs' \"$@\"; fi\nELECTRON_RUN_AS_NODE=1 exec '/Applications/it'\\''s zer0bot.app/Contents/MacOS/zer0bot' '/x/zer0.mjs' \"$@\"\n",
     );
   });
 
