@@ -67,8 +67,18 @@ export function QuickAsk() {
     attachments.clear();
   }
 
+  // Enter pressed right after the hotkey, before bots and models have loaded: send once they have.
+  const waiting = useRef(false);
+  useEffect(() => {
+    if (waiting.current && bot && hasModel) {
+      waiting.current = false;
+      void send();
+    }
+  });
+
   async function send() {
-    if (!bot || busy || attachments.busy || (!text.trim() && !attachments.items.length)) return;
+    if ((!bot || !hasModel) && text.trim()) waiting.current = true;
+    if (!bot || !hasModel || busy || attachments.busy || (!text.trim() && !attachments.items.length)) return;
     setError(null);
     setSending(true);
     try {

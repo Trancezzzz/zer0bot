@@ -1,5 +1,13 @@
 # What's new
 
+## 0.1.30
+- **Files from a bot's Linux computer show up in the chat**: when a bot makes a report, chart or CSV it hands it over with a Save button.
+- **Your attachments go into the Linux computer too** (`/workspace/uploads`), so the bot's code can work on them directly.
+- **The Linux computer sets itself up in the background** after you turn it on, so the first chat doesn't wait for the download.
+- **Budget alerts**: a notification when this month's spend passes 80% and 100% of your budget (Settings → Usage).
+- **Opt-in crash reports** (Settings → About): after a crash, zer0bot offers a prefilled GitHub issue you review first. It never includes chats or keys.
+- Quick Ask no longer drops a question typed right after the hotkey, before it finished loading.
+
 ## 0.1.29
 - **MCP in zer0**: connect MCP servers (programs or URLs) from `.mcp.json` or settings, and the agent can use their tools; `/mcp` shows what's connected.
 - **Sub-agents**: zer0 can hand a self-contained job (like exploring a large codebase) to a helper agent with its own context, so the main conversation stays short.

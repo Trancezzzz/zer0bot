@@ -208,7 +208,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await expect(win.getByRole('group', { name: 'Versions' }).last().getByText('2/2')).toBeVisible();
 
     // 11. Slash commands → saved prompt with {{variables}} → fill-in → composer.
-    const box = win.getByRole('combobox');
+    const box = win.locator('#composer'); // not getByRole('combobox'): an open dialog's selects match that too
     await box.fill('/');
     await expect(win.getByRole('listbox', { name: 'Suggestions' })).toBeVisible();
     await shot('16-slash-commands');
@@ -377,8 +377,8 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
 
     // 20. Local API server: other apps on this computer can use the connected models.
     await win.getByRole('tab', { name: 'General' }).click();
-    await win.getByLabel('Port').fill('48931');
-    await win.getByLabel('Port').blur();
+    await win.getByLabel('Port', { exact: true }).fill('48931');
+    await win.getByLabel('Port', { exact: true }).blur();
     await win.getByText('Run the local API server').click();
     await expect(win.getByText('Running', { exact: true })).toBeVisible();
     const { token } = await win.evaluate(() => (window as unknown as { zer0bot: { invoke: (c: string) => Promise<{ token: string }> } }).zer0bot.invoke('localApi:get'));

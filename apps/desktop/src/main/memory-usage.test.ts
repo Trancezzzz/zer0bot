@@ -6,7 +6,7 @@ import { createAttachmentStore } from './attachments';
 import { createBotService } from './bot-service';
 import { openDatabase } from './db';
 import { usage } from './db/schema';
-import { createMemory, usageSummary } from './memory-usage';
+import { budgetAlert, createMemory, usageSummary } from './memory-usage';
 import { createProviderService } from './providers-service';
 import { createSecretStore } from './secrets';
 
@@ -61,5 +61,17 @@ describe('usage summary', () => {
     expect(s.byChat[0]).toMatchObject({ conversationId, costUsd: expect.closeTo(0.08) });
     expect(s.months.map((m) => m.key)).toContain('2020-01');
     expect(s.budget).toBe(1);
+  });
+});
+
+describe('budgetAlert', () => {
+  it('warns once at 80% and once at 100% each month', () => {
+    expect(budgetAlert(5, null, '2026-12', null)).toBeNull();
+    expect(budgetAlert(7, 10, '2026-12', null)).toBeNull();
+    expect(budgetAlert(8.5, 10, '2026-12', null)).toEqual({ key: '2026-12:80', text: "You've spent $8.50 this month, 85% of your $10.00 budget." });
+    expect(budgetAlert(9, 10, '2026-12', '2026-12:80')).toBeNull();
+    expect(budgetAlert(10.2, 10, '2026-12', '2026-12:80')?.key).toBe('2026-12:100');
+    expect(budgetAlert(11, 10, '2026-12', '2026-12:100')).toBeNull();
+    expect(budgetAlert(9, 10, '2027-01', '2026-12:100')?.key).toBe('2027-01:80');
   });
 });

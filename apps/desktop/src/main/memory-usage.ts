@@ -94,3 +94,19 @@ export function usageSummary(db: Db, budget: number | null): UsageSummary {
     budget,
   };
 }
+
+/**
+ * A one-time warning when this month's spend passes 80% or 100% of the budget. `warned` is the last
+ * alert's key ("2026-12:80"); each level warns once per month.
+ */
+export function budgetAlert(spent: number, budget: number | null, month: string, warned: string | null): { key: string; text: string } | null {
+  if (!budget || budget <= 0) return null;
+  const level = spent >= budget ? 100 : spent >= budget * 0.8 ? 80 : 0;
+  const [warnedMonth, warnedLevel] = (warned ?? '').split(':');
+  if (!level || (warnedMonth === month && Number(warnedLevel) >= level)) return null;
+  const usd = (n: number) => `$${n.toFixed(2)}`;
+  return {
+    key: `${month}:${level}`,
+    text: level === 100 ? `You've spent ${usd(spent)} this month, over your ${usd(budget)} budget.` : `You've spent ${usd(spent)} this month, ${Math.round((spent / budget) * 100)}% of your ${usd(budget)} budget.`,
+  };
+}

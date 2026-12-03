@@ -317,6 +317,7 @@ export const ipcContract = {
       z.object({ key: z.literal('a1111Url'), value: z.string().url().max(200).regex(/^https?:\/\//) }),
       z.object({ key: z.literal('quickAskHotkey'), value: z.string().min(1).max(64) }),
       z.object({ key: z.literal('launchAtLogin'), value: z.boolean() }),
+      z.object({ key: z.literal('crashReports'), value: z.boolean() }),
       z.object({ key: z.literal('startMinimized'), value: z.boolean() }),
       z.object({ key: z.literal('closeToTray'), value: z.boolean() }),
       z.object({ key: z.literal('notifications'), value: z.boolean() }),

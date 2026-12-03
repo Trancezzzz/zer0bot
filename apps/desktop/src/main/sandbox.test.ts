@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CANVAS_RUNNERS } from '@zer0bot/core';
-import { createSandboxes, sandboxTools } from './sandbox';
+import { copyUploads, createSandboxes, sandboxTools } from './sandbox';
 
 const ctx = { signal: new AbortController().signal };
 
@@ -26,6 +26,25 @@ describe('sandbox tools', () => {
   it('reports failures and timeouts as tool errors', async () => {
     const [run] = sandboxTools('b1', true, async () => ({ code: null, stdout: '', stderr: 'boom', timedOut: true }));
     expect(await run!.run({ command: 'sleep 999', timeout_seconds: 1 }, ctx)).toMatchObject({ isError: true, content: expect.stringContaining('Timed out after 1s') });
+  });
+
+  it('shares a file only if it exists', async () => {
+    const share = sandboxTools('b1', false, async (_b, command) => ({ code: command.includes('gone') ? 1 : 0, stdout: '42\n', stderr: '', timedOut: false }))[3]!;
+    expect(share.name).toBe('sandbox_share_file');
+    expect((await share.run({ path: 'out/report.csv' }, ctx)).content).toBe('Shared out/report.csv (42 bytes). The user can save it from the chat.');
+    expect(await share.run({ path: 'gone.txt' }, ctx)).toMatchObject({ isError: true });
+  });
+
+  it('copies attachments into /workspace/uploads with safe names', async () => {
+    const written: [string, string][] = [];
+    const boxes = { writeFile: async (_b: string, path: string, bytes: Buffer) => void written.push([path, bytes.toString('utf8')]) };
+    const paths = await copyUploads(boxes, 'b1', [
+      { type: 'file', name: '../../etc/data.csv', mimeType: 'text/csv', text: 'a,b' },
+      { type: 'file', name: 'report.pdf', mimeType: 'application/pdf', text: 'extracted' },
+      { type: 'image', name: 'dot.png', mimeType: 'image/png', data: Buffer.from('png').toString('base64') },
+    ]);
+    expect(paths).toEqual(['/workspace/uploads/data.csv', '/workspace/uploads/report.pdf.txt', '/workspace/uploads/dot.png']);
+    expect(written.map((w) => w[1])).toEqual(['a,b', 'extracted', 'png']);
   });
 });
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ClipboardCopy, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import type { UpdateState } from '@zer0bot/core';
 import { api, useEvent } from './api';
+import { Toggle } from './Dialog';
 import { WhatsNew } from './WhatsNew';
 
 const btn = 'flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs hover:border-accent disabled:opacity-50';
@@ -12,8 +13,10 @@ export function AboutSettings() {
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [notes, setNotes] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [crashReports, setCrashReports] = useState(false);
   useEffect(() => {
     void api.invoke('app:info').then(setInfo);
+    void api.invoke('settings:get', { key: 'crashReports' }).then((v) => setCrashReports(v === true));
     void api.invoke('update:state').then(setUpdate);
   }, []);
   useEvent('update:state', setUpdate);
@@ -66,6 +69,15 @@ export function AboutSettings() {
           {copied ? <Check size={13} aria-hidden="true" /> : <ClipboardCopy size={13} aria-hidden="true" />} {copied ? 'Copied' : 'Copy diagnostics'}
         </button>
       </div>
+      <Toggle
+        label="Offer to report crashes"
+        hint="After zer0bot closes unexpectedly, it asks whether to open a prefilled GitHub issue. You see it before anything is sent; it never includes chats or keys."
+        checked={crashReports}
+        onChange={(v) => {
+          setCrashReports(v);
+          void api.invoke('settings:set', { key: 'crashReports', value: v });
+        }}
+      />
       {notes && <WhatsNew onClose={() => setNotes(false)} />}
     </section>
   );

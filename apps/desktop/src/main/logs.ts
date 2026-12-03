@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { format } from 'node:util';
 
@@ -11,8 +11,14 @@ export const redact = (s: string) =>
     .replace(/(bearer|x-api-key|api[-_]?key|authorization)(["':=\s]+)(?:bearer\s+)?[^\s"',}]+/gi, '$1$2[redacted]')
     .replace(/\bAIza[0-9A-Za-z_-]{20,}/g, 'AIza…[redacted]');
 
+/** A GitHub "new issue" link prefilled with a crash's details; the user reviews it before anything is sent. */
+export function crashIssueUrl(version: string, os: string, details: string): string {
+  const body = ['**What were you doing when it closed?**', '', '', `zer0bot ${version} on ${os}`, '', '```', redact(details).slice(0, 3000), '```'].join('\n');
+  return `https://github.com/Trancezzzz/zer0bot/issues/new?${new URLSearchParams({ title: `Crash: ${details.split('\n')[0]!.slice(0, 80)}`, body, labels: 'crash' })}`;
+}
+
 /** Mirrors main-process warnings and errors into <userData>/logs/main.log (rotated at 1 MB). */
-export function startLogging(dir: string): { file: string; tail: (lines: number) => string } {
+export function startLogging(dir: string): { file: string; tail: (lines: number) => string; markCrash: (what: string) => void; takeCrash: () => string | null } {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, 'main.log');
   const write = (level: string, args: unknown[]) => {
@@ -30,9 +36,29 @@ export function startLogging(dir: string): { file: string; tail: (lines: number)
       original(...args);
     };
   }
-  process.on('uncaughtExceptionMonitor', (err) => write('FATAL', [err]));
+  // A crash leaves a small marker (the error only, redacted) for the next launch to offer a report.
+  const crashFile = join(dir, 'last-crash.txt');
+  const markCrash = (what: string) => {
+    try {
+      writeFileSync(crashFile, redact(what).slice(0, 4000));
+    } catch {
+      /* best effort */
+    }
+  };
+  process.on('uncaughtExceptionMonitor', (err) => {
+    write('FATAL', [err]);
+    markCrash(format(err));
+  });
   return {
     file,
+    markCrash,
+    /** The last crash's details, once (the marker is removed). */
+    takeCrash: () => {
+      if (!existsSync(crashFile)) return null;
+      const text = readFileSync(crashFile, 'utf8');
+      rmSync(crashFile, { force: true });
+      return text;
+    },
     tail: (lines) => (existsSync(file) ? readFileSync(file, 'utf8').trimEnd().split('\n').slice(-lines).join('\n') : ''),
   };
 }

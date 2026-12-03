@@ -387,6 +387,7 @@ export function ChatPane(props: {
                   ) : (
                     <AssistantMessage
                       message={m}
+                      botId={bot.id}
                       live={isLive ? live : null}
                       disabled={busy}
                       results={turns.results.get(m.id) ?? []}
@@ -779,6 +780,7 @@ function callsOf(parts: StoredPart[]) {
 
 function AssistantMessage(props: {
   message: StoredMessage;
+  botId: string;
   live: LiveReply | null;
   disabled: boolean;
   results: Extract<StoredPart, { type: 'tool_result' }>[];
@@ -852,7 +854,7 @@ function AssistantMessage(props: {
           ) : null,
         )}
       {calls.map((c, i) => (
-        <ToolCallCard key={c.id} call={c} step={props.steps.get(c.id)} result={props.results.find((r) => r.toolCallId === c.id) ?? (c.id.startsWith('text-') ? props.results[i] : undefined)} />
+        <ToolCallCard key={c.id} botId={props.botId} call={c} step={props.steps.get(c.id)} result={props.results.find((r) => r.toolCallId === c.id) ?? (c.id.startsWith('text-') ? props.results[i] : undefined)} />
       ))}
       {live && props.citations.length > 0 && (
         <p role="status" className="flex items-center gap-1.5 px-2 text-xs text-muted">

@@ -20,7 +20,7 @@ import { ollama } from '@zer0bot/providers';
 import { OAUTH_PROVIDERS, runOAuth } from './oauth';
 import { createPromptService } from './prompt-service';
 import { createCanvasService } from './canvas-service';
-import { createMemory, usageSummary } from './memory-usage';
+import { budgetAlert, createMemory, usageSummary } from './memory-usage';
 import { createMcp } from './mcp';
 import type { McpServerConfig, ScheduledTask } from '@zer0bot/core';
 import { respondToApproval, runAgentTurn } from './agent';
@@ -35,13 +35,13 @@ import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
 import { cliStatus, installCli, refreshLauncher } from './cli-install';
 import { createAppLock } from './app-lock';
-import { createSandboxes } from './sandbox';
+import { copyUploads, createSandboxes } from './sandbox';
 import { createAccount } from './account';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './account-config';
 import { createSearchEngine, SEARCH_URL } from './search-engine';
 import { createMedia } from './media';
 import { startUpdater } from './updater';
-import { redact, startLogging } from './logs';
+import { crashIssueUrl, redact, startLogging } from './logs';
 import { release } from 'node:os';
 import { copyFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
@@ -200,6 +200,40 @@ void app.whenReady().then(() => {
   // Activity streams to every window so the Computer panel can show commands as they run.
   const sandboxes = createSandboxes(join(userData, 'sandboxes'), (botId, entry) => broadcast('sandbox:activity', { botId, entry }));
   disposers.push(() => void sandboxes.stopAll());
+  /** After a reply: refresh windows, and warn once when spend passes 80% / 100% of the monthly budget. */
+  const afterReply = () => {
+    changed();
+    const s = usageSummary(db, (getSetting('monthlyBudget') as number | null) ?? null);
+    const alert = budgetAlert(s.month.costUsd, s.budget, s.month.key, (getSetting('budgetWarned') as string | null) ?? null);
+    if (!alert) return;
+    setSetting('budgetWarned', alert.key);
+    desktop.notify('Monthly budget', alert.text);
+  };
+  /**
+   * Sets up a bot's Linux computer in the background (download + import take a minute the first time),
+   * one at a time, so the first chat that needs it doesn't wait. Only creates missing ones; never starts
+   * existing ones (that happens on first use).
+   */
+  let prepQueue = Promise.resolve();
+  const prepareSandbox = (botId: string) => {
+    if (process.env['ZER0BOT_E2E'] && !process.env['ZER0BOT_SANDBOX_TEST']) return;
+    prepQueue = prepQueue.then(async () => {
+      if (!sandboxOf(botId)?.enabled || !(await sandboxes.available())) return;
+      if (!(await sandboxes.status(botId)).exists) await sandboxes.ensure(botId);
+    }).catch((err: unknown) => console.warn('[sandbox] background setup failed', err));
+  };
+  setTimeout(() => bots.list().forEach((b) => b.sandbox?.enabled && prepareSandbox(b.id)), 15_000).unref();
+  // Crash reports are opt-in and never automatic: after a crash, offer a prefilled GitHub issue the user reviews.
+  app.on('render-process-gone', (_e, _wc, d) => d.reason !== 'clean-exit' && d.reason !== 'killed' && log.markCrash(`A window stopped: ${d.reason} (exit code ${d.exitCode})`));
+  app.on('child-process-gone', (_e, d) => (d.reason === 'crashed' || d.reason === 'oom') && log.markCrash(`The ${d.type} process stopped: ${d.reason} (exit code ${d.exitCode})`));
+  const lastCrash = log.takeCrash();
+  if (lastCrash && getSetting('crashReports') === true) {
+    setTimeout(() => {
+      void dialog
+        .showMessageBox({ type: 'warning', title: 'zer0bot', message: 'zer0bot closed unexpectedly last time.', detail: 'Report it on GitHub? You’ll see the report first. It has the version, your OS and the error, never your chats or keys.', buttons: ['Report…', 'Not now'], defaultId: 0, cancelId: 1 })
+        .then((r) => r.response === 0 && void shell.openExternal(crashIssueUrl(app.getVersion(), `${process.platform} ${release()} ${process.arch}`, lastCrash)));
+    }, 3000).unref();
+  }
   const media = createMedia(providers, () => (getSetting('a1111Url') as string | null) ?? 'http://127.0.0.1:7860');
   const lock = createAppLock({ get: () => getSetting('appLock'), set: (v) => setSetting('appLock', v) });
   const reloadAll = () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.reload());
@@ -692,11 +726,13 @@ void app.whenReady().then(() => {
     'bots:create': (input) => {
       const r = bots.create(input);
       changed();
+      prepareSandbox(r.id);
       return r;
     },
     'bots:update': (input) => {
       bots.update(input);
       changed();
+      prepareSandbox(input.id);
     },
     'bots:delete': ({ id }) => {
       knowledge.removeBot(id);
@@ -1086,7 +1122,9 @@ void app.whenReady().then(() => {
         const native = providers.get(pid).provider.supports.tools && lookupModel(pid, rest.join('/'))?.capabilities.tools !== false;
         const defs = tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
         const web = await groundWithWeb(tools, input.text, input.conversationId, ref, native, localOnly, ctx?.citations.length ?? 0);
-        const systemExtra = [answerStyle(), userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, web?.text, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
+        const uploaded = hasBox && input.attachments?.length ? await copyUploads(sandboxes, knowledgeBot!, input.attachments) : [];
+        const uploadNote = uploaded.length ? `The user's attachments were also copied into your Linux computer: ${uploaded.join(', ')}.` : undefined;
+        const systemExtra = [answerStyle(), userContext(), toolGuide(defs), input.research && tools.some((t) => t.name === 'web_search') ? RESEARCH_GUIDE : undefined, memoryBlock, ctx?.text, web?.text, uploadNote, native ? undefined : toolInstructions(defs)].filter(Boolean).join('\n\n') || undefined;
         const prep = await bots.prepareSend({ ...input, model: ref, ...(native && { toolDefs: defs }), systemExtra, citations: [...(ctx?.citations ?? []), ...(web?.citations ?? [])] });
         changed();
         void runAgentTurn({
@@ -1107,7 +1145,7 @@ void app.whenReady().then(() => {
           .then((r) => {
             if (prep.bot) desktop.notifyReplyDone({ botName: prep.bot.name, botId: prep.bot.id, conversationId: input.conversationId, text: r.text, error: r.error });
           })
-          .finally(changed);
+          .finally(afterReply);
         return { streamId: prep.assistantMessageId, userMessageId: prep.userMessageId, assistantMessageId: prep.assistantMessageId, model: prep.model };
       }
       const ref = input.replyTo ? null : await bots.resolveModelFor(input.conversationId, input.model, input.asBot).catch(() => null);
@@ -1123,7 +1161,7 @@ void app.whenReady().then(() => {
         .then((r) => {
           if (prep.bot) desktop.notifyReplyDone({ botName: prep.bot.name, botId: prep.bot.id, conversationId: input.conversationId, text: r.text, error: r.error });
         })
-        .finally(changed);
+        .finally(afterReply);
       return { streamId, userMessageId: prep.userMessageId, assistantMessageId: prep.assistantMessageId, model: prep.model };
     },
     'chat:compare': async (input, e) => {
@@ -1133,7 +1171,7 @@ void app.whenReady().then(() => {
         const streamId = crypto.randomUUID();
         void r
           .run((onChunk) => runStream(providers, streamId, [{ providerId: r.providerId, request: r.request }], e.sender, { onChunk, conversationId: input.conversationId, messageId: r.assistantMessageId }))
-          .finally(changed);
+          .finally(afterReply);
         return { assistantMessageId: r.assistantMessageId, model: r.model, streamId };
       });
       return { userMessageId: prep.userMessageId, replies };

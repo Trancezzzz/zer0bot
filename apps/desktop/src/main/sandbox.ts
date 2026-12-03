@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { SandboxActivity, SandboxFile } from '@zer0bot/core';
+import type { AttachmentInput, SandboxActivity, SandboxFile } from '@zer0bot/core';
 import type { Tool } from '@zer0bot/tools';
 
 /**
@@ -313,6 +313,29 @@ export function createSandboxes(dir: string, onActivity: (botId: string, entry: 
 
 export type Sandboxes = ReturnType<typeof createSandboxes>;
 
+/** A file name safe to use inside /workspace/uploads (no folders, no hidden files). */
+export const uploadName = (name: string) => name.split(/[\\/]/).pop()!.replace(/^\.+/, '').replace(/[^\w.\- ()]+/g, '_') || 'file';
+
+/**
+ * Copies a message's attachments into the bot's /workspace/uploads so its code can work on them.
+ * Images go in as their bytes; documents as the text zer0bot extracted (binary formats get .txt added).
+ * Returns the paths written; failures are skipped so a send never fails over a copy.
+ */
+export async function copyUploads(boxes: Pick<Sandboxes, 'writeFile'>, botId: string, files: AttachmentInput[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const f of files) {
+    const textual = f.type === 'file' && (/^text\/|json|xml|yaml|csv|javascript|typescript/.test(f.mimeType) || /\.(txt|md|csv|tsv|json|ya?ml|xml|html?|[cm]?[jt]sx?|py|rb|go|rs|java|c|cpp|h|cs|php|sh|sql|toml|ini|log)$/i.test(f.name));
+    const path = `/workspace/uploads/${uploadName(f.name)}${f.type === 'file' && !textual ? '.txt' : ''}`;
+    try {
+      await boxes.writeFile(botId, path, f.type === 'image' ? Buffer.from(f.data, 'base64') : Buffer.from(f.text, 'utf8'));
+      out.push(path);
+    } catch {
+      /* the box may still be starting; the model still has the attachment in the message */
+    }
+  }
+  return out;
+}
+
 const clip = (s: string) => (s.length > MAX_OUTPUT ? `${s.slice(0, MAX_OUTPUT)}\n[output truncated]` : s);
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
@@ -376,5 +399,23 @@ export function sandboxTools(botId: string, autoApprove: boolean, exec: Sandboxe
       }
     },
   };
-  return [runTool as Tool, writeTool as Tool, readTool as Tool];
+  const shareTool: Tool<{ path: string }> = {
+    name: 'sandbox_share_file',
+    title: 'Share a file from the sandbox',
+    risk: 'none', // the user decides whether to save it; nothing leaves the box until then
+    description:
+      'Hand a finished file from your Linux sandbox to the user (a report, chart, CSV, archive…). It appears in the chat with a Save button. Relative paths are inside /workspace.',
+    parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    async run({ path }, ctx) {
+      try {
+        const p = String(path);
+        const r = await exec(botId, `test -f ${quote(p)} && wc -c < ${quote(p)}`, { signal: ctx.signal, quiet: true });
+        if (r.code !== 0) return { content: `No file at ${p}.`, isError: true };
+        return { content: `Shared ${p} (${r.stdout.trim()} bytes). The user can save it from the chat.` };
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  };
+  return [runTool as Tool, writeTool as Tool, readTool as Tool, shareTool as Tool];
 }

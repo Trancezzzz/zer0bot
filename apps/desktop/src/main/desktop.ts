@@ -159,6 +159,14 @@ export function createDesktop(settings: SettingsStore, bots: BotService, engine:
     n.show();
   }
 
+  /** A plain notification (shown even while zer0bot is focused); clicking it brings the window up. */
+  function notify(title: string, body: string) {
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title, body });
+    n.on('click', () => showMain());
+    n.show();
+  }
+
   return {
     /** Where zer0bot://auth/callback links go (the account service). */
     onAuthLink(fn: (p: { code?: string; error?: string }) => void) {
@@ -186,6 +194,7 @@ export function createDesktop(settings: SettingsStore, bots: BotService, engine:
     handleDeepLink,
     findDeepLink,
     notifyReplyDone,
+    notify,
     askAboutClipboard,
     startCapture,
     captureSource,

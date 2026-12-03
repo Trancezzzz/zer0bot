@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  BookMarked, FilePen, Terminal, Calculator, CalendarClock, ChevronRight, CloudSun, Code2, Coins, FileText, FolderOpen, FolderPlus, Globe, Link2, Loader2, ShieldAlert, ShieldCheck, Trash2, Wrench, type LucideIcon,
+  BookMarked, Download, FileDown, FilePen, Terminal, Calculator, CalendarClock, ChevronRight, CloudSun, Code2, Coins, FileText, FolderOpen, FolderPlus, Globe, Link2, Loader2, ShieldAlert, ShieldCheck, Trash2, Wrench, type LucideIcon,
 } from 'lucide-react';
 import type { IpcEvents, StoredPart, ToolsConfig } from '@zer0bot/core';
 import { api, useEvent } from './api';
@@ -24,6 +24,7 @@ const ICONS: Record<string, LucideIcon> = {
   sandbox_run: Terminal,
   sandbox_write_file: FilePen,
   sandbox_read_file: FileText,
+  sandbox_share_file: FileDown,
 };
 /** Icon for a tool (MCP and unknown tools get a wrench). */
 function ToolIcon({ name, size }: { name: string; size: number }) {
@@ -33,7 +34,7 @@ function ToolIcon({ name, size }: { name: string; size: number }) {
 
 /** Hides text-based <tool_call> blocks (models without native tool calling). */
 /** Our own tool names; only these count as an echoed tool catalog, so normal lists are never touched. */
-const TOOL = '(?:sandbox_run|sandbox_write_file|sandbox_read_file|calculator|date_time|read_url|web_search|weather|currency_convert|code_runner|local_files|knowledge_search|remember|mcp_[a-z0-9_]+)';
+const TOOL = '(?:sandbox_run|sandbox_write_file|sandbox_read_file|sandbox_share_file|calculator|date_time|read_url|web_search|weather|currency_convert|code_runner|local_files|knowledge_search|remember|mcp_[a-z0-9_]+)';
 const ECHOED_SIGNATURE = new RegExp(`^\\s*-\\s*${TOOL}\\([^)\\n]*\\):.*$`, 'gim');
 const ECHOED_LEGACY = new RegExp(`^\\s*-?\\s*${TOOL}:.*\\n\\s*parameters \\(JSON Schema\\):.*$`, 'gim');
 
@@ -55,9 +56,9 @@ const pretty = (json: string) => {
 };
 
 /** "⚙ Used: web_search" card with the call's input and the tool's output. */
-export function ToolCallCard({ call, result, step }: { call: { name: string; arguments: string }; result?: ToolResultPart; step?: number }) {
+export function ToolCallCard({ call, result, step, botId }: { call: { name: string; arguments: string }; result?: ToolResultPart; step?: number; botId?: string }) {
   const status = !result ? 'running' : result.isError ? 'error' : 'done';
-  return (
+  const card = (
     <details className="group/tool w-full overflow-hidden rounded-2xl border border-border/80 bg-surface-2/40 text-sm">
       <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2 text-muted hover:text-fg">
         <ChevronRight size={13} className="transition-transform duration-200 group-open/tool:rotate-90" aria-hidden="true" />
@@ -83,6 +84,45 @@ export function ToolCallCard({ call, result, step }: { call: { name: string; arg
         )}
       </div>
     </details>
+  );
+  if (call.name !== 'sandbox_share_file' || status !== 'done' || !botId) return card;
+  return (
+    <div className="flex w-full flex-col gap-1.5">
+      {card}
+      <SharedFile botId={botId} path={String(argsOf(call.arguments)['path'] ?? '')} />
+    </div>
+  );
+}
+
+const argsOf = (json: string): Record<string, unknown> => {
+  try {
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+};
+
+/** A file the bot handed over from its Linux computer, with a Save button (native save dialog). */
+function SharedFile({ botId, path }: { botId: string; path: string }) {
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const name = path.split('/').pop() || path;
+  const save = async () => {
+    setState('saving');
+    try {
+      setState((await api.invoke('sandbox:download', { botId, path })).saved ? 'saved' : 'idle');
+    } catch {
+      setState('error');
+    }
+  };
+  return (
+    <div className="flex items-center gap-2 rounded-2xl border border-border bg-surface-2/50 px-3 py-2 text-sm">
+      <FileDown size={16} className="shrink-0 text-accent" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate font-mono text-xs" title={path}>{name}</span>
+      <span role="status" className="text-xs text-muted">{state === 'saved' ? 'Saved' : state === 'error' ? 'Couldn’t save' : ''}</span>
+      <button type="button" onClick={() => void save()} disabled={state === 'saving'} aria-label={`Save ${name} to this computer`} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-50">
+        {state === 'saving' ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Download size={12} aria-hidden="true" />} Save
+      </button>
+    </div>
   );
 }
 
