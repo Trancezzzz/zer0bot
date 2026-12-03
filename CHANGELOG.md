@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.44
+- **zer0 runs commands more reliably on Windows**: Windows paths like `C:\Users\you\app` now work in Git Bash (backslashes used to send `cd` nowhere).
+- **Failed commands say why**: instead of just "exit code 1", zer0 shows the line that explains it (e.g. `npm error enoent Could not read package.json`).
+- **Fewer wasted steps**: zer0 checks a project's build and test commands exist before running them, never `cd`s into the folder it's already in, and doesn't rerun a failing command unchanged.
+- "Thought for …" only shows for thinking that took 2 seconds or more.
+
 ## 0.1.43
 - **zer0 looks sharper**: inline `code` sits on a soft lavender chip instead of bright cyan, headings and **bold** text stand out, links are underlined, answers get a violet bullet, steps show a bold tool name with quieter details, and failures show a ✗.
 - **Fixed: zer0bot could stay running after you closed it** (no window, still in Task Manager), which also stopped updates from installing on quit. It now always exits within a few seconds.
