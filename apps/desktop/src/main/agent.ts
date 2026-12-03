@@ -21,11 +21,13 @@ function askApproval(sender: WebContents, conversationId: string, tool: Tool, ar
     const done = (d: ApprovalDecision) => {
       pending.delete(requestId);
       clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
       if (!sender.isDestroyed()) sender.send('tool:approval-done', { requestId });
       resolve(d);
     };
     const timer = setTimeout(() => done('deny'), 5 * 60_000);
-    signal.addEventListener('abort', () => done('deny'), { once: true });
+    const onAbort = () => done('deny');
+    signal.addEventListener('abort', onAbort, { once: true });
     pending.set(requestId, done);
     if (sender.isDestroyed()) return done('deny');
     sender.send('tool:approval', { requestId, conversationId, tool: tool.name, title: tool.title, risk: tool.risk, args });

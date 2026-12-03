@@ -18,6 +18,18 @@ Get the latest installer from [GitHub Releases](https://github.com/Trancezzzz/ze
 
 The app updates itself in the background and asks before restarting.
 
+**Just the terminal agent (zer0)?**
+
+```powershell
+irm https://raw.githubusercontent.com/Trancezzzz/zer0bot/master/install.ps1 | iex   # Windows
+```
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Trancezzzz/zer0bot/master/install.sh | sh   # macOS, Linux
+```
+
+Needs Node.js 20+. See [packages/cli/README.md](packages/cli/README.md).
+
 ## Features
 
 **Every model, one chat**

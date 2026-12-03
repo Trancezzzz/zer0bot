@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.36
+- **Install zer0 with one line**: `irm https://raw.githubusercontent.com/Trancezzzz/zer0bot/master/install.ps1 | iex` on Windows, `curl -fsSL …/install.sh | sh` on macOS and Linux. Checks the download's SHA-256; no admin rights.
+- **Memory**: long zer0 sessions no longer keep every printed line twice or copy the whole transcript on every frame; undo history is capped (30 turns, 200 file changes); the local-model helper and retries no longer leave listeners behind.
+
 ## 0.1.35
 - **Resume sessions like Claude Code**: `zer0 --resume` (or `-r`) opens a picker of this folder's sessions, grouped by day; `zer0 --resume <id>` (or words from the title) reopens one; `/resume` does it in the app. When you quit, zer0 shows the exact command to come back.
 - **`--dangerously-skip-permissions`**: zer0 acts without asking, for every tool, with a red warning while it's on. Rules that block an action still apply.
