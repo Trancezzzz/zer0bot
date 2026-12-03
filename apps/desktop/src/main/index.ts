@@ -187,7 +187,7 @@ void app.whenReady().then(() => {
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
   syncCliConfig();
   // The `zer0` command runs one user-owned copy; this app upgrades it with its bundled one (never downgrades).
-  const bundledCli = () => (app.isPackaged ? join(process.resourcesPath, 'cli', 'zer0.mjs') : join(app.getAppPath(), '../../packages/cli/dist/zer0.mjs'));
+  const bundledCli = () => (app.isPackaged ? join(process.resourcesPath, 'cli', 'zer0.mjs') : join(app.getAppPath(), 'vendor', 'zer0.mjs'));
   if (app.isPackaged) {
     try {
       if (refreshLauncher(process.execPath, syncCliCopy(bundledCli()))) console.log('[cli] zer0 command updated');

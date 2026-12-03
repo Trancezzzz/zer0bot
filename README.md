@@ -21,14 +21,14 @@ The app updates itself in the background and asks before restarting.
 **Just the terminal agent (zer0)?**
 
 ```powershell
-irm https://raw.githubusercontent.com/Trancezzzz/zer0bot/master/install.ps1 | iex   # Windows
+irm https://raw.githubusercontent.com/Trancezzzz/zer0cli/main/install.ps1 | iex   # Windows
 ```
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Trancezzzz/zer0bot/master/install.sh | sh   # macOS, Linux
+curl -fsSL https://raw.githubusercontent.com/Trancezzzz/zer0cli/main/install.sh | sh   # macOS, Linux
 ```
 
-Needs Node.js 20+. See [packages/cli/README.md](packages/cli/README.md).
+Needs Node.js 20+. zer0 has its own repository: [Trancezzzz/zer0cli](https://github.com/Trancezzzz/zer0cli). zer0bot includes it and keeps the `zer0` command up to date.
 
 ## Features
 

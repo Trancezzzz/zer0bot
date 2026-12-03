@@ -1,14 +1,14 @@
 {
   "name": "@zer0bot/desktop",
   "productName": "zer0bot",
-  "version": "0.1.44",
+  "version": "0.1.45",
   "description": "zer0bot: zero lock-in. every model. one chat.",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "pnpm --filter @zer0bot/cli build && electron-vite build",
+    "build": "node scripts/fetch-zer0.mjs && electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "test": "node scripts/test-in-electron.mjs",
@@ -16,8 +16,8 @@
     "postinstall": "electron-rebuild -f -o better-sqlite3",
     "test:e2e": "electron-vite build && playwright test",
     "demo": "electron-vite build && node scripts/demo.mjs",
-    "dist": "electron-vite build && electron-builder",
-    "dist:dir": "electron-vite build && electron-builder --dir"
+    "dist": "node scripts/fetch-zer0.mjs && electron-vite build && electron-builder",
+    "dist:dir": "node scripts/fetch-zer0.mjs && electron-vite build && electron-builder --dir"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

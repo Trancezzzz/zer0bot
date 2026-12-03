@@ -74,15 +74,17 @@ jobs:
           [ -n "$APPLE_ID" ] || unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
           npx electron-builder ${{ matrix.args }} --publish always
 
-      # The standalone zer0 CLI (one file, runs on Node.js 20+), for install.ps1 / install.sh.
-      - name: Publish the zer0 CLI
+      # zer0 now lives in github.com/Trancezzzz/zer0cli. Copies of zer0 from before the move check this
+      # repository's releases for updates, so each release still carries the zer0 it bundles; updating
+      # to it moves them over to zer0cli's releases.
+      - name: Publish a copy of zer0 for older installs
         if: matrix.name == 'linux-x64'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=$(node -p "require('./apps/desktop/package.json').version")
-          sha256sum packages/cli/dist/zer0.mjs | cut -d' ' -f1 > zer0.mjs.sha256
-          gh release upload "v$v" packages/cli/dist/zer0.mjs zer0.mjs.sha256 --clobber
+          sha256sum apps/desktop/vendor/zer0.mjs | cut -d' ' -f1 > zer0.mjs.sha256
+          gh release upload "v$v" apps/desktop/vendor/zer0.mjs zer0.mjs.sha256 --clobber
 
       # --- Microsoft Store package (free signing by Microsoft): built when the Partner Center IDs
       # exist, then uploaded to Partner Center by hand. Store installs update through the Store.

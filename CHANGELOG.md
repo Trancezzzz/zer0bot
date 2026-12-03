@@ -1,5 +1,8 @@
 # What's new
 
+## 0.1.45
+- **zer0 moved to its own repository**: https://github.com/Trancezzzz/zer0cli. Nothing changes in zer0bot: it still includes zer0 and keeps the `zer0` command up to date, and the old one-line install commands still work. zer0's own changes are now listed in that repository's changelog.
+
 ## 0.1.44
 - **zer0 runs commands more reliably on Windows**: Windows paths like `C:\Users\you\app` now work in Git Bash (backslashes used to send `cd` nowhere).
 - **Failed commands say why**: instead of just "exit code 1", zer0 shows the line that explains it (e.g. `npm error enoent Could not read package.json`).
