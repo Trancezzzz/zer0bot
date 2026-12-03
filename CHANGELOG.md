@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.34
+- **zer0 is obsidian all the way through**: violet-tinted dark surfaces, lavender highlights and frames everywhere (welcome, your messages, prompt, suggestions, approvals, code), with the brand cyan kept for small accents.
+- **More choices when zer0 asks first**: allow once, for the session, or always in this project (saved as a rule like `run_command(npm test*)`), or decline and type what zer0 should do instead.
+- **New commands**: `/copy` the last answer, `/export` the conversation as Markdown, `/context` to see how full the model's memory is, `/permissions` to see, add and remove rules.
+- zer0 no longer repeats what it just did ("File created: …, Content: …"); the steps on screen already show it.
+
 ## 0.1.33
 - **New look for zer0's panels**: the model picker, Connect and every other panel open centred in a dark obsidian frame, with clearer selection and key hints.
 - **MCP servers you can manage**: `/mcp` shows each server's state and tools, and can reconnect, disable, enable, remove or add one. In a terminal: `zer0 mcp add | list | remove | enable | disable`. Switched-off servers stay configured.
