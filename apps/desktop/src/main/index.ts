@@ -33,7 +33,7 @@ import { cleanSearchQuery, geocode, RESEARCH_GUIDE, safeToolName, wantsFreshInfo
 import { lookupModel } from '@zer0bot/providers';
 import { createSecretStore } from './secrets';
 import { createLocalApi } from './local-api';
-import { cliStatus, installCli, refreshLauncher } from './cli-install';
+import { cliStatus, installCli, refreshLauncher, syncCliCopy } from './cli-install';
 import { createAppLock } from './app-lock';
 import { copyUploads, createSandboxes } from './sandbox';
 import { createAccount } from './account';
@@ -186,11 +186,11 @@ void app.whenReady().then(() => {
   };
   if (apiStatus().enabled) void localApi.start(apiStatus().port);
   syncCliConfig();
-  // An installed `zer0` command always runs this app's bundled copy, so it updates with zer0bot.
+  // The `zer0` command runs one user-owned copy; this app upgrades it with its bundled one (never downgrades).
   const bundledCli = () => (app.isPackaged ? join(process.resourcesPath, 'cli', 'zer0.mjs') : join(app.getAppPath(), '../../packages/cli/dist/zer0.mjs'));
   if (app.isPackaged) {
     try {
-      if (refreshLauncher(process.execPath, bundledCli())) console.log('[cli] zer0 command now runs the bundled copy');
+      if (refreshLauncher(process.execPath, syncCliCopy(bundledCli()))) console.log('[cli] zer0 command updated');
     } catch (err) {
       console.warn('[cli] could not refresh the zer0 launcher', err);
     }
@@ -1002,7 +1002,7 @@ void app.whenReady().then(() => {
     'lock:set': ({ password, current }) => lock.setPassword(password, current),
     'lock:lockNow': () => lockNow(),
     'cli:status': () => cliStatus(),
-    'cli:install': () => installCli(process.execPath, bundledCli()),
+    'cli:install': () => installCli(process.execPath, syncCliCopy(bundledCli())),
     'localApi:get': () => apiStatus(),
     'localApi:set': async ({ enabled, port }) => {
       setSetting('localApiEnabled', enabled);

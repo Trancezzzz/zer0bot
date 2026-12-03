@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.41
+- **Fixed: the `zer0` command could stay on an old version.** zer0bot used to point it at the copy inside the app, so zer0 only updated when the app did. Now it runs one copy of its own that the app only ever upgrades.
+- **`zer0 update`**: installs the latest zer0 (checksum verified), like Claude Code and opencode. zer0 also says once a day when a newer version is out (ZER0_NO_UPDATE_CHECK=1 turns it off).
+- **Auto-compact**: when the context is 90% full after a turn, zer0 summarises the conversation by itself so it can keep going (ZER0_NO_AUTO_COMPACT=1 turns it off).
+- **Ctrl+R**: search everything you've typed in this folder, across sessions, and put it back in the prompt.
+
 ## 0.1.40
 - **Cleaner start**: the welcome box shows the full folder path and no longer has a hint line under it (press ? for keys and commands).
 - **`# note` to remember**: `# always use pnpm` adds it to the project's ZER0.md (or AGENTS.md / CLAUDE.md), so every future session follows it.

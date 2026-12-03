@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cliPaths, refreshLauncher, unixLauncher, windowsLauncher, withDirFirst } from './cli-install';
+import { cliPaths, cliVersion, refreshLauncher, syncCliCopy, unixLauncher, windowsLauncher, withDirFirst } from './cli-install';
 
 describe('zer0 command launchers', () => {
   it('runs the bundled CLI with the app executable in Node mode', () => {
@@ -35,6 +35,25 @@ describe('zer0 command launchers', () => {
   it('installs per user: no admin rights needed', () => {
     expect(cliPaths('win32', { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }).launcher).toMatch(/zer0bot[\\/]bin[\\/]zer0\.cmd$/);
     expect(cliPaths('linux', {}).launcher).toMatch(/\.local[\\/]bin[\\/]zer0$/);
+  });
+
+  it('keeps the user copy of zer0 up to date from the app, but never downgrades it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zer0-copy-'));
+    const bundled = join(dir, 'bundled.mjs');
+    const copy = join(dir, 'user', 'zer0.mjs');
+    const build = (v: string) => `#!/usr/bin/env node\n// zer0 ${v}\n`;
+    writeFileSync(bundled, build('0.18.0'));
+    expect(syncCliCopy(bundled, copy)).toBe(copy);
+    expect(cliVersion(copy)).toBe('0.18.0'); // missing: copied
+    writeFileSync(copy, build('0.19.0')); // `zer0 update` installed something newer
+    syncCliCopy(bundled, copy);
+    expect(cliVersion(copy)).toBe('0.19.0'); // not downgraded
+    writeFileSync(bundled, build('0.20.0'));
+    syncCliCopy(bundled, copy);
+    expect(cliVersion(copy)).toBe('0.20.0'); // the app updated: upgraded
+    writeFileSync(copy, '#!/usr/bin/env node\nimport x');
+    syncCliCopy(bundled, copy);
+    expect(cliVersion(copy)).toBe('0.20.0'); // builds without a version stamp count as oldest
   });
 
   it('repoints an existing launcher at the bundled copy, and leaves a missing one alone', () => {

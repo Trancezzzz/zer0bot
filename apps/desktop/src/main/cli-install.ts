@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 /**
@@ -47,7 +47,38 @@ export const unixLauncher = (exe: string, script: string) => {
 
 export function cliPaths(platform = process.platform, env = process.env) {
   const dir = platform === 'win32' ? join(env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local'), 'zer0bot', 'bin') : join(homedir(), '.local', 'bin');
-  return { dir, launcher: join(dir, platform === 'win32' ? 'zer0.cmd' : 'zer0') };
+  // The copy of zer0 the command runs (also where install.ps1 / install.sh and `zer0 update` put it).
+  const script = platform === 'win32' ? join(dir, 'zer0.mjs') : join(env['XDG_DATA_HOME'] || join(homedir(), '.local', 'share'), 'zer0', 'zer0.mjs');
+  return { dir, launcher: join(dir, platform === 'win32' ? 'zer0.cmd' : 'zer0'), script };
+}
+
+/** The version stamped on a zer0.mjs build's first lines ("// zer0 1.2.3"), or null (older builds). */
+export function cliVersion(file: string): string | null {
+  try {
+    return /^\/\/ zer0 (\d+\.\d+\.\d+)/m.exec(readFileSync(file, 'utf8').slice(0, 300))?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+const newer = (a: string | null, b: string | null) => {
+  if (!a) return false;
+  if (!b) return true;
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  for (let i = 0; i < 3; i++) if (x![i] !== y![i]) return x![i]! > y![i]!;
+  return false;
+};
+
+/**
+ * The `zer0` command runs one user-owned copy, which `zer0 update` can replace. The app's bundled copy
+ * replaces it only when newer, so an app that hasn't updated yet never downgrades zer0. Returns the copy.
+ */
+export function syncCliCopy(bundled: string, copy = cliPaths().script): string {
+  if (!existsSync(bundled)) return copy;
+  if (!existsSync(copy) || newer(cliVersion(bundled), cliVersion(copy))) {
+    mkdirSync(dirname(copy), { recursive: true });
+    copyFileSync(bundled, copy);
+  }
+  return copy;
 }
 
 const pathHas = (pathVar: string | undefined, dir: string) => (pathVar ?? '').split(delimiter).some((p) => p.replace(/[\\/]+$/, '').toLowerCase() === dir.toLowerCase());
