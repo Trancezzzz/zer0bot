@@ -349,7 +349,7 @@ test('onboarding → custom endpoint → streaming chat → branching', async ()
     await canvas.getByRole('tab', { name: 'Edit' }).click();
     const editor = canvas.locator('textarea');
     await editor.focus();
-    await editor.press('Control+A');
+    await editor.press('ControlOrMeta+A');
     await canvas.getByLabel('Ask zer0bot to edit the selection').fill('make the heading say it was edited');
     await canvas.getByRole('button', { name: 'Edit selection' }).click();
     await expect(editor).toHaveValue(/EDITED BY ZER0BOT/, { timeout: 30_000 });
