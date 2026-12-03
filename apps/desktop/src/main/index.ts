@@ -830,6 +830,7 @@ void app.whenReady().then(() => {
       return { restarting: true };
     },
     'conversations:messages': ({ conversationId }) => bots.messages(conversationId),
+    'messages:feedback': ({ messageId, rating, note }) => bots.setFeedback(messageId, rating, note),
     'conversations:clear': ({ conversationId }) => bots.clear(conversationId),
     'conversations:get': ({ conversationId }) => bots.conversation(conversationId),
     'conversations:messagesById': ({ conversationId, ids }) => bots.messagesByIds(conversationId, ids),

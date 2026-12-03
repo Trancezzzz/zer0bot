@@ -108,6 +108,16 @@ describe('bot service', () => {
     expect(msgs[3]!.content).toEqual([{ type: 'text', text: 'echo 3' }]);
     expect(msgs[3]!.usage).toMatchObject({ inputTokens: 3, outputTokens: 2 });
     expect(ctx.bots.list().find((b) => b.id === coder.id)).toMatchObject({ lastMessage: 'echo 3', streaming: false });
+
+    // Thumbs up/down: only on replies, with an optional note; clearing drops the note too.
+    ctx.bots.setFeedback(msgs[3]!.id, -1, 'too long');
+    ctx.bots.setFeedback(msgs[2]!.id, 1); // a user message: ignored
+    let rated = ctx.bots.messages(conversationId);
+    expect(rated[3]!.feedback).toEqual({ rating: -1, note: 'too long' });
+    expect(rated[2]!.feedback).toBeUndefined();
+    ctx.bots.setFeedback(msgs[3]!.id, null, 'ignored');
+    rated = ctx.bots.messages(conversationId);
+    expect(rated[3]!.feedback).toBeUndefined();
   });
 
   it('creates, updates and deletes custom bots with their chats', async () => {

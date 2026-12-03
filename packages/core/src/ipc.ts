@@ -157,6 +157,8 @@ export const ipcContract = {
   'bots:open': { input: z.object({ id, fresh: z.boolean().optional(), private: z.boolean().optional() }), output: z.object({ conversationId: z.string() }) },
 
   'conversations:messages': { input: z.object({ conversationId: id }), output: out<StoredMessage[]>() },
+  /** Thumbs up/down on a reply (null clears it), with an optional note. */
+  'messages:feedback': { input: z.object({ messageId: id, rating: z.union([z.literal(1), z.literal(-1)]).nullable(), note: z.string().trim().max(1000).nullable().optional() }), output: z.void() },
   'conversations:clear': { input: z.object({ conversationId: id }), output: z.void() },
   'conversations:messagesById': { input: z.object({ conversationId: id, ids: z.array(id).max(8) }), output: out<StoredMessage[]>() },
   'conversations:get': { input: z.object({ conversationId: id }), output: out<ConversationSummary | null>() },

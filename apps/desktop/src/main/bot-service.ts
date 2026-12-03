@@ -349,9 +349,15 @@ export function createBotService(db: Db, providers: ProviderService, attachments
           finishReason: m.finishReason,
           createdAt: m.createdAt.getTime(),
           siblingIds: siblings.get(m.parentId) ?? [m.id],
+          ...(m.feedback === 1 || m.feedback === -1 ? { feedback: { rating: m.feedback as 1 | -1, note: m.feedbackNote } } : {}),
           ...(u && { usage: { inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUsd: u.costUsd, latencyMs: u.latencyMs } }),
         };
       });
+    },
+
+    /** Rates a reply (null clears the rating and note). */
+    setFeedback(messageId: string, rating: 1 | -1 | null, note?: string | null) {
+      db.update(messages).set({ feedback: rating, feedbackNote: rating === null ? null : (note || null) }).where(and(eq(messages.id, messageId), eq(messages.role, 'assistant'))).run();
     },
 
     /** Specific messages (e.g. all Compare replies, not just the shown branch). */
@@ -371,6 +377,7 @@ export function createBotService(db: Db, providers: ProviderService, attachments
           id: m.id, parentId: m.parentId, role: m.role === 'system' ? 'user' : m.role, content: m.content as StoredPart[],
           providerId: m.providerId, modelId: m.modelId, finishReason: m.finishReason, createdAt: m.createdAt.getTime(),
           siblingIds: siblings.get(m.parentId) ?? [m.id],
+          ...(m.feedback === 1 || m.feedback === -1 ? { feedback: { rating: m.feedback as 1 | -1, note: m.feedbackNote } } : {}),
           ...(u && { usage: { inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUsd: u.costUsd, latencyMs: u.latencyMs } }),
         };
       });

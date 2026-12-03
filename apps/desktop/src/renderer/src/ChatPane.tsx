@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, EyeOff, Globe, SlidersHorizontal, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, TriangleAlert, Upload, X,
+  Brain, Check, ChevronLeft, ChevronRight, Columns2, NotebookPen, PanelRight, Copy, Download, EyeOff, Globe, SlidersHorizontal, House, Info, PanelLeft, Pencil, RefreshCw, SquarePen, ThumbsDown, ThumbsUp, TriangleAlert, Upload, X,
 } from 'lucide-react';
 import { promptVariables, type BotSummary, type ChatSettings, type ModelGroup, type SavedPrompt, type StoredMessage, type StoredPart } from '@zer0bot/core';
 import { api, useConversation, useEvent, type LiveReply } from './api';
@@ -877,6 +877,7 @@ function AssistantMessage(props: {
             <ActionButton label="Regenerate" onClick={props.onRegenerate} disabled={props.disabled}>
               <RefreshCw size={13} />
             </ActionButton>
+            <Feedback key={message.id} message={message} />
             {text && (
               <ActionButton label="Open in Canvas" onClick={() => props.onOpenCanvas(text)}>
                 <PanelRight size={13} />
@@ -894,6 +895,52 @@ function AssistantMessage(props: {
         </div>
       )}
     </div>
+  );
+}
+
+/** Thumbs up/down on a reply, with an optional note after rating. Kept on this device only. */
+function Feedback({ message }: { message: StoredMessage }) {
+  const [rating, setRating] = useState(message.feedback?.rating ?? null);
+  const [note, setNote] = useState(message.feedback?.note ?? '');
+  const [asking, setAsking] = useState(false);
+  const save = (r: 1 | -1 | null, n: string | null) => void api.invoke('messages:feedback', { messageId: message.id, rating: r, note: n });
+  const rate = (r: 1 | -1) => {
+    const next = rating === r ? null : r;
+    setRating(next);
+    setAsking(next !== null);
+    if (next === null) setNote('');
+    save(next, next === null ? null : note || null);
+  };
+  return (
+    <>
+      <button type="button" onClick={() => rate(1)} aria-pressed={rating === 1} aria-label="Good reply" title="Good reply" className={`rounded-md p-1 transition-colors duration-150 hover:bg-surface-2 hover:text-fg ${rating === 1 ? 'text-accent' : ''}`}>
+        <ThumbsUp size={13} />
+      </button>
+      <button type="button" onClick={() => rate(-1)} aria-pressed={rating === -1} aria-label="Bad reply" title="Bad reply" className={`rounded-md p-1 transition-colors duration-150 hover:bg-surface-2 hover:text-fg ${rating === -1 ? 'text-accent' : ''}`}>
+        <ThumbsDown size={13} />
+      </button>
+      {asking && (
+        <input
+          autoFocus
+          value={note}
+          maxLength={1000}
+          onChange={(e) => setNote(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              save(rating, note.trim() || null);
+              setAsking(false);
+            } else if (e.key === 'Escape') setAsking(false);
+          }}
+          onBlur={() => {
+            save(rating, note.trim() || null);
+            setAsking(false);
+          }}
+          placeholder={rating === -1 ? 'What went wrong? (optional, Enter to save)' : 'What was good? (optional)'}
+          aria-label="Note about this reply"
+          className="ml-1 w-64 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-xs text-fg outline-none focus:border-accent"
+        />
+      )}
+    </>
   );
 }
 

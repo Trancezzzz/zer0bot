@@ -1,5 +1,11 @@
 # What's new
 
+## 0.1.31
+- **Rate replies**: thumbs up or down on any answer, with an optional note. Kept on this computer only.
+- **Your own commands in zer0**: put a prompt in `.zer0/commands/name.md` (or zer0's settings folder) and run it as `/name`; `$ARGUMENTS` is replaced by what you type after it. Existing `.claude/commands` files work too.
+- Text you type while a chat is still opening is no longer cleared.
+- Tests now run green on Windows, macOS and Linux.
+
 ## 0.1.30
 - **Files from a bot's Linux computer show up in the chat**: when a bot makes a report, chart or CSV it hands it over with a Save button.
 - **Your attachments go into the Linux computer too** (`/workspace/uploads`), so the bot's code can work on them directly.

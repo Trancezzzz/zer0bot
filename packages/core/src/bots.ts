@@ -97,6 +97,8 @@ export interface StoredMessage {
   usage?: { inputTokens: number; outputTokens: number; costUsd: number | null; latencyMs: number | null };
   /** All versions of this message (same parent), oldest first. Includes this one. */
   siblingIds: string[];
+  /** Your thumbs up (1) or down (-1) on a reply, with an optional note. Stored only on this device. */
+  feedback?: { rating: 1 | -1; note: string | null };
 }
 
 export interface ConversationSummary {
