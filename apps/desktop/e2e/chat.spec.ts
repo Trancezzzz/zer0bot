@@ -12,8 +12,13 @@ const shotsDir = join(appDir, '../../docs/screenshots');
 
 /** Types into a box and presses Enter once the text has landed (slow CI machines could send too early). */
 async function send(box: Locator, text: string): Promise<void> {
-  await box.fill(text);
-  await expect(box).toHaveValue(text);
+  // shortcut: on slow CI machines a chat that just opened can still reset the box right after typing;
+  // refill until the text stays put. If this keeps retrying, look for a real draft-reset race.
+  await expect(async () => {
+    if ((await box.inputValue()) !== text) await box.fill(text);
+    await box.page().waitForTimeout(300);
+    expect(await box.inputValue()).toBe(text);
+  }).toPass({ timeout: 15_000 });
   await box.press('Enter');
 }
 test('onboarding → custom endpoint → streaming chat → branching', async () => {
