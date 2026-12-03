@@ -1268,7 +1268,16 @@ void app.whenReady().then(() => {
 app.on('will-quit', () => {
   // Free GPU memory promptly; the OS would reclaim it anyway.
   void engineRef?.dispose();
-  for (const d of disposers) d();
+  for (const d of disposers) {
+    try {
+      d();
+    } catch (err) {
+      console.warn('[quit] cleanup failed', err);
+    }
+  }
+  // A native library or child process can keep a quitting app alive with no window, which also blocks
+  // "install update on quit" (the installer waits for zer0bot to exit). Make sure it really exits.
+  setTimeout(() => app.exit(0), 4000);
 });
 
 /** knowledge_search: lets an agent search the bot's files with its own queries. */

@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.43
+- **zer0 looks sharper**: inline `code` sits on a soft lavender chip instead of bright cyan, headings and **bold** text stand out, links are underlined, answers get a violet bullet, steps show a bold tool name with quieter details, and failures show a ✗.
+- **Fixed: zer0bot could stay running after you closed it** (no window, still in Task Manager), which also stopped updates from installing on quit. It now always exits within a few seconds.
+
 ## 0.1.42
 - **Rewind to any earlier prompt** (like Claude Code's esc esc): press esc twice on an empty prompt, or /rewind, pick a prompt, and the files zer0 changed since then and the conversation go back to just before it, with that prompt in the box to edit.
 - **`/rename`** names a session, so it's easy to find in `zer0 --resume` (like opencode).
