@@ -128,10 +128,14 @@ async function robotsFor(origin: string, f: typeof fetch, signal: AbortSignal): 
   return text;
 }
 
-export async function fetchReadable(raw: string, ctx: ToolContext): Promise<{ url: string; title: string; text: string }> {
+/**
+ * A page as readable text, cut at `maxChars` (callers that pick the relevant parts themselves, like
+ * zer0's web_fetch, ask for more).
+ */
+export async function fetchReadable(raw: string, ctx: ToolContext, maxChars = MAX_CHARS): Promise<{ url: string; title: string; text: string }> {
   const f = ctx.fetch ?? fetch;
   let url = await assertPublicUrl(raw.trim());
-  const hit = cache.get(url.toString());
+  const hit = cache.get(`${maxChars} ${url}`);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.page;
   const robots = await robotsFor(url.origin, f, ctx.signal);
   if (!robotsAllows(robots, url.pathname + url.search)) throw new Error(`${url.hostname} asks bots not to read this page (robots.txt).`);
@@ -156,7 +160,7 @@ export async function fetchReadable(raw: string, ctx: ToolContext): Promise<{ ur
     if (data.length > MAX_DOC_BYTES) throw new Error('That PDF is larger than 15 MB. Download it and attach it to the chat instead.');
     const text = (await ctx.extract(url.pathname.split('/').pop() || 'document.pdf', data)).trim();
     if (!text) throw new Error('That PDF has no text layer (it may be scanned images).');
-    return remember({ url: url.toString(), title: decodeURIComponent(url.pathname.split('/').pop() || url.hostname), text: clip(text) });
+    return remember({ url: url.toString(), title: decodeURIComponent(url.pathname.split('/').pop() || url.hostname), text: clip(text, maxChars) }, maxChars);
   }
   if (type && !TEXT_TYPES.test(type)) {
     throw new Error(isPdf ? 'That link is a PDF. Download it and attach it to the chat to read it.' : `That link is a ${type.split(';')[0]} file, not a readable page.`);
@@ -176,12 +180,12 @@ export async function fetchReadable(raw: string, ctx: ToolContext): Promise<{ ur
   // JavaScript-heavy pages often have little server-rendered text: fall back to the description.
   const text = parsed.text.length < 200 && parsed.description ? `${parsed.description}\n\n${parsed.text}`.trim() : parsed.text;
   if (!text) throw new Error(`${url.hostname} returned no readable text (it may need JavaScript to show content).`);
-  return remember({ url: url.toString(), title: parsed.title || url.hostname, text: clip(text) });
+  return remember({ url: url.toString(), title: parsed.title || url.hostname, text: clip(text, maxChars) }, maxChars);
 }
 
-const clip = (text: string) => text.slice(0, MAX_CHARS) + (text.length > MAX_CHARS ? '\n\n[truncated]' : '');
-function remember(page: { url: string; title: string; text: string }) {
-  cache.set(page.url, { at: Date.now(), page });
+const clip = (text: string, max: number) => text.slice(0, max) + (text.length > max ? '\n\n[truncated]' : '');
+function remember(page: { url: string; title: string; text: string }, maxChars: number) {
+  cache.set(`${maxChars} ${page.url}`, { at: Date.now(), page });
   if (cache.size > 30) cache.delete(cache.keys().next().value!);
   return page;
 }

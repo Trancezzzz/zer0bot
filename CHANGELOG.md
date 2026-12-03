@@ -1,5 +1,10 @@
 # What's new
 
+## 0.1.38
+- **zer0 fills the window** (like opencode): conversation above, prompt pinned at the bottom, PgUp/PgDn to scroll, and the terminal restored when you quit. `zer0 --inline` keeps the old style (like Claude Code); `/fullscreen` switches the default.
+- **Web search and web fetch for every model, local ones included**, shaped like Claude Code's: search with site filters, and fetch that returns only the parts of a page about what you asked, so long docs fit small models. Works without a key; uses zer0bot's search engine, your SearXNG, or a Brave / Tavily key when available.
+- **Ctrl+C like Claude Code**: closes a panel, stops zer0, or clears what you typed; on an empty prompt, twice quits and clears the prompt box from the screen.
+
 ## 0.1.37
 - **zer0's panels fit the terminal**: the model picker, Connect and other panels are drawn full width under the conversation (like Claude Code) and always fit the window, so the terminal no longer scrolls mid-redraw and leaves copies of the frame behind. Long lists scroll inside the panel.
 
